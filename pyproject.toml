@@ -33,7 +33,7 @@ dependencies = [
     "numpy>=2.4.6",
     "requests>=2.34.2",
     "simple-term-menu>=1.6.6",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
     "fastmcp>=4.1.8",
 ]
 
