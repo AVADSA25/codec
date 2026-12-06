@@ -1,6 +1,6 @@
 # Third-party notices
 
-Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `6bb34d5bc5d493e7`), so it lists exactly those and no others.
+Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `86b5c950b3e361d7`), so it lists exactly those and no others.
 
 ## Libraries under the LGPL
 
@@ -60,7 +60,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | fsspec | 2026.7.0 | BSD-3-Clause | T031 | https://github.com/fsspec/filesystem_spec |
 | google-api-core | 2.43.2 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python |
 | google-api-python-client | 2.202.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-api-python-client/ |
-| google-auth | 2.62.2 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
+| google-auth | 2.63.1 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
 | google-auth-httplib2 | 0.4.4 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-httplib2 |
 | google-auth-oauthlib | 1.5.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-oauthlib |
 | googleapis-common-protos | 1.76.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/googleapis-common-protos |
@@ -70,7 +70,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | httpcore | 1.0.9 | BSD-3-Clause | T034 | https://github.com/encode/httpcore |
 | httpcore2 | 2.16.0 | BSD-3-Clause | T035 | https://github.com/pydantic/httpx2/blob/main/src/httpcore2 |
 | httplib2 | 0.32.1 | MIT | T036 | https://github.com/httplib2/httplib2 |
-| httpx | 0.28.1 | BSD-3-Clause | T037 | https://github.com/encode/httpx |
+| httpx | 0.29.0 | BSD-3-Clause | T037 | https://github.com/encode/httpx |
 | httpx2 | 2.16.0 | BSD-3-Clause | T038 | https://github.com/pydantic/httpx2 |
 | huggingface_hub | 2.3.0 | Apache-2.0 | T024 | https://github.com/huggingface/huggingface_hub |
 | idna | 3.20 | BSD-3-Clause | T039 | https://github.com/kjd/idna |
@@ -133,7 +133,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | pyobjc-framework-CoreMedia | 12.2.2 | MIT | T106* | https://github.com/ronaldoussoren/pyobjc |
 | pyobjc-framework-CoreText | 12.2.2 | MIT | T106 | https://github.com/ronaldoussoren/pyobjc |
 | pyobjc-framework-Quartz | 12.2.2 | MIT | T106 | https://github.com/ronaldoussoren/pyobjc |
-| PyOTP | 2.12.1 | MIT | T107 | https://github.com/pyauth/pyotp |
+| PyOTP | 2.12.2 | MIT | T107 | https://github.com/pyauth/pyotp |
 | pyparsing | 3.3.3 | MIT | T108 | https://github.com/pyparsing/pyparsing.git |
 | pyperclip | 1.11.0 | BSD | T109 | https://github.com/asweigart/pyperclip |
 | python-dateutil | 3.0.0 | BSD-3-Clause OR Apache-2.0 | T110 | https://github.com/dateutil/dateutil |
