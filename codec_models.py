@@ -296,6 +296,25 @@ def model_extras(model_id: Optional[str] = None,
     return out
 
 
+def native_thinking(model_id: Optional[str],
+                    config: Optional[Dict[str, Any]] = None) -> bool:
+    """True for a model that thinks natively and stops at a `thinking_budget`
+    (docs/QWEN4-LIMITS-DESIGN.md): an id containing "qwen4" (case ignored, the #651
+    rule), or an `extra_models` entry with `"native_thinking": true`. Never raises."""
+    if not isinstance(model_id, str) or not model_id:
+        return False
+    if "qwen4" in model_id.lower():
+        return True
+    try:
+        cfg = config if config is not None else _load_config()
+        for em in (cfg.get("extra_models") or []):
+            if isinstance(em, dict) and em.get("id") == model_id:
+                return em.get("native_thinking") is True
+    except Exception:
+        return False
+    return False
+
+
 def _visible_ids(cfg: Dict[str, Any]) -> Optional[set]:
     """Optional operator allowlist: `models_visible` in config.json.
 

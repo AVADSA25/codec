@@ -44,6 +44,7 @@ from fastapi.responses import JSONResponse
 
 from codec_audit import log_event
 import codec_llm  # A-12 canonical LLM caller
+import codec_thinking  # thinking budgets per use (docs/QWEN4-LIMITS-DESIGN.md)
 import codec_chat_summary  # P-038 notes on the earlier part of a long chat
 from codec_chat_stream import SkillTagBuffer, SKILL_TAG_RE  # A-6 token machine
 from codec_chat_pipeline import _StepBudget, _is_conversational  # B6-P2
@@ -177,20 +178,9 @@ def _mem_noise(content: str, last_text: str) -> bool:
     return c.lower().startswith(_AGENT_NOISE_PREFIXES)
 
 
-def _degenerate_tail(text: str) -> bool:
-    """True when the tail of `text` is stuck repeating itself — the signature
-    of a 4-bit sampling collapse (the same phrase/list item emitted over and
-    over, e.g. an endless list of movie titles). Cheap deterministic check:
-    probe = the last 64 chars; degenerate when that exact probe already occurs
-    5+ times within the trailing window. Used by the chat SSE stream to cut a
-    runaway generation with an honest message instead of letting it grind out
-    28k tokens of garbage in front of the user (2026-07-10 trailer incident)."""
-    if len(text) < 900:
-        return False
-    probe = text[-64:]
-    if len(probe.strip()) < 12:
-        return False
-    return text[-2400:].count(probe) >= 5
+# The repeat check: one rule for the answer here and the reasoning in codec_llm
+# (docs/QWEN4-LIMITS-DESIGN.md section 4); it lives in codec_thinking.
+_degenerate_tail = codec_thinking.degenerate_tail
 
 
 # The note both chat paths append when they cut a repetition loop (P-099).
@@ -959,15 +949,17 @@ _REASON_SCAFFOLD = (
 # thinking with a token budget instead of _REASON_SCAFFOLD. Measured on the trick
 # questions: 8/8 native vs about 6/8 with the scaffold; with no budget it spent
 # 2,500 tokens thinking and gave no answer.
+# Since docs/QWEN4-LIMITS-DESIGN.md this is the path the kill switch
+# (thinking.enabled=false) falls back to; the thinking plan decides otherwise.
 _THINK_BUDGET_DEFAULT = 1500
-_THINK_BUDGET_MIN, _THINK_BUDGET_MAX = 256, 8000
+_THINK_BUDGET_MIN, _THINK_BUDGET_MAX = 256, codec_thinking.CEILING
 # What the Chat page's parseScaffold reads between the reasoning and the answer.
 _NATIVE_THINK_OPEN = "<thinking>\n"
 _NATIVE_THINK_CLOSE = "\n</thinking>\n### FINAL ANSWER:\n"
 
 
 def _think_budget(config: dict) -> int:
-    """config.json:think.thinking_budget, clamped to 256-8000; 1500 when unset or not a number."""
+    """config.json:think.thinking_budget, clamped to 256-32000; 1500 when unset or not a number."""
     think = config.get("think") if isinstance(config.get("think"), dict) else {}
     value = think.get("thinking_budget", _THINK_BUDGET_DEFAULT)
     if isinstance(value, bool):
@@ -981,12 +973,12 @@ def _think_budget(config: dict) -> int:
 
 def _native_think_budget(model, config: dict, on_cloud: bool):
     """The thinking budget when Think mode uses the model's own thinking, else None
-    (the scaffold). Only a local Qwen4 (id contains "Qwen4") that does not declare
-    no_think."""
-    if on_cloud or not isinstance(model, str) or "qwen4" not in model.lower():
+    (the scaffold). Only a local native-thinking model (codec_models.native_thinking:
+    id contains "Qwen4") that does not declare no_think."""
+    import codec_models as _cm_nt
+    if on_cloud or not _cm_nt.native_thinking(model, config):
         return None
     try:
-        import codec_models as _cm_nt
         if _cm_nt.model_extras(model).get("no_think"):
             return None
     except Exception as _e:
@@ -1810,10 +1802,22 @@ async def chat_completion(request: Request):
         # persona's voice.
         # A local Qwen4 thinks natively instead (budgeted, no scaffold); its reasoning
         # is sent to the page in the scaffold's shape (docs/QWEN4-RESEARCH-THINK-DESIGN.md).
+        # The thinking plan (docs/QWEN4-LIMITS-DESIGN.md): on a local native-thinking
+        # model every turn has a budget, use "think" with Think on and "chat" otherwise,
+        # so no request thinks without limit. None (another model, a cloud entry,
+        # no_think, the kill switch): exactly what was sent before.
+        _chat_cfg = config.get("chat", {}) if isinstance(config.get("chat"), dict) else {}
+        _think_on = bool(body.get("reason_scaffold") and not _persona_active
+                         and messages and messages[0].get("role") == "system")
+        _plan = codec_thinking.plan("think" if _think_on else "chat", model, config,
+                                    on_cloud=_on_cloud,
+                                    answer_tokens=int(_chat_cfg.get("max_tokens", 28000)))
         _native_think = None
-        if (body.get("reason_scaffold") and not _persona_active
-                and messages and messages[0].get("role") == "system"):
-            _native_think = _native_think_budget(model, config, _on_cloud)
+        if _think_on:
+            if _plan is not None:
+                _native_think = _plan.thinking_budget or None
+            else:
+                _native_think = _native_think_budget(model, config, _on_cloud)
             if _native_think is None:
                 messages[0]["content"] += _REASON_SCAFFOLD
 
@@ -1856,21 +1860,27 @@ async def chat_completion(request: Request):
         # explicit but kwargs may override them (matches the old payload.update);
         # enable_thinking is the codec_llm param applied last → frontend toggle
         # wins (matches the old chat_template_kwargs assignment after the update).
-        _extra = {"top_p": 0.9, "frequency_penalty": 1.1,
-                  **{k: v for k, v in kwargs.items() if k != "chat_template_kwargs"}}
-        # Per-model sampling (config extra_models[].sampling) — a small local
-        # fine-tune needs repetition_penalty that the everyday model does not.
-        try:
-            import codec_models as _cm
-            _extra.update(_cm.model_extras(model).get("sampling") or {})
-        except Exception as _e:
-            log.debug("model sampling lookup failed: %s", _e)
+        if _plan is not None:
+            # The plan's sampling profile (the model card's, then the model's own
+            # extra_models sampling) replaces top_p 0.9 / frequency_penalty 1.1;
+            # codec_llm writes it, the budget and max_tokens over these.
+            _extra = {k: v for k, v in kwargs.items() if k != "chat_template_kwargs"}
+        else:
+            _extra = {"top_p": 0.9, "frequency_penalty": 1.1,
+                      **{k: v for k, v in kwargs.items() if k != "chat_template_kwargs"}}
+            # Per-model sampling (config extra_models[].sampling) — a small local
+            # fine-tune needs repetition_penalty that the everyday model does not.
+            try:
+                import codec_models as _cm
+                _extra.update(_cm.model_extras(model).get("sampling") or {})
+            except Exception as _e:
+                log.debug("model sampling lookup failed: %s", _e)
         # 2026-07 chat-visibility fix: max_tokens + timeout are operator-tunable
         # via ~/.codec/config.json:chat.{max_tokens, llm_timeout_s}. Note the
         # cap includes <think> tokens when thinking mode is on — deep answers
-        # that burn a lot of reasoning eat into the visible-reply budget.
-        _chat_cfg = config.get("chat", {}) if isinstance(config.get("chat"), dict) else {}
-        if _native_think:
+        # that burn a lot of reasoning eat into the visible-reply budget. With a
+        # thinking plan, max_tokens sent is the budget plus chat.max_tokens.
+        if _native_think and _plan is None:
             thinking = True
             _extra["thinking_budget"] = _native_think   # a top-level field mlx-vlm's server reads
         _common = dict(base_url=base_url, model=model, api_key=api_key,
@@ -1878,6 +1888,8 @@ async def chat_completion(request: Request):
                        temperature=0.7, enable_thinking=thinking,
                        extra_kwargs=_extra,
                        timeout=float(_chat_cfg.get("llm_timeout_s", 300)))
+        if _plan is not None:
+            _common["thinking"] = _plan
 
         if stream_mode:
             # SSE streaming — keeps Cloudflare tunnel alive, sends tokens as they arrive

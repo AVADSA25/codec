@@ -195,3 +195,27 @@ def test_write_main_fixture(env):
 def test_models_outside_the_plan_send_what_main_sent(env, model, body, stream):
     want = json.loads(FIXTURE.read_text())[_key(model, body, stream)]
     assert _record(_run(env, model, body, stream).payloads) == want
+
+
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.parametrize("body", [{}, {"thinking": True}])
+def test_qwen4_caller_without_a_budget_now_gets_the_chat_budget(env, stream, body):
+    """A client that sends no thinking field (a script, curl) used to get thinking with
+    no budget at all; it now gets the chat use's budget."""
+    env.set_config(llm_model=QWEN4)
+    p = env.post(body, stream=stream).payloads[0]
+    assert p["chat_template_kwargs"] == {"enable_thinking": True}
+    assert p["thinking_budget"] == 4000 and p["max_tokens"] == 4000 + 28000
+    assert p["stream"] is True, "stream:false is streamed internally so the loop check runs"
+
+
+def test_qwen4_chat_settings_are_read_per_request(env):
+    env.set_config(llm_model=QWEN4, chat={"max_tokens": 9000},
+                   thinking={"uses": {"chat": {"budget": 0}}})
+    p = env.post({}).payloads[0]
+    assert p["chat_template_kwargs"] == {"enable_thinking": False} and "thinking_budget" not in p
+    assert p["max_tokens"] == 9000
+    assert (p["temperature"], p["top_p"], p["presence_penalty"]) == (0.7, 0.8, 1.5), "answer sampling"
+    env.set_config(llm_model=QWEN4, thinking={"uses": {"chat": {"budget": 2500, "answer_tokens": 5000}}})
+    p = env.post({}).payloads[0]
+    assert (p["thinking_budget"], p["max_tokens"]) == (2500, 7500)

@@ -326,9 +326,17 @@ def call(
     extra_kwargs: Optional[Dict[str, Any]] = None,
     raise_on_error: bool = False,
     usage_out: Optional[Dict[str, Any]] = None,
+    thinking: Optional[Any] = None,
 ) -> str:
     """POST `messages` to `<base_url>/chat/completions` and return the parsed,
     `<think>`-stripped assistant text.
+
+    `thinking` (a `codec_thinking.Plan`, default None; docs/QWEN4-LIMITS-DESIGN.md):
+    the reply is streamed internally through stream(thinking=...) so the loop check
+    and the no-answer second call run here too, under a total deadline
+    (`Plan.deadline_s`, never shorter than `timeout`), and the answer is the
+    content only: reasoning is never returned as the answer (the `reasoning`
+    fallback of extract_content is not used). Ignored for a cloud model.
 
     `usage_out`, when given, receives the server's `usage` block (token counts)
     of the successful reply, if it sent one (UI P3.10: model compare).
@@ -350,6 +358,13 @@ def call(
         if raise_on_error:
             raise LLMError(_blocked)
         return _blocked
+    if thinking is not None and _route is None:
+        return _call_planned(
+            messages, thinking, base_url=base_url, model=model, api_key=api_key,
+            max_tokens=max_tokens, temperature=temperature, timeout=timeout,
+            retries=retries, enable_thinking=enable_thinking,
+            extra_kwargs=extra_kwargs, raise_on_error=raise_on_error,
+            usage_out=usage_out)
     if _route is not None:
         model, api_key, extra_kwargs = _route.model, _route.api_key, _route.kwargs(extra_kwargs)
     headers, payload = _build_request(
@@ -397,6 +412,49 @@ def call(
     return ""
 
 
+def _call_planned(messages: List[Dict[str, Any]], plan: Any, *, timeout: float,
+                  retries: int, raise_on_error: bool,
+                  usage_out: Optional[Dict[str, Any]], **args: Any) -> str:
+    """call() with a thinking plan: the reply streamed through stream(thinking=plan)
+    and joined, under one total deadline. Same error contract as call()."""
+    deadline_s = plan.deadline_s(messages, timeout)
+    attempts = max(1, retries)
+    last_error: Optional[str] = None
+    for attempt in range(attempts):
+        parts: List[str] = []
+        usage: Optional[Dict[str, Any]] = None
+        died = late = False
+        stop_at = time.monotonic() + deadline_s
+        for item in stream(messages, **args, timeout=timeout, error_sentinel=True,
+                           usage_sentinel=usage_out is not None, thinking=plan):
+            if time.monotonic() > stop_at:
+                # Past the time even the slowest measured speed needs: a cut-off
+                # answer is not returned as if it were whole.
+                died = late = True
+                last_error = f"no complete reply within {deadline_s:.0f}s"
+                break   # closes the stream
+            if isinstance(item, StreamUsage):
+                usage = dict(item)
+            elif item is STREAM_ERROR:
+                died, last_error = True, "the stream stopped"
+            elif isinstance(item, str):
+                parts.append(item)
+        text = "" if late else strip_think("".join(parts))
+        if text:
+            if usage_out is not None and usage:
+                usage_out.update({k: v for k, v in usage.items() if k != "timings"})
+            return text
+        if not died:
+            break   # a complete reply with no answer: asking again changes nothing
+        log.warning("LLM call attempt %d/%d failed: %s", attempt + 1, attempts, last_error)
+        if attempt < attempts - 1:
+            time.sleep(2 ** attempt)
+    if raise_on_error:
+        raise LLMError(f"LLM call failed after {attempts} attempt(s): {last_error}"
+                       if last_error else "LLM returned empty or unparseable content")
+    return ""
+
+
 def stream(
     messages: List[Dict[str, Any]],
     *,
@@ -412,6 +470,7 @@ def stream(
     error_sentinel: bool = False,
     inline_reasoning: bool = False,
     usage_sentinel: bool = False,
+    thinking: Optional[Any] = None,
 ) -> Iterator[Any]:
     """POST with `stream=True` and yield the RAW assistant content deltas in
     order. Centralizes the SSE plumbing: header/payload build (shared with
@@ -435,7 +494,76 @@ def stream(
     the reply was interrupted / truncated instead of rendering an empty or
     silently-cut bubble. Callers that leave it off see the old behavior
     (stream just ends).
+
+    `thinking` (a `codec_thinking.Plan`, default None) applies a native-thinking
+    model's plan (docs/QWEN4-LIMITS-DESIGN.md): its max_tokens, temperature,
+    enable_thinking, thinking_budget and sampling go over the caller's; the
+    reasoning is watched for a runaway loop and cut; and a loop cut or an answer
+    that never started after thinking gets one second call, thinking off, with the
+    reasoning so far as notes. With a cut and `inline_reasoning`, one line goes at
+    the end of the reasoning block (codec_thinking.LOOP_LINE). Ignored for a cloud
+    model. Without a plan the request is byte for byte what it was.
     """
+    args = dict(base_url=base_url, model=model, api_key=api_key, max_tokens=max_tokens,
+                temperature=temperature, timeout=timeout, enable_thinking=enable_thinking,
+                extra_kwargs=extra_kwargs, keepalive=keepalive, error_sentinel=error_sentinel,
+                inline_reasoning=inline_reasoning, usage_sentinel=usage_sentinel)
+    if thinking is None:
+        yield from _stream_once(messages, **args)
+        return
+    import codec_thinking
+    watch = codec_thinking.Watch(thinking)
+    died = held_length = False
+    for item in _stream_once(messages, **args, plan=thinking, watch=watch):
+        if item is STREAM_ERROR:
+            died = True
+        elif item is FINISH_LENGTH and watch.applied and not watch.content_seen:
+            held_length = True   # it ran out inside the thinking: the second call answers
+            continue
+        yield item
+    if not watch.applied:
+        return   # a cloud model or a blocked call: the plan was not sent
+    if watch.signal:
+        reason = "loop"
+        codec_thinking.audit_loop_cut(watch)
+    elif thinking.enable_thinking and not watch.content_seen and not died:
+        reason = "no_answer"
+    else:
+        if held_length:
+            yield FINISH_LENGTH
+        return
+    log.warning("thinking %s (%s, %d reasoning tokens): asking again with thinking off",
+                reason, thinking.use, watch.tokens)
+    second = codec_thinking.Watch(thinking.second())
+    for item in _stream_once(codec_thinking.with_notes(messages, watch.notes(), reason),
+                             **args, plan=second.plan, watch=second):
+        yield item
+    if reason == "no_answer":
+        codec_thinking.audit_no_answer(watch, recovered=second.content_seen)
+        if held_length and not second.content_seen:
+            yield FINISH_LENGTH
+
+
+def _stream_once(
+    messages: List[Dict[str, Any]],
+    *,
+    base_url: str,
+    model: str,
+    api_key: str,
+    max_tokens: int,
+    temperature: float,
+    timeout: float,
+    enable_thinking: bool,
+    extra_kwargs: Optional[Dict[str, Any]],
+    keepalive: bool,
+    error_sentinel: bool,
+    inline_reasoning: bool,
+    usage_sentinel: bool,
+    plan: Optional[Any] = None,
+    watch: Optional[Any] = None,
+) -> Iterator[Any]:
+    """One streamed request: stream()'s body. `plan` and `watch` are stream()'s
+    thinking plan and its codec_thinking.Watch (both None without a plan)."""
     import json as _json
     import requests
     _blocked, _route = _preflight(base_url, model)
@@ -449,6 +577,11 @@ def stream(
         temperature=temperature, enable_thinking=enable_thinking,
         extra_kwargs=extra_kwargs, stream=True,
     )
+    if plan is not None and _route is None:
+        plan.apply(payload)
+        watch.applied = True
+    else:
+        watch = None
     if usage_sentinel:
         # OpenAI-style: usage is omitted from streamed responses unless asked
         # for. mlx_vlm.server honours this and emits a final choices-empty chunk
@@ -529,16 +662,27 @@ def stream(
                 # inline <think>…</think>. Wrap it back into synthetic <think> tags
                 # so the caller's existing <think> machine can surface it as
                 # train-of-thought. Off by default → callers see content only.
-                if inline_reasoning:
+                if inline_reasoning or watch is not None:
                     rdelta = _d.get("reasoning_content") or _d.get("reasoning") or ""
-                    if rdelta:
+                    if rdelta and inline_reasoning:
                         if not reasoning_open:
                             yield "<think>"
                             reasoning_open = True
                         yield rdelta
+                    if rdelta and watch is not None and watch.reasoning(rdelta):
+                        # Runaway thinking: stop reading (closing the response);
+                        # stream() asks again with thinking off.
+                        log.warning("LLM stream: thinking went in circles (%s) - cut",
+                                    watch.signal)
+                        if reasoning_open:
+                            import codec_thinking
+                            yield "\n\n" + codec_thinking.LOOP_LINE
+                        break
                     if delta and reasoning_open:
                         yield "</think>"
                         reasoning_open = False
+                if delta and watch is not None and delta.strip():
+                    watch.content_seen = True   # blank lines before an answer are not one
                 if delta:
                     if _billable:
                         _out.append(delta)
