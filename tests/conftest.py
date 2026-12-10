@@ -102,6 +102,12 @@ os.environ.setdefault("CODEC_HEALTH_DIR", tempfile.mkdtemp(prefix="codec-test-he
 # its state and lock go to a temp folder; tests/test_model_guard.py turns it on per test.
 os.environ["MODEL_GUARD_ENABLED"] = "false"
 os.environ.setdefault("CODEC_MODEL_GUARD_DIR", tempfile.mkdtemp(prefix="codec-test-model-guard-"))
+# An image job never pauses the model server in the suite (docs/IMAGE-JOB-MEMORY-DESIGN.md): a
+# short-memory job gets the plain refusal, and the pause marker lives in a temp folder, so no test
+# reads the owner's live marker. tests/test_image_pause.py turns the pause on with fakes only.
+os.environ["IMAGE_PAUSE_ENABLED"] = "false"
+os.environ["CODEC_MODEL_PAUSE_PATH"] = os.path.join(
+    tempfile.mkdtemp(prefix="codec-test-model-pause-"), "model_paused.json")
 # R-03: a licence key read from config.json moves to the Keychain and the field is blanked.
 # Some tests (/version, licence checks) read the owner's live config.json; with the move on, one would
 # copy the live key into the test Keychain and blank the live file. Off for the suite;

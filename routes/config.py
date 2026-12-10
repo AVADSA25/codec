@@ -121,7 +121,7 @@ NESTED_BLOCKS = {
     "image": {
         "steps": (int, _between(4, 50), 20),
         "max_count": (int, _between(1, 4), 4),
-        "min_free_gb": (_NUM, _between(8, 128), 36),
+        "min_free_gb": (_NUM, _between(8, 128), 22),
     },
     "ui_prefs": {},  # the Page Customization switches: any id -> bool
 }

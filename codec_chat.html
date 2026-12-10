@@ -875,10 +875,10 @@ function _pollImage(id,status,cancel,bubble){
     var j;
     try{var r=await fetch('/api/image/jobs/'+id);var d=await r.json();j=d&&d.job}catch(e){setTimeout(tick,3000);return}
     if(!j){status.textContent='This image job was not found.';cancel.remove();return}
-    if(j.state==='queued'){status.textContent='Waiting for the image before it to finish ('+(j.position||1)+' in line)…'}
+    if(j.state==='queued'){status.textContent=j.note||('Waiting for the image before it to finish ('+(j.position||1)+' in line)…')}
     else if(j.state==='running'){
-      status.textContent=j.stage==='loading'?'Loading the image model on this Mac (about 1 min)…':
-        'Creating the image… step '+(j.step||0)+' of '+(j.steps||'?')+(j.count>1?' (image '+j.image+' of '+j.count+')':'');
+      status.textContent=(j.note?j.note+' ':'')+(j.stage==='loading'?'Loading the image model on this Mac (about 1 min)…':
+        'Creating the image… step '+(j.step||0)+' of '+(j.steps||'?')+(j.count>1?' (image '+j.image+' of '+j.count+')':''));
     }else if(j.state==='done'){
       cancel.remove();status.textContent='Created on this Mac in '+Math.round(j.seconds||0)+' s.';
       (j.results||[]).forEach(function(u){

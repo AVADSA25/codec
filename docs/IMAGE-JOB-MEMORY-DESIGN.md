@@ -1,6 +1,10 @@
 # Create image next to a 31 GB local model (design, 11 Dec 2026)
 
-Owner's word: "Design image job yes smaller". Design only; nothing here is built.
+Owner's word: "Design image job yes smaller". Approved 11 Dec 2026 ("Yes go"). Built (parts 1 and 2,
+tests with fakes only); not yet verified live: the live check below is still to run, and
+`min_free_gb` defaults to the estimate 22 GB until it does. One addition while building: if chat is
+switched to a cloud model by hand during a pause, the resume starts nothing (`result: skipped`), as
+on any switch to the cloud.
 
 ## The problem, measured
 

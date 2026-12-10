@@ -300,12 +300,28 @@ async def _cloud_apost(client: Any, url: str, payload: Dict[str, Any],
         raise TimeoutError(f"no complete reply within {timeout:.0f}s") from None
 
 
+def _local_paused_msg(base_url: str) -> Optional[str]:
+    """While an image job has paused the local model server (docs/IMAGE-JOB-MEMORY-DESIGN.md),
+    a call to it gets the pause line instead of a connection error. None otherwise."""
+    try:
+        import codec_cloud_models
+        if not codec_cloud_models.is_local_url(base_url):
+            return None
+        import codec_models
+        return codec_models.pause_message()
+    except Exception:
+        return None
+
+
 def _preflight(base_url: str, model: str):
     """(block message or None, cloud route or None): the licence gate, then the
     cloud-model check (key, spend cap)."""
     blocked = _cloud_blocked_msg(base_url)
     if blocked is not None:
         return blocked, None
+    paused = _local_paused_msg(base_url)
+    if paused is not None:
+        return paused, None
     route = _cloud_route(base_url, model)
     if route is not None and route.blocked:
         return route.blocked, None

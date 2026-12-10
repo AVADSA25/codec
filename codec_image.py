@@ -12,7 +12,15 @@ THE RULES IT KEEPS
   (scripts/qwen_image_run.py under config `image.python`). The process exits
   when the job ends, which frees its ~35 GB. There is no resident server.
 - Memory guard before a job: it does not start with less than `min_free_gb`
-  free (vm_stat free + inactive). A loaded 35B model leaves less than that.
+  free (vm_stat free + inactive). The runner loads in two stages (text encoder
+  alone, then transformer + VAE), so a job peaks near 19 GB instead of 35 GB;
+  the floor is 22 GB staged, 36 GB with `image.staged: false`.
+- Short of memory on the owner's Studio (PM2, chat on the local model), the job
+  pauses the local model server for its length and starts it again in every
+  case (docs/IMAGE-JOB-MEMORY-DESIGN.md). It waits for a voice call, a Vibe run
+  or a running Project agent and gives up after `pause_wait_s`; it is refused on
+  launchd, on a cloud chat model, and with `pause_local_model: false` or
+  IMAGE_PAUSE_ENABLED=false.
 - Memory guard during a job: ~/.codec/image_job.lock names the runner's pid,
   and codec_models.set_active refuses to load a local model while it is alive
   (busy_message()). A switch to a cloud model is still allowed.
@@ -27,6 +35,7 @@ import collections
 import glob
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -48,7 +57,10 @@ RUNNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "qw
 DEFAULTS: Dict[str, Any] = {
     "python": "~/models/qwen-image-venv/bin/python",
     "model_path": "~/models/Qwen-Image-2.1",
-    "min_free_gb": 36,          # a run holds ~35 GB
+    "min_free_gb": 22,          # MIN_FREE_GB_STAGED; unset with staged off: MIN_FREE_GB_ONE_SHOT
+    "staged": True,             # load the text encoder alone, then transformer + VAE
+    "pause_local_model": True,  # pause the PM2 model server when memory is short
+    "pause_wait_s": 600,        # how long a voice call / Vibe run / agent may hold the pause
     "steps": 20,                # 512 px at 20 steps: ~46 s per image (measured 26 Sep)
     "sizes": [512, 768, 1024],
     "max_refs": 3,
@@ -57,6 +69,26 @@ DEFAULTS: Dict[str, Any] = {
     "job_timeout_s": 1800,
 }
 MAX_PROMPT = 2000
+MIN_FREE_GB_ONE_SHOT = 36   # the one-shot load holds ~35 GB (measured 26 Sep)
+# The staged peak is an estimate (16.4 GB text encoder + ~2 GB) plus 3 GB. The live
+# check measures the peak (the runner's "memory" events, peak_gb in job.json) and the
+# owner sets image.min_free_gb to that plus 3 (docs/IMAGE-JOB-MEMORY-DESIGN.md).
+MIN_FREE_GB_STAGED = 22
+# Per-image seconds by size when no finished job of that size is on disk, plus the
+# load and the model server's restart, for the chat note's minutes.
+_PER_IMAGE_S = {512: 50.0, 768: 130.0, 1024: 300.0}
+_LOAD_S = 30.0
+_RESUME_S = 60.0
+_HOLD_POLL_S = 2.0
+PAUSE_STATS = "pause_stats.json"   # in IMAGES_DIR: the last measured restart time
+_HOLD_NOTES = {
+    "voice_call": "Waiting for the voice call to end before pausing the local model.",
+    "vibe_run": "Waiting for the Vibe agent run to end before pausing the local model.",
+    "agent_run": "Waiting for the running Project agent before pausing the local model.",
+    "switch_busy": "Waiting for a model switch to finish before pausing the local model.",
+}
+_HOLD_NAMES = {"voice_call": "a voice call", "vibe_run": "a Vibe agent run",
+               "agent_run": "a Project agent", "switch_busy": "a model switch"}
 
 _JOB_ID = re.compile(r"^[0-9a-f]{12}$")
 _RESULT = re.compile(r"^\d{2}\.png$")
@@ -80,7 +112,22 @@ def settings() -> Dict[str, Any]:
     s.update({k: v for k, v in own.items() if k in DEFAULTS})
     s["python"] = os.path.expanduser(str(s["python"]))
     s["model_path"] = os.path.expanduser(str(s["model_path"]))
+    s["staged"] = _flag(s["staged"])
+    s["pause_local_model"] = _flag(s["pause_local_model"])
+    try:
+        s["pause_wait_s"] = min(max(float(s["pause_wait_s"]), 0.0), 3600.0)
+    except (TypeError, ValueError):
+        s["pause_wait_s"] = float(DEFAULTS["pause_wait_s"])
+    if own.get("min_free_gb") in (None, ""):     # not set by the owner: follows `staged`
+        s["min_free_gb"] = MIN_FREE_GB_STAGED if s["staged"] else MIN_FREE_GB_ONE_SHOT
     return s
+
+
+def _flag(value: Any) -> bool:
+    """A config switch: only false, 0 and "false"/"0"/"no"/"off" turn it off."""
+    if isinstance(value, str):
+        return value.strip().lower() not in ("false", "0", "no", "off", "")
+    return value is not False and value != 0
 
 
 def unavailable_reason(s: Optional[Dict[str, Any]] = None) -> str:
@@ -125,7 +172,15 @@ def busy_message() -> Optional[str]:
     """Why a local model must not load right now, or None.
 
     A lock left by a runner that is no longer alive (CODEC restarted, a crash)
-    is ignored."""
+    is ignored. A live pause marker (the job stopped the local model and its
+    runner has not started yet, or is running) counts too."""
+    try:
+        import codec_models
+        if codec_models.pause_live():
+            return ("The local model is paused while an image is made on this Mac. "
+                    "Try again when the image is done, or pick MiMo.")
+    except Exception:
+        pass
     try:
         with open(LOCK_PATH) as f:
             lock = json.load(f)
@@ -224,7 +279,19 @@ def _audit(job: Dict[str, Any]) -> None:
               message=f"image job {job['id']} {job['state']}",
               extra={"size": job["size"], "steps": job["steps"], "count": job["count"],
                      "refs": len(job["refs"]), "results": len(job["results"]),
-                     "seconds": job.get("seconds"), "state": job["state"]})
+                     "seconds": job.get("seconds"), "state": job["state"],
+                     "paused": bool(job.get("paused")), "peak_gb": job.get("peak_gb")})
+    except Exception:
+        pass
+
+
+def _hold_audit(reason: str, waited_s: float) -> None:
+    """One image_pause_held line per hold that delayed a pause."""
+    try:
+        from codec_audit import audit
+        audit(event="image_pause_held", source="codec-image", outcome="warning", level="info",
+              message=f"image job waited before pausing the local model: {reason}",
+              extra={"reason": reason, "waited_s": round(waited_s, 1)})
     except Exception:
         pass
 
@@ -234,7 +301,7 @@ def public(job: Dict[str, Any], position: int = 0) -> Dict[str, Any]:
     out = {k: job.get(k) for k in (
         "id", "state", "stage", "prompt", "size", "steps", "count", "seed", "rgba",
         "step", "image", "error", "created", "started", "finished", "seconds",
-        "width", "height")}
+        "width", "height", "note")}
     out["refs"] = len(job.get("refs") or [])
     out["results"] = [f"/api/image/file/{job['id']}/{n}" for n in job.get("results") or []]
     if position:
@@ -296,7 +363,7 @@ class ImageQueue:
         job = {"id": job_id, "dir": job_dir, "created": time.time(), "state": "queued",
                "stage": "queued", "prompt": prompt, "size": size, "steps": int(s["steps"]),
                "count": count, "seed": seed, "rgba": bool(rgba), "refs": names,
-               "results": [], "step": 0, "image": 0, "error": ""}
+               "results": [], "step": 0, "image": 0, "error": "", "note": ""}
         _save(job)
         with self._lock:
             self._jobs[job_id] = job
@@ -390,21 +457,136 @@ class ImageQueue:
     def _run(self, job: Dict[str, Any]) -> None:
         s = settings()
         free = free_memory_gb()
+        need = float(s["min_free_gb"])
         with self._lock:
             if job["state"] != "queued":        # cancelled after it left the queue
                 return
-            if free < float(s["min_free_gb"]):
+            if free < need and _pause_refusal(s) is not None:
                 self._finish(job, "refused", (
                     f"Not enough free memory: {free:.0f} GB free, and the image model needs "
                     f"about {s['min_free_gb']} GB. A large local model is probably loaded. "
                     f"Switch chat to MiMo or pick a smaller local model, then try again."))
+                return
+        try:
+            if free < need and not self._pause(job, s, free, need):
+                return
+            self._start(job, s)
+        finally:
+            # Resume, always: done, failed, cancelled, timed out, runner crash, or an
+            # exception anywhere above. The only start of the paused model server.
+            if job.get("paused"):
+                self._resume()
+
+    # -- pausing the local model (docs/IMAGE-JOB-MEMORY-DESIGN.md, part 2) --------
+
+    def _pause(self, job: Dict[str, Any], s: Dict[str, Any], free: float, need: float) -> bool:
+        """Stop the local model server for this job. True when it is stopped and enough
+        memory is free; False when the job was refused or cancelled (finished here or by
+        cancel()). Sets job["paused"] the moment a stop is asked for, so _run's finally
+        starts the server again whatever happens next."""
+        import codec_models
+        t0 = time.time()
+        held, held_since = None, 0.0
+
+        def _close_hold() -> None:
+            if held:
+                _hold_audit(held, time.time() - held_since)
+
+        while True:
+            if job["state"] != "queued":            # cancelled while waiting
+                _close_hold()
+                return False
+            reasons = _work_holds()
+            stopped = None
+            if not reasons:
+                with codec_models._switch_lock(blocking=False) as got:
+                    if not got:
+                        reasons = ["switch_busy"]
+                    elif not codec_models.local_server_online():
+                        stopped = (False, "server_off", 0.0)
+                    else:
+                        _close_hold()
+                        held = None
+                        minutes = _estimate_minutes(job)
+                        with self._lock:
+                            if job["state"] != "queued":
+                                return False
+                            job.update(stage="model_paused", paused=True, note=(
+                                f"Pausing the local model for about {minutes} minute"
+                                f"{'s' if minutes != 1 else ''} to make the image."))
+                        _save(job)
+                        codec_models.write_pause(job["id"], minutes, float(s["job_timeout_s"]))
+                        stopped = codec_models.pause_local_server()
+            if stopped is not None:
+                break
+            reason = reasons[0]
+            if reason != held:
+                _close_hold()
+                held, held_since = reason, time.time()
+                with self._lock:
+                    if job["state"] == "queued":
+                        job.update(stage="waiting", note=_HOLD_NOTES.get(reason, ""))
+                _save(job)
+            if time.time() - t0 >= float(s["pause_wait_s"]):
+                _close_hold()
+                with self._lock:
+                    if job["state"] != "queued":
+                        return False
+                    self._finish(job, "refused", (
+                        f"Not enough free memory ({free:.0f} GB free, about {need:.0f} GB "
+                        f"needed), and the local model could not be paused: "
+                        f"{_HOLD_NAMES.get(reason, reason)} was still going after "
+                        f"{int(s['pause_wait_s'] // 60)} minutes. Try again later."))
+                return False
+            time.sleep(_HOLD_POLL_S)
+
+        ok, detail, stop_s = stopped
+        free_after = free_memory_gb() if ok else free
+        sup = codec_models._supervisor_kind()
+        if ok or job.get("paused"):
+            codec_models.pause_audit(
+                "model_server_paused", ok, f"model server paused for an image job: {ok}",
+                {"job": job["id"], "free_gb_before": round(free, 1),
+                 "free_gb_after": round(free_after, 1), "stop_s": round(stop_s, 1),
+                 "supervisor": sup})
+        with self._lock:
+            if job["state"] != "queued":
+                return False
+            if not ok:
+                self._finish(job, "refused", (
+                    f"Not enough free memory ({free:.0f} GB free, about {need:.0f} GB needed), "
+                    f"and the local model could not be paused. Switch chat to MiMo or pick "
+                    f"a smaller local model, then try again."))
+                return False
+            if free_after < need:
+                self._finish(job, "refused", (
+                    f"Not enough free memory even with the local model paused: "
+                    f"{free_after:.0f} GB free, and the image model needs about {need:.0f} GB."))
+                return False
+        return True
+
+    def _resume(self) -> None:
+        import codec_models
+        ok, _detail, start_s = codec_models.resume_after_pause("job_end")
+        if ok:
+            try:
+                atomic_write_json(os.path.join(IMAGES_DIR, PAUSE_STATS),
+                                  {"resume_s": round(start_s, 1), "at": time.time()})
+            except OSError:
+                pass
+
+    # -- the runner ---------------------------------------------------------------
+
+    def _start(self, job: Dict[str, Any], s: Dict[str, Any]) -> None:
+        with self._lock:
+            if job["state"] != "queued":        # cancelled during the pause
                 return
             job.update(state="running", stage="loading", started=time.time())
         _save(job)
         spec = {"model_path": s["model_path"], "out_dir": job["dir"], "prompt": job["prompt"],
                 "refs": [os.path.join(job["dir"], n) for n in job["refs"]],
                 "size": job["size"], "steps": job["steps"], "count": job["count"],
-                "seed": job["seed"], "rgba": job["rgba"]}
+                "seed": job["seed"], "rgba": job["rgba"], "staged": bool(s["staged"])}
         env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                    PYTHONUNBUFFERED="1")
         with open(os.path.join(job["dir"], "runner.log"), "ab") as err:
@@ -469,7 +651,14 @@ class ImageQueue:
             except (TypeError, ValueError):
                 pass
             return
-        if stage == "loaded":
+        if stage == "memory":
+            # One per runner stage (torch.mps.driver_allocated_memory); the job keeps the peak.
+            try:
+                gb = round(float(event.get("gb")), 1)
+            except (TypeError, ValueError):
+                return
+            job["peak_gb"] = max(gb, float(job.get("peak_gb") or 0.0))
+        elif stage == "loaded":
             job["stage"] = "generating"
             job["load_seconds"] = event.get("seconds")
         elif stage == "image":
@@ -491,6 +680,72 @@ class ImageQueue:
         _save(final)
         _audit(final)
         job.update(final)
+
+
+def _pause_refusal(s: Dict[str, Any]) -> Optional[str]:
+    """Why this job may not pause the local model (reason code), or None when it may.
+    Any reason gives the plain memory refusal, as before part 2."""
+    if os.environ.get("IMAGE_PAUSE_ENABLED", "true").strip().lower() in ("false", "0", "no", "off"):
+        return "kill_switch"
+    if not s.get("pause_local_model"):
+        return "config_off"
+    try:
+        import codec_cloud_models
+        import codec_models
+        cfg = codec_models._load_config()
+        if codec_models._supervisor_kind(cfg) == "launchd":
+            return "launchd"          # no stop verb on the buyer app
+        if (codec_cloud_models.active_entry(cfg) is not None
+                or not codec_cloud_models.is_local_url(codec_models._base_url(cfg))):
+            return "cloud_chat"       # restart_for_switch would wait on the cloud host's port
+    except Exception:
+        return "unknown"
+    return None
+
+
+def _work_holds() -> List[str]:
+    """A voice call, a Vibe agent run or a running Project agent holds the pause
+    (the same check as the model memory guard's, codec_model_guard.work_holds)."""
+    try:
+        import codec_model_guard
+        return list(codec_model_guard.work_holds(agents=True))
+    except Exception:
+        return []
+
+
+def _estimate_minutes(job: Dict[str, Any]) -> int:
+    """Minutes the model stays paused: load + per-image time for this size from the last
+    5 finished jobs of that size (defaults _PER_IMAGE_S, _LOAD_S), plus the last
+    measured restart of the model server (default _RESUME_S), rounded up."""
+    size = int(job.get("size") or 512)
+    loads, per_image = [], []
+    for path in sorted(glob.glob(os.path.join(IMAGES_DIR, "*", "*", "job.json")),
+                       key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0,
+                       reverse=True):
+        if len(per_image) >= 5:
+            break
+        try:
+            with open(path) as f:
+                old = json.load(f)
+            if old.get("state") != "done" or int(old.get("size") or 0) != size:
+                continue
+            load = float(old.get("load_seconds") or 0.0)
+            count = max(1, int(old.get("count") or 1))
+            per_image.append(max(0.0, float(old["seconds"]) - load) / count)
+            loads.append(load)
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+    load_s = sum(loads) / len(loads) if loads else _LOAD_S
+    image_s = (sum(per_image) / len(per_image) if per_image
+               else _PER_IMAGE_S.get(size, _PER_IMAGE_S[1024]))
+    resume_s = _RESUME_S
+    try:
+        with open(os.path.join(IMAGES_DIR, PAUSE_STATS)) as f:
+            resume_s = float(json.load(f).get("resume_s") or _RESUME_S)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    total = load_s + image_s * int(job.get("count") or 1) + resume_s
+    return max(1, int(math.ceil(total / 60.0)))
 
 
 def _stop(proc: subprocess.Popen) -> None:
