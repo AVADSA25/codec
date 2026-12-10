@@ -758,6 +758,11 @@ def _dropped_note(n: int) -> str:
             "write, a delete, a command, ask, delegate or finish runs only that block. Send reads in a reply of their own.)")
 
 
+def _skipped_note(n: int) -> str:
+    return (f"(The {n} tool call{'s' if n != 1 else ''} after this one in your reply did not run: a reply runs one "
+            f"call, or up to {proto.MAX_READS} reads. Make the next call now.)")
+
+
 GONE_BLOCK = "(This file has changed since. Read it again if you need it.)"
 
 
@@ -1650,7 +1655,7 @@ class Run:
                 continue
             self._format_fails = 0
             done = (self._run_reads(n, reply.text, scan) if scan.calls      # P-072: several read blocks
-                    else self._run_call(n, reply.text, scan.call, dropped=scan.dropped))
+                    else self._run_call(n, reply.text, scan.call, dropped=scan.dropped, skipped=scan.skipped))
             if done:
                 return
 
@@ -1688,8 +1693,9 @@ class Run:
         self.turns.append(_Turn(n, "error", "", said[:2000], said[:300], wrapped, message.split("\n", 1)[0][:160], False))
         _audit("vibe_agent_step", "Vibe agent step", {"project": self.pid, "run": self.id, "n": n, "tool_name": "error", "ok": False, "ms": 0})
 
-    def _run_call(self, n: int, text: str, call: proto.Call, dropped: int = 0) -> bool:
-        """Run one tool. True when the run is over. `dropped`: read blocks of the reply that did not run (P-072)."""
+    def _run_call(self, n: int, text: str, call: proto.Call, dropped: int = 0, skipped: int = 0) -> bool:
+        """Run one tool. True when the run is over. `dropped`: read blocks of the reply that did not run (P-072);
+        `skipped`: native tool calls after this one that did not run."""
         arg = _tool_arg(call)
         self._emit("tool", step=n, name=call.name, arg=arg)
         streak = self._streak(_signature(call))
@@ -1722,6 +1728,8 @@ class Run:
             warn = f"\nYou have made this same call {streak} times in a row. Do something different, or use finish."
         if dropped:
             warn += "\n" + _dropped_note(dropped)
+        if skipped:
+            warn += "\n" + _skipped_note(skipped)
         if result.blocked:
             _audit("vibe_agent_blocked", "Vibe agent step refused", {"project": self.pid, "run": self.id, "n": n, "reason": result.blocked})
         advice = ""
@@ -2608,7 +2616,12 @@ class Run:
     def _scan(self, reply: _Reply, report_chars: int) -> proto.Scan:
         """The finished reply's call: from its native tool calls when it made any, else from its @@ text."""
         if reply.calls:
-            return proto.scan_native(reply.said, reply.calls, self._parse, report_chars=report_chars)
+            scan = proto.scan_native(reply.said, reply.calls, self._parse, report_chars=report_chars)
+            ran = scan.calls or ([scan.call] if scan.call else [])
+            if ran and (scan.skipped or scan.dropped):      # the history keeps only what ran, so the model never
+                said = reply.said.rstrip()                  # reads a call it made as if it had run
+                reply.text = (said + "\n" if said else "") + "\n".join(proto.render_call(c) for c in ran)
+            return scan
         return proto.scan_reply(reply.text, self._parse, final=True, lenient=reply.normal_end, report_chars=report_chars)
 
     def _stream(self, n: int, messages: list, tools=None) -> _Reply:

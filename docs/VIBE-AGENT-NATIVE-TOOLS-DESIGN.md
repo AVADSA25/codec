@@ -31,7 +31,10 @@ back into `@@` blocks before the existing parser scored 12/12, 11 first try, GO 
      one.
    - `scan_native(text, calls)`: the same rules as a reply of blocks. Reading calls in a row run together (at most
      `MAX_READS`, P-072); another kind of call runs alone and the reads before it are dropped (as `_more_reads`);
-     calls after it are left out. A `@@ todo` block in the text is still read (P-046).
+     calls after it are left out and counted in `Scan.skipped`. A `@@ todo` block in the text is still read (P-046).
+   - `ask`'s `choices` is a string, one answer per line (a list is read too). Found in the first live eval: Qwen4
+     writes the answers as plain lines, and when an `array` argument is not JSON the server (mlx-vlm qwen3_coder
+     parser) drops the whole call with `tool_call_parse_error`, so the agent never asked (task 9 failed both tries).
    - `render_call` / `render_native`: a call written back as the `@@` block it stands for.
 3. **`codec_vibe_agent`:** `Run._native` is decided when the run is made: `config.json:vibe_agent.native_tools`
    `on` or `off`, or `auto` (default) = on for the local model, off for a cloud entry (P-073 keeps the plain format
@@ -40,7 +43,11 @@ back into `@@` blocks before the existing parser scored 12/12, 11 first try, GO 
    At the end of the stream the calls are kept on the reply and written into `reply.text` as `@@` blocks after the
    model's own text, so the run log's `reply` events, the model's earlier steps, the page's live text and Continue
    (which rebuilds turns from the `reply` events) all hold the plain format. `Run._scan` reads the calls with
-   `scan_native` when there are any, else the text with `scan_reply` as before. Everything after the scan
+   `scan_native` when there are any, else the text with `scan_reply` as before. When some calls of a reply did not
+   run, the reply's text for the model's later steps keeps only the blocks that ran, and the result says how many
+   calls after it did not run (`_skipped_note`). Found in the first live eval: Qwen4 sends several writes and a
+   finish in one reply; it read all of them back as if they had run and reported work that was never done (task 1).
+   The `@@` path does not need this: it stops reading the stream after the first block. Everything after the scan
    (permissions, refusals, hooks, the sandbox, approvals, checkpoints, the audit lines) is unchanged.
 4. **Settings.** `native_tools` in `DEFAULTS` (`auto`) and `NATIVE_MODES`; `settings()` takes only one of the three
    values; `routes/config.py` validates it in the `vibe_agent` block; Settings > Vibe shows it as a select. A
@@ -61,7 +68,8 @@ ignored, so every request is byte for byte what it was.
 
 `tests/test_vibe_agent_native_tools.py`: a fake SSE stream with tool calls split across chunks (and one with an
 object argument, one with broken JSON, one broken stream); every tool's conversion against the `@@` parser; reads
-in a row, a call that runs alone, a todo block; whole runs mixing native calls and text blocks, the run log, a
+in a row, a call that runs alone, calls left out counted, `choices` as lines, a todo block; whole runs (one where
+only the first of three calls runs and the model's next step holds only that block and the note) mixing native calls and text blocks, the run log, a
 plan run's and a helper's tool lists; `off` sends the same messages and arguments as `auto` minus `tools` and
 ignores tool calls; `auto` is off for a cloud entry and `on` turns it on.
 

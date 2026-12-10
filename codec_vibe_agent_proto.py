@@ -116,6 +116,7 @@ class Scan:
     calls: list | None = None   # several read blocks of one reply, `call` first (P-072); None for one block
     dropped: int = 0            # read blocks left out because another kind of block in the reply runs alone (P-072)
     extra: str = ""             # why a later read block was not taken (P-072)
+    skipped: int = 0            # native tool calls after the one that runs, left out (scan_native)
 
 
 def strip_think(text: str) -> str:
@@ -1071,7 +1072,10 @@ _NATIVE = {         # name: (description, required, {argument: (type, descriptio
                   "approves it first. It runs in a sandbox with no network and stops after 60 seconds.", ["command"],
                   {"command": ("string", "one command line, for example: npm test")}),
     "ask": ("Ask the owner one short question when the goal is vague.", ["question"],
-            {"question": ("string", "the question"), "choices": ("array", "two or three short answers to pick from")}),
+            {"question": ("string", "the question"),
+             # a string, not an array: Qwen4 writes the answers as plain lines, and the server drops the whole call
+             # when an array argument is not JSON (tool_call_parse_error), so the owner is never asked
+             "choices": ("string", "two or three short answers to pick from, one per line")}),
     PLAYBOOK: ("Load an approved playbook from the PLAYBOOKS list.", ["name"],
                {"name": ("string", "the playbook's name"), "first": ("integer", "the first line"),
                 "last": ("integer", "the last line")}),
@@ -1203,7 +1207,11 @@ def native_call(item, note: str = "", allowed=TOOLS, report_chars: int = MAX_REP
             q = " ".join(note.split())[:MAX_QUESTION_CHARS]
         if not q:
             return None, "Use: ask with the question."
-        raw = a.get("choices") if isinstance(a.get("choices"), list) else []
+        raw = a.get("choices")
+        if isinstance(raw, str):        # the schema asks for one answer per line (see _NATIVE["ask"])
+            raw = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*", "", ln) for ln in raw.splitlines()]
+        elif not isinstance(raw, list):
+            raw = []
         choices = [" ".join(c.split())[:120] for c in raw if isinstance(c, str) and c.strip()][:MAX_CHOICES]
         return done({"question": q, "choices": choices})
     if name == "delegate":
@@ -1240,9 +1248,12 @@ def scan_native(text: str, calls, allowed=TOOLS, report_chars: int = MAX_REPORT_
     if first is None:
         return err(bad)
     if first.name not in READ_TOOLS:
-        return Scan("complete", first, note=note, cut=True, todo=todo)
-    reads, extra = [first], ""
-    for item in calls[1:]:
+        return Scan("complete", first, note=note, cut=True, todo=todo, skipped=len(calls) - 1)
+    reads, extra, i = [first], "", 1
+    for i in range(1, len(calls) + 1):
+        if i == len(calls):
+            break
+        item = calls[i]
         name = str(item.get("name") or "").strip().lower() if isinstance(item, dict) else ""
         if name in READ_TOOLS and name in allowed:
             if len(reads) >= MAX_READS:
@@ -1258,11 +1269,15 @@ def scan_native(text: str, calls, allowed=TOOLS, report_chars: int = MAX_REPORT_
             alone, bad = native_call(item, note, allowed, report_chars)
             if alone is None:
                 return err(bad, dropped=len(reads))
-            return Scan("complete", alone, note=note, cut=True, todo=todo, dropped=len(reads))
+            return Scan("complete", alone, note=note, cut=True, todo=todo, dropped=len(reads),
+                        skipped=len(calls) - i - 1)
         break
+    skipped = len(calls) - i
+    if skipped and not extra:
+        extra = f"The {skipped} tool call{'s' if skipped != 1 else ''} after these reads in your reply did not run."
     if len(reads) == 1 and not extra:
         return Scan("complete", first, note=note, cut=True, todo=todo)
-    return Scan("complete", first, note=note, cut=True, todo=todo, calls=reads, extra=extra)
+    return Scan("complete", first, note=note, cut=True, todo=todo, calls=reads, extra=extra, skipped=skipped)
 
 
 def _q(word) -> str:

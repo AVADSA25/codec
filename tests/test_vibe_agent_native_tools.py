@@ -115,6 +115,7 @@ CASES = [
     ("delete_file", {"path": "old.js"}, "@@ delete_file old.js"),
     ("run_check", {"command": "$ npm test\nsecond line"}, "@@ run_check\nnpm test"),
     ("ask", {"question": "Which colour?", "choices": ["Blue", "Green", 3]}, "@@ ask\nWhich colour?\n- Blue\n- Green"),
+    ("ask", {"question": "Which colour?", "choices": "- Blue\n2. Green\n\n"}, "@@ ask\nWhich colour?\n- Blue\n- Green"),
     ("delegate", {"task": "Where is the heading colour set?"}, "@@ delegate\nWhere is the heading colour set?"),
     ("finish", {"report": "Made the heading blue."}, "@@ finish\nMade the heading blue."),
 ]
@@ -157,7 +158,9 @@ def test_schemas_follow_the_allowed_tools():
     assert names == ["list_files", "read_file", "read_output", "search", "write_file", "ask", "finish"]
     assert [s["function"]["name"] for s in proto.native_schemas(("read_file",))] == ["read_file", "finish"]
     s = proto.native_schemas(("ask",))[0]["function"]
-    assert s["parameters"]["required"] == ["question"] and s["parameters"]["properties"]["choices"]["items"]
+    assert s["parameters"]["required"] == ["question"]
+    # a string: the server drops the whole call when an array argument is not JSON, and Qwen4 writes plain lines
+    assert s["parameters"]["properties"]["choices"]["type"] == "string"
 
 
 # ── a reply of several calls follows the @@ rules (P-072) ────────────────────
@@ -178,6 +181,16 @@ def test_reads_in_a_row_run_together_and_another_call_runs_alone():
 def test_a_first_call_other_than_a_read_runs_alone():
     scan = proto.scan_native("Fixing.", [_c("edit_file", path="a", search="x", replace="y"), _c("finish")])
     assert scan.state == "complete" and scan.call.name == "edit_file" and scan.calls is None and scan.dropped == 0
+    assert scan.skipped == 1
+
+
+def test_the_calls_left_out_are_counted():
+    scan = proto.scan_native("", [_c("read_file", path="a"), _c("write_file", path="b", content="x"),
+                                  _c("write_file", path="c", content="y"), _c("finish")])
+    assert scan.call.name == "write_file" and scan.dropped == 1 and scan.skipped == 2
+    scan = proto.scan_native("", [_c("read_file", path="a"), _c("read_file", path="b"), _c("nope"), _c("finish")])
+    assert len(scan.calls) == 2 and scan.skipped == 2 and "2 tool calls after these reads" in scan.extra
+    assert proto.scan_native("", [_c("read_file", path="a"), _c("read_file", path="b")]).skipped == 0
 
 
 def test_a_todo_block_in_the_text_is_still_read():
@@ -236,6 +249,22 @@ def test_a_run_mixes_native_calls_and_plain_blocks(native):
     # the model's earlier steps hold its native calls as the @@ blocks they stand for
     second = model.calls[1]
     assert any(m["role"] == "assistant" and "@@ read_file style.css\n@@ read_file index.html" in m["content"] for m in second)
+
+
+def test_the_model_reads_only_the_calls_that_ran_and_is_told_about_the_rest(native):
+    pid = make_project()
+    view, model = _run(pid, [
+        ("native", "Three files.", [("write_file", {"path": "a.txt", "content": "A"}),
+                                    ("write_file", {"path": "b.txt", "content": "B"}),
+                                    ("finish", {"report": "wrote both"})]),
+        ("native", "", [("write_file", {"path": "b.txt", "content": "B"})]),
+        ("native", "", [("finish", {"report": "ok"})]),
+    ], native)
+    assert end_of(view)["status"] == "done" and vp.read_file(pid, "b.txt")["content"].strip() == "B"
+    second = model.calls[1]
+    said = [m["content"] for m in second if m["role"] == "assistant"][-1]
+    assert said == "Three files.\n@@ write_file a.txt\n<<<<<<< CONTENT\nA\n>>>>>>> END"
+    assert "The 2 tool calls after this one in your reply did not run" in second[-1]["content"]
 
 
 def test_native_calls_are_kept_as_blocks_in_the_run_log(native):
