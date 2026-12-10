@@ -80,18 +80,20 @@ DEEP_RESEARCH_MODELS = dict(codec_models.RESEARCH_MODELS)   # ids live in codec_
 DEEP_RESEARCH_DEFAULT = DEEP_RESEARCH_MODELS["35b"]
 
 
-def resolve_deep_research_model(requested) -> str:
+def resolve_deep_research_model(requested, cfg=None) -> str:
     """Map a UI selection to an allowed research model id. Accepts a short key
     ('35b'/'27b') or a full model id; anything not in the allowlist (incl. None
-    or a chat-picker voice model) falls back to the 35B default."""
-    if not requested:
-        return DEEP_RESEARCH_DEFAULT
-    r = str(requested).strip()
+    or a chat-picker voice model) falls back to the 35B choice. The 35B choice
+    (the key, or any allowed 35B id) is the 35B the local server holds when it
+    is an allowed one (codec_models.research_model), so the pinned server is
+    never sent an id it refuses."""
+    c = cfg if cfg is not None else _cfg()
+    r = str(requested or "").strip()
     if r.lower() in DEEP_RESEARCH_MODELS:
-        return DEEP_RESEARCH_MODELS[r.lower()]
-    if r in DEEP_RESEARCH_MODELS.values():
+        return codec_models.research_model(r.lower(), c)
+    if r and r in DEEP_RESEARCH_MODELS.values() and r not in codec_models.RESEARCH_35B_MODELS:
         return r
-    return DEEP_RESEARCH_DEFAULT
+    return codec_models.research_model("35b", c)
 
 
 def _qwen_model():

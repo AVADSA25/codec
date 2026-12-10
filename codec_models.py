@@ -88,10 +88,33 @@ _ROLES: Dict[str, tuple] = {
 }
 
 # Deep Research runs only on strong general models (codec_agents): UI key -> id.
+# "35b" here is the fallback; research_model("35b") names the 35B the local server
+# holds when it is one of RESEARCH_35B_MODELS (docs/QWEN4-RESEARCH-THINK-DESIGN.md).
 RESEARCH_MODELS: Dict[str, str] = {
     "35b": _ROLES["research"][1],
     "27b": "mlx-community/Qwen3.8-27B-4bit",
 }
+
+# The 35B builds Deep Research may run on. The pinned model server answers 409 to
+# any other id, so "35b" must name the one it holds.
+RESEARCH_35B_MODELS = (
+    _ROLES["research"][1],
+    "lmstudio-community/Qwen4-35B-A3B-MLX-4bit",
+)
+
+
+def research_model(key: str, cfg: Optional[Dict[str, Any]] = None) -> str:
+    """The id Deep Research sends for a UI key ("35b" / "27b").
+
+    "35b": the model the local server holds (local_server_model, `llm_model`)
+    when it is in RESEARCH_35B_MODELS, else RESEARCH_MODELS["35b"]. Any other
+    key: RESEARCH_MODELS[key] (KeyError when unknown). `cfg` is the config the
+    caller already read; None reads config.json."""
+    if key != "35b":
+        return RESEARCH_MODELS[key]
+    c = cfg if cfg is not None else _load_config()
+    held = local_server_model(c)[1]
+    return held if held in RESEARCH_35B_MODELS else RESEARCH_MODELS["35b"]
 
 # Models CODEC ships or offers that read text only (packaging/macos/models.json, kind "llm"
 # without image input): codec_vision sends them no screenshot.
