@@ -136,6 +136,8 @@ def _vibe_agent_rules() -> dict:
     rules["allow_commands"] = (bool, None, va.DEFAULTS["allow_commands"])
     rules["append_prompt"] = (str, lambda v: (len(v) <= va.MAX_APPEND_PROMPT,
                                               f"must be at most {va.MAX_APPEND_PROMPT} characters"), "")
+    # docs/VIBE-AGENT-NATIVE-TOOLS-DESIGN.md: tools as native schemas (auto = the local model only)
+    rules["native_tools"] = (str, _in(*va.NATIVE_MODES), va.DEFAULTS["native_tools"])
     return rules
 
 

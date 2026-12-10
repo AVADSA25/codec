@@ -3740,7 +3740,9 @@ var SETTINGS_SCHEMA = [
     { k: 'max_reply_tokens', label: 'Reply limit', help: 'The longest reply the model may write in one step.', c: 'number', min: 300, max: 8000, unit: 'tokens' },
     { k: 'wait_seconds', label: 'Wait for my answer', help: 'How long a run waits for your answer or approval before it stops.', c: 'number', min: 5, max: 3600, unit: 's' },
     { k: 'allow_commands', label: 'Let the agent ask to run commands', help: 'Tests and builds, each approved by you at this Mac. Off: the agent is never offered commands.', c: 'switch' },
-    { k: 'append_prompt', label: 'Standing instructions', help: 'Added to the instructions of every run, for example a style or a language. At most 1200 characters.', c: 'longtext', max: 1200 } ] }
+    { k: 'append_prompt', label: 'Standing instructions', help: 'Added to the instructions of every run, for example a style or a language. At most 1200 characters.', c: 'longtext', max: 1200 },
+    { k: 'native_tools', label: 'Native tool calls', help: 'Send the agent tools to the model in its own tool format. Auto: on for the model on this Mac, off for cloud models.', c: 'select',
+      opts: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] } ] }
 ];
 
 function _setId(sec, k) { return 'set-' + sec + '-' + k; }
