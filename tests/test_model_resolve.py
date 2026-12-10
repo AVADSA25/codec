@@ -159,6 +159,57 @@ def test_shared_data_points_at_codec_models():
     assert tts._DEFAULT_MODEL == codec_models.default_for("tts")
 
 
+QWEN36 = "mlx-community/Qwen3.6-35B-A3B-4bit"
+QWEN4 = "lmstudio-community/Qwen4-35B-A3B-MLX-4bit"
+Q27 = "mlx-community/Qwen3.8-27B-4bit"
+
+
+def test_research_35b_is_the_allowed_35b_the_server_holds():
+    """docs/QWEN4-RESEARCH-THINK-DESIGN.md: the pinned server answers 409 to any
+    other id, so "35b" names the 35B it holds; "27b" is unchanged."""
+    assert codec_models.RESEARCH_35B_MODELS == (QWEN36, QWEN4)
+    assert codec_models.RESEARCH_MODELS == {"35b": QWEN36, "27b": Q27}
+    assert codec_models.research_model("35b", {"llm_model": QWEN4}) == QWEN4
+    assert codec_models.research_model("35b", {"llm_model": QWEN36}) == QWEN36
+    for other in ({}, {"llm_model": "org/voice-finetune"}, {"llm_model": Q27}):
+        assert codec_models.research_model("35b", other) == QWEN36, other
+    on_cloud = {"llm_model": "cloud-x", "llm_base_url": "https://api.example.com/v1",
+                "extra_models": [{"id": "cloud-x", "base_url": "https://api.example.com/v1"}],
+                "llm_local_restore": {"llm_model": QWEN4, "llm_base_url": "http://localhost:8083/v1"}}
+    assert codec_models.research_model("35b", on_cloud) == QWEN4, "the local server's model, not the cloud id"
+    for cfg in ({}, {"llm_model": QWEN4}):
+        assert codec_models.research_model("27b", cfg) == Q27
+    with pytest.raises(KeyError):
+        codec_models.research_model("8b", {})
+
+
+def test_research_model_reads_config_path_when_no_cfg_is_given(config_file):
+    config_file(llm_model=QWEN4)
+    assert codec_models.research_model("35b") == QWEN4
+
+
+def test_deep_research_resolver_never_names_a_35b_the_server_does_not_hold(monkeypatch):
+    import codec_agents
+    on4 = {"llm_model": QWEN4}
+    for req in (None, "", "35b", " 35B ", QWEN36, QWEN4, "org/voice-finetune", 7):
+        assert codec_agents.resolve_deep_research_model(req, on4) == QWEN4, req
+    on36 = {"llm_model": QWEN36}
+    for req in (None, "35b", QWEN4, "org/voice-finetune"):
+        assert codec_agents.resolve_deep_research_model(req, on36) == QWEN36, req
+    for cfg in (on4, on36, {}):
+        assert codec_agents.resolve_deep_research_model("27b", cfg) == Q27
+        assert codec_agents.resolve_deep_research_model(Q27, cfg) == Q27
+    monkeypatch.setattr(codec_agents, "_cfg", lambda: on4)
+    assert codec_agents.resolve_deep_research_model(None) == QWEN4, "reads the crews' config by default"
+
+
+def test_the_chat_page_research_picker_sends_keys_not_hub_ids():
+    page = (REPO / "codec_chat.html").read_text(encoding="utf-8")
+    picker = page.split('id="researchModelSelect"', 1)[1].split("</select>", 1)[0]
+    assert re.findall(r'<option value="([^"]+)"', picker) == ["35b", "27b"]
+    assert not HUB_ID.search(picker), "the page names a key; codec_models picks the id"
+
+
 def test_crews_name_the_agent_role(monkeypatch):
     import codec_agents
     monkeypatch.setattr(codec_agents, "_cfg", lambda: {})

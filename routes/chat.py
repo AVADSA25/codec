@@ -955,6 +955,44 @@ _REASON_SCAFFOLD = (
     "\"answer directly\" or to use emoji."
 )
 
+# Think mode on Qwen4 (docs/QWEN4-RESEARCH-THINK-DESIGN.md): the model's own
+# thinking with a token budget instead of _REASON_SCAFFOLD. Measured on the trick
+# questions: 8/8 native vs about 6/8 with the scaffold; with no budget it spent
+# 2,500 tokens thinking and gave no answer.
+_THINK_BUDGET_DEFAULT = 1500
+_THINK_BUDGET_MIN, _THINK_BUDGET_MAX = 256, 8000
+# What the Chat page's parseScaffold reads between the reasoning and the answer.
+_NATIVE_THINK_OPEN = "<thinking>\n"
+_NATIVE_THINK_CLOSE = "\n</thinking>\n### FINAL ANSWER:\n"
+
+
+def _think_budget(config: dict) -> int:
+    """config.json:think.thinking_budget, clamped to 256-8000; 1500 when unset or not a number."""
+    think = config.get("think") if isinstance(config.get("think"), dict) else {}
+    value = think.get("thinking_budget", _THINK_BUDGET_DEFAULT)
+    if isinstance(value, bool):
+        return _THINK_BUDGET_DEFAULT
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return _THINK_BUDGET_DEFAULT
+    return max(_THINK_BUDGET_MIN, min(_THINK_BUDGET_MAX, value))
+
+
+def _native_think_budget(model, config: dict, on_cloud: bool):
+    """The thinking budget when Think mode uses the model's own thinking, else None
+    (the scaffold). Only a local Qwen4 (id contains "Qwen4") that does not declare
+    no_think."""
+    if on_cloud or not isinstance(model, str) or "qwen4" not in model.lower():
+        return None
+    try:
+        import codec_models as _cm_nt
+        if _cm_nt.model_extras(model).get("no_think"):
+            return None
+    except Exception as _e:
+        log.debug("no_think lookup failed: %s", _e)
+    return _think_budget(config)
+
 
 def _identity_block(meta: dict | None, temporary: bool) -> str:
     """P-026: this Mac's hardware, the skill count, About me and the saved facts, from the one
@@ -1770,9 +1808,14 @@ async def chat_completion(request: Request):
         # Skipped for persona models: a small fine-tune renders the format as its
         # own <Final Answer> variant the UI stripper misses, and it fights the
         # persona's voice.
+        # A local Qwen4 thinks natively instead (budgeted, no scaffold); its reasoning
+        # is sent to the page in the scaffold's shape (docs/QWEN4-RESEARCH-THINK-DESIGN.md).
+        _native_think = None
         if (body.get("reason_scaffold") and not _persona_active
                 and messages and messages[0].get("role") == "system"):
-            messages[0]["content"] += _REASON_SCAFFOLD
+            _native_think = _native_think_budget(model, config, _on_cloud)
+            if _native_think is None:
+                messages[0]["content"] += _REASON_SCAFFOLD
 
         # P-034: what goes to the model this turn stays under
         # config.json:chat_prompt_token_budget (docs/CHAT-PROMPT-BUDGET-DESIGN.md).
@@ -1827,6 +1870,9 @@ async def chat_completion(request: Request):
         # cap includes <think> tokens when thinking mode is on — deep answers
         # that burn a lot of reasoning eat into the visible-reply budget.
         _chat_cfg = config.get("chat", {}) if isinstance(config.get("chat"), dict) else {}
+        if _native_think:
+            thinking = True
+            _extra["thinking_budget"] = _native_think   # a top-level field mlx-vlm's server reads
         _common = dict(base_url=base_url, model=model, api_key=api_key,
                        max_tokens=int(_chat_cfg.get("max_tokens", 28000)),
                        temperature=0.7, enable_thinking=thinking,
@@ -1898,6 +1944,26 @@ async def chat_completion(request: Request):
                     # Drop the tag silently — never leak raw [SKILL:...] to UI
                     return raw_tag.replace(m.group(0), "")
                 buf = SkillTagBuffer(_resolve_skill_tag)
+                # Native Think (Qwen4): the server's reasoning comes back as synthetic
+                # <think> (inline_reasoning), the buffer keeps it out of the answer, and
+                # it goes to the page as "<thinking>...</thinking>\n### FINAL ANSWER:\n"
+                # tokens, the shape parseScaffold already reads. Not part of _visible,
+                # so the claim check sees only the answer.
+                _nt_state = {"open": False, "closed": False}
+
+                def _native_think_frames(answer_started):
+                    parts = []
+                    for t in buf.drain_think():
+                        if _nt_state["closed"]:
+                            continue   # reasoning after the answer started: dropped
+                        if not _nt_state["open"]:
+                            _nt_state["open"] = True
+                            parts.append(_NATIVE_THINK_OPEN)
+                        parts.append(t)
+                    if answer_started and _nt_state["open"] and not _nt_state["closed"]:
+                        _nt_state["closed"] = True
+                        parts.append(_NATIVE_THINK_CLOSE)
+                    return [f"data: {json.dumps({'token': p})}\n\n" for p in parts if p]
                 try:
                     # codec_llm.stream yields raw content deltas (it owns the SSE
                     # POST + data:/[DONE] parsing), the KEEPALIVE sentinel on
@@ -1921,7 +1987,7 @@ async def chat_completion(request: Request):
                     for item in codec_llm.stream(_llm_messages, **_common,
                                                  keepalive=True,
                                                  error_sentinel=True,
-                                                 inline_reasoning=show_thoughts,
+                                                 inline_reasoning=show_thoughts or bool(_native_think),
                                                  usage_sentinel=True):
                         if isinstance(item, codec_llm.StreamUsage):
                             _usage = dict(item)
@@ -1935,9 +2001,12 @@ async def chat_completion(request: Request):
                         if item is codec_llm.FINISH_LENGTH:
                             hit_token_cap = True
                             continue
-                        for s in buf.feed(item):
+                        _shown = list(buf.feed(item))
+                        if _native_think:
+                            yield from _native_think_frames(any(x.strip() for x in _shown))
+                        for s in _shown:
                             yield _frame(s)
-                        if show_thoughts:
+                        if show_thoughts and not _native_think:
                             for t in buf.drain_think():
                                 yield f"data: {json.dumps({'think': t})}\n\n"
                         _acc += item
@@ -1951,7 +2020,10 @@ async def chat_completion(request: Request):
                                 log.warning("[Chat] degenerate repetition loop detected — cutting stream")
                                 break
                     # Stream ended ([DONE] or close): flush, then blank-bubble net.
-                    for s in buf.finish():
+                    _rest = list(buf.finish())
+                    if _native_think:   # close an open reasoning block: what follows is the answer
+                        yield from _native_think_frames(True)
+                    for s in _rest:
                         yield _frame(s)
                     # Reply stats — elapsed is measured here (not from the usage
                     # chunk) so it reflects what the user actually waited for,
@@ -1982,7 +2054,7 @@ async def chat_completion(request: Request):
                     import codec_usage
                     codec_usage.record_reply(model, base_url, _stats)
                     yield f"data: {json.dumps({'stats': _stats})}\n\n"
-                    if show_thoughts:
+                    if show_thoughts and not _native_think:
                         for t in buf.drain_think():
                             yield f"data: {json.dumps({'think': t})}\n\n"
                     if degenerate:
