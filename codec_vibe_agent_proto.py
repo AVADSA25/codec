@@ -1027,3 +1027,292 @@ def parse_findings(report: str) -> list:
         if len(items) >= MAX_FINDINGS:
             break
     return items
+
+
+# ── native tool calls (docs/VIBE-AGENT-NATIVE-TOOLS-DESIGN.md) ──────────────
+# A model trained on native tool calls (Qwen4) gets the run's tools as JSON schemas too. Each call it makes becomes
+# the same Call a @@ block makes, so everything after the scan is unchanged. The @@ text stays the run's own record:
+# render_call writes a call back as the block it stands for, for the run log, the model's earlier steps and Continue.
+
+def _prop(kind: str, text: str) -> dict:
+    p = {"type": kind, "description": text}
+    if kind == "array":
+        p["items"] = {"type": "string"}
+    return p
+
+
+_NATIVE = {         # name: (description, required, {argument: (type, description)})
+    "list_files": ("List the project's files, or only those in a folder or matching a glob such as src/**/*.js.", [],
+                   {"path": ("string", "a folder or a glob; leave out for the whole project")}),
+    "read_file": ("Read a file. Lines are numbered; read 300 lines at most per call.", ["path"],
+                  {"path": ("string", "the file, relative to the project folder"),
+                   "first": ("integer", "the first line to read (default 1)"),
+                   "last": ("integer", "the last line to read")}),
+    "read_output": ("Read the numbered lines of an earlier result N, when it was shown in part or shortened.", ["n"],
+                    {"n": ("integer", "the number of the result"), "first": ("integer", "the first line"),
+                     "last": ("integer", "the last line")}),
+    "search": ("Search the project's files for text (any case).", ["query"],
+               {"query": ("string", "the text to find, or a Python regular expression with regex"),
+                "path": ("string", "a file, folder or glob to search in; leave out for the whole project"),
+                "regex": ("boolean", "the query is a Python regular expression"),
+                "files": ("boolean", "list only the names of the matching files"),
+                "count": ("boolean", "count the matching lines per file")}),
+    "delegate": ("Hand a question that needs many reads to a read-only helper with a fresh memory. "
+                 f"Its steps (at most {SUB_MAX_STEPS}) count toward yours.", ["task"],
+                 {"task": ("string", "the question for the helper")}),
+    "edit_file": ("Change an existing file: replace lines that are in it now. Read the file first; search must copy "
+                  "the lines exactly and match one place only.", ["path", "search", "replace"],
+                  {"path": ("string", "the file"), "search": ("string", "the lines exactly as they are now in the file"),
+                   "replace": ("string", "the lines to put there")}),
+    "write_file": ("Create a file, or replace a whole file when most of it changes.", ["path", "content"],
+                   {"path": ("string", "the file"), "content": ("string", "the complete content of the file")}),
+    "delete_file": ("Delete a file.", ["path"], {"path": ("string", "the file")}),
+    "run_check": ("Run one command line, such as the project's tests or build, and read its result. The owner "
+                  "approves it first. It runs in a sandbox with no network and stops after 60 seconds.", ["command"],
+                  {"command": ("string", "one command line, for example: npm test")}),
+    "ask": ("Ask the owner one short question when the goal is vague.", ["question"],
+            {"question": ("string", "the question"), "choices": ("array", "two or three short answers to pick from")}),
+    PLAYBOOK: ("Load an approved playbook from the PLAYBOOKS list.", ["name"],
+               {"name": ("string", "the playbook's name"), "first": ("integer", "the first line"),
+                "last": ("integer", "the last line")}),
+    "finish": ("End the task: say what changed (file names), what you checked, and any assumption you made.",
+               ["report"], {"report": ("string", "the report")}),
+}
+_NATIVE_ORDER = _TOOL_ORDER + (PLAYBOOK, "finish")
+
+
+def native_schemas(allowed) -> list:
+    """The tools in `allowed` as OpenAI-style function schemas, in the order the prompt lists them; finish always."""
+    out = []
+    for name in _NATIVE_ORDER:
+        if name not in allowed and name != "finish":
+            continue
+        text, required, props = _NATIVE[name]
+        params = {"type": "object", "properties": {k: _prop(*v) for k, v in props.items()}, "required": list(required)}
+        out.append({"type": "function", "function": {"name": name, "description": text, "parameters": params}})
+    return out
+
+
+def _arg_text(a: dict, *keys) -> "str | None":
+    """The first of `keys` that holds a string, as given; None when none does."""
+    for k in keys:
+        if isinstance(a.get(k), str):
+            return a[k]
+    return None
+
+
+def _arg_int(a: dict, key: str):
+    """(value or None, error). A whole number, or a string of digits."""
+    v = a.get(key)
+    if v is None or v == "":
+        return None, ""
+    if isinstance(v, bool):
+        return None, f"{key} must be a whole number."
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    if isinstance(v, str) and v.strip().lstrip("#").isdigit():
+        v = int(v.strip().lstrip("#"))
+    if not isinstance(v, int):
+        return None, f"{key} must be a whole number."
+    return v, ""
+
+
+def _arg_range(a: dict):
+    """(first, last or None, error) of the first and last arguments, as _line_range reads FIRST-LAST."""
+    first, bad = _arg_int(a, "first")
+    last, bad2 = _arg_int(a, "last")
+    if bad or bad2:
+        return 1, None, bad or bad2
+    first = max(1, first or 1)
+    if last is not None and last < first:
+        return 1, None, "The last line must not come before the first line."
+    return first, last, ""
+
+
+def _one_line_less(text: str) -> str:
+    """A JSON text that ends with a newline, as a block body holds it (a block body cannot end with one)."""
+    return text[:-1] if text.endswith("\n") else text
+
+
+def native_call(item, note: str = "", allowed=TOOLS, report_chars: int = MAX_REPORT_CHARS):
+    """(Call, "") for one native call {name, arguments}, with the args the @@ parser gives the same block, or
+    (None, why) when it cannot be read."""
+    name = str(item.get("name") or "").strip().lower() if isinstance(item, dict) else ""
+    a = item.get("arguments") if isinstance(item, dict) else None
+    if name == TODO or ((name not in TOOLS or name not in allowed) and not (name == PLAYBOOK and PLAYBOOK in allowed)):
+        return None, f"There is no tool called '{name[:40]}'."
+    if not isinstance(a, dict):
+        return None, f"I could not read the arguments of {name}: they must be a JSON object."
+
+    def done(args: dict):
+        return Call(name, args, note), ""
+
+    if name == "list_files":
+        return done({"folder": (_arg_text(a, "path", "folder", "glob") or "").strip()})
+    if name in ("read_file", PLAYBOOK):
+        what = (_arg_text(a, "path", "file") if name == "read_file" else _arg_text(a, "name")) or ""
+        what = what.strip()
+        if not what:
+            return None, ("Use: read_file with a path." if name == "read_file" else PLAYBOOK_USE)
+        first, last, bad = _arg_range(a)
+        if bad:
+            return None, bad
+        if name == PLAYBOOK:
+            return done({"name": what.lower()[:60], "first": first, "last": last})
+        return done({"path": what, "first": first, "last": last})
+    if name == "read_output":
+        num, bad = _arg_int(a, "n")
+        if bad or num is None or not RESULT_NO_RE.match(str(num)):
+            return None, "Use: read_output with n, the number of a result."
+        first, last, bad = _arg_range(a)
+        if bad:
+            return None, bad
+        return done({"n": num, "first": first, "last": last})
+    if name == "search":
+        pattern = _arg_text(a, "query", "pattern", "text")
+        if not pattern:
+            return None, "Use: search with the text to find as query."
+        mode = "count" if a.get("count") is True else "files" if a.get("files") is True else "lines"
+        return done({"pattern": pattern, "path": (_arg_text(a, "path") or "").strip(), "regex": a.get("regex") is True,
+                     "mode": mode})
+    if name in ("edit_file", "write_file", "delete_file"):
+        path = (_arg_text(a, "path", "file") or "").strip()
+        if not path:
+            return None, f"Use: {name} with a path."
+        if name == "delete_file":
+            return done({"path": path})
+        if name == "write_file":
+            content = _arg_text(a, "content")
+            if content is None:
+                return None, "Use: write_file with a path and the complete content."
+            return done({"path": path, "content": _one_line_less(content)})
+        search, replace = _arg_text(a, "search", "old"), _arg_text(a, "replace", "new")
+        if search is None or replace is None:
+            return None, "Use: edit_file with a path, search (the lines as they are now) and replace (the new lines)."
+        return done({"path": path, "pairs": [(_one_line_less(search), _one_line_less(replace))]})
+    if name == "run_check":
+        cmd = next((ln.strip() for ln in (_arg_text(a, "command", "cmd") or "").split("\n") if ln.strip()), "")
+        cmd = cmd[2:].strip() if cmd.startswith("$ ") else cmd
+        cmd = cmd.strip("`").strip()
+        if not cmd:
+            return None, "Use: run_check with the command."
+        return done({"command": cmd})
+    if name == "ask":
+        q = " ".join((_arg_text(a, "question") or "").split())[:MAX_QUESTION_CHARS]
+        if not q and note:
+            q = " ".join(note.split())[:MAX_QUESTION_CHARS]
+        if not q:
+            return None, "Use: ask with the question."
+        raw = a.get("choices") if isinstance(a.get("choices"), list) else []
+        choices = [" ".join(c.split())[:120] for c in raw if isinstance(c, str) and c.strip()][:MAX_CHOICES]
+        return done({"question": q, "choices": choices})
+    if name == "delegate":
+        task = (_arg_text(a, "task", "question") or "").strip()[:MAX_TASK_CHARS]
+        if not task:
+            return None, "Use: delegate with the question for the helper."
+        return done({"task": task})
+    report = (_arg_text(a, "report", "summary") or "").strip()[:report_chars] or "Done."     # finish
+    return done({"report": report})
+
+
+def _native_note(text: str) -> str:
+    """The sentence of a reply whose tools were called natively: its text without a todo block, up to any @@ line."""
+    lines = without_todo(strip_think(text)).split("\n")
+    end = next((i for i, ln in enumerate(lines) if HEADER_RE.match(ln)), len(lines))
+    return "\n".join(ln for ln in lines[:end] if not _is_fence(ln)).strip()
+
+
+def scan_native(text: str, calls, allowed=TOOLS, report_chars: int = MAX_REPORT_CHARS) -> Scan:
+    """A Scan of a reply whose tools were called natively: `text` is what it wrote, `calls` its tool calls in order.
+
+    The same rules as a reply of @@ blocks: reading calls one after the other run together (at most MAX_READS, P-072);
+    another kind of call runs alone (the reads before it are dropped, as in _more_reads); calls after it are left out.
+    A todo block in the text is still read (P-046)."""
+    todo = None
+    if TODO in allowed:
+        todo = scan_reply(strip_think(text), allowed, final=True, lenient=True, report_chars=report_chars).todo
+    note = _native_note(text)
+
+    def err(msg: str, dropped: int = 0) -> Scan:
+        return Scan("error", error=msg, note=note, cut=True, todo=todo, dropped=dropped)
+
+    first, bad = native_call(calls[0], note, allowed, report_chars)
+    if first is None:
+        return err(bad)
+    if first.name not in READ_TOOLS:
+        return Scan("complete", first, note=note, cut=True, todo=todo)
+    reads, extra = [first], ""
+    for item in calls[1:]:
+        name = str(item.get("name") or "").strip().lower() if isinstance(item, dict) else ""
+        if name in READ_TOOLS and name in allowed:
+            if len(reads) >= MAX_READS:
+                extra = f"At most {MAX_READS} read blocks run from one reply; the ones after them did not run."
+                break
+            nxt, bad = native_call(item, note, allowed, report_chars)
+            if nxt is None:
+                extra = f"Read block {len(reads) + 1} did not run: " + bad.split("\n", 1)[0]
+                break
+            reads.append(nxt)
+            continue
+        if name in TOOLS and name in allowed:           # an edit, a command, ask, delegate or finish runs alone
+            alone, bad = native_call(item, note, allowed, report_chars)
+            if alone is None:
+                return err(bad, dropped=len(reads))
+            return Scan("complete", alone, note=note, cut=True, todo=todo, dropped=len(reads))
+        break
+    if len(reads) == 1 and not extra:
+        return Scan("complete", first, note=note, cut=True, todo=todo)
+    return Scan("complete", first, note=note, cut=True, todo=todo, calls=reads, extra=extra)
+
+
+def _q(word) -> str:
+    return shlex.quote(str(word))
+
+
+def _span_words(first: int, last) -> str:
+    return f" {first}-{last or ''}" if (first != 1 or last) else ""
+
+
+def render_call(call: Call) -> str:
+    """The @@ block a Call stands for: how a native call is kept in the run's text (log, earlier steps, Continue)."""
+    a, name = call.args, call.name
+    if name == "list_files":
+        return "@@ list_files" + (" " + _q(a["folder"]) if a.get("folder") else "")
+    if name == "read_file":
+        return f"@@ read_file {_q(a['path'])}" + _span_words(a["first"], a["last"])
+    if name == "read_output":
+        return f"@@ read_output {a['n']}" + _span_words(a["first"], a["last"])
+    if name == PLAYBOOK:
+        return f"@@ playbook {_q(a['name'])}" + _span_words(a["first"], a["last"])
+    if name == "search":
+        flags = ("--regex " if a.get("regex") else "") + {"files": "--files ", "count": "--count "}.get(a.get("mode"), "")
+        return f"@@ search {flags}{_q(a['pattern'])}" + (" " + _q(a["path"]) if a.get("path") else "")
+    if name == "delete_file":
+        return f"@@ delete_file {_q(a['path'])}"
+    if name == "edit_file":
+        body = "\n".join(f"{SEARCH_MARK}\n{s}\n{SPLIT_MARK}\n{r}\n{REPLACE_MARK}" for s, r in a["pairs"])
+        return f"@@ edit_file {_q(a['path'])}\n{body}"
+    if name == "write_file":
+        return f"@@ write_file {_q(a['path'])}\n{CONTENT_MARK}\n{a['content']}\n{END_MARK}"
+    if name == "run_check":
+        return "@@ run_check\n" + a["command"]
+    if name == "ask":
+        return "@@ ask\n" + a["question"] + "".join(f"\n- {c}" for c in a.get("choices") or [])
+    if name == "delegate":
+        return "@@ delegate\n" + a["task"]
+    return "@@ finish\n" + a.get("report", "")
+
+
+def render_native(calls, allowed=TOOLS) -> str:
+    """Every native call of a reply as @@ text, one block after the other; a call that cannot be read keeps its name
+    and its raw arguments, so the record shows what the model sent."""
+    out = []
+    for item in calls:
+        call, _bad = native_call(item, "", allowed, MAX_PLAN_CHARS)
+        if call is not None:
+            out.append(render_call(call))
+        else:
+            name = str(item.get("name") or "?") if isinstance(item, dict) else "?"
+            raw = str(item.get("raw") or "") if isinstance(item, dict) else ""
+            out.append(f"@@ {name[:40]}\n{raw[:2000]}".rstrip())
+    return "\n".join(out)

@@ -59,6 +59,10 @@ PROJECT_SWITCHES = ("allow_commands", "notes", "import_claude_md", "budget_line"
 DEFAULTS["playbooks"] = True    # P-071 (docs/VIBE-PLAYBOOKS-DESIGN.md): the approved playbooks are offered to a run
 SWITCHES += ("playbooks",)
 PROJECT_SWITCHES += ("playbooks",)
+# Native tool calls (docs/VIBE-AGENT-NATIVE-TOOLS-DESIGN.md): the run's tools also go to the model as JSON schemas and
+# its tool_calls become the same Call a @@ block makes. auto = on for the local model, off for a cloud entry.
+NATIVE_MODES = ("auto", "on", "off")
+DEFAULTS["native_tools"] = "auto"
 REVIEW_TOOLS = ("list_files", "read_file", "search", "ask", "finish")     # a review run reads only (P-071)
 REVIEW_DIFF_CHARS = 6000        # the changes a review run starts with: the list, the diffs and the note, in all
 REVIEW_NOTE_CHARS = 300         # of those, kept for the note on the files left out
@@ -173,6 +177,8 @@ def settings() -> dict:
         text = raw.get("append_prompt")
         if isinstance(text, str) and len(text) <= MAX_APPEND_PROMPT:     # a longer one (a hand edit) is refused
             out["append_prompt"] = text.strip()
+        if raw.get("native_tools") in NATIVE_MODES:
+            out["native_tools"] = raw["native_tools"]
     return out
 
 
@@ -275,6 +281,15 @@ def _llm_stream(messages, **kw):
     """The one place the agent talks to a model (tests replace it)."""
     import codec_llm
     return codec_llm.stream(messages, **kw)
+
+
+def _native_on(limits: dict, llm: _Llm) -> bool:
+    """Whether a run sends its tools as native schemas: vibe_agent.native_tools "on" or "off", else (auto) only on the
+    local model; a cloud entry keeps the plain @@ format (P-073)."""
+    mode = limits.get("native_tools", DEFAULTS["native_tools"])
+    if mode in ("on", "off"):
+        return mode == "on"
+    return llm.kind == "local"
 
 
 def _resolve_llm(kind: str, confirm_cloud: bool = False, cloud_id=None) -> _Llm:
@@ -1107,6 +1122,8 @@ class _Reply:
     error: bool = False
     stopped: bool = False
     timed_out: bool = False
+    calls: list = field(default_factory=list)   # native tool calls (codec_llm.ToolCalls); text then holds them as @@ blocks
+    said: str = ""              # with native calls: the text the model wrote itself, before those blocks
 
 
 class _ContextTooBig(Exception):
@@ -1161,6 +1178,7 @@ class Run:
         if not limits.get("allow_commands", True):          # Settings > Vibe, or the project's block (P-065)
             self.allowed = tuple(t for t in self.allowed if t != "run_check")
         self._parse = known                 # what the scanner reads: a tool left out is refused by name, not unknown
+        self._native = _native_on(limits, llm)      # the tools as native schemas too (docs/VIBE-AGENT-NATIVE-TOOLS-DESIGN.md)
         if limits.get("todo", DEFAULTS["todo"]) and self.mode == "default":
             self.allowed += (proto.TODO,)
             self._parse += (proto.TODO,)
@@ -1594,7 +1612,7 @@ class Run:
                 return self._end("limit", "The project is too big for the context limit. Raise max_context_tokens or use fewer files.")
             if note:
                 self._emit("message", step=note["turn"].n, id=note["id"], text=note["text"])
-            reply = self._stream(n, messages)
+            reply = self._stream(n, messages, self._schemas(self.allowed))
             self._drop_text(n)
             if reply.text.strip():
                 self._log_reply(n, reply)
@@ -1611,7 +1629,7 @@ class Run:
                 _sleep(2.0)
                 continue
             self._model_fails = 0
-            scan = proto.scan_reply(reply.text, self._parse, final=True, lenient=reply.normal_end, report_chars=self._report_cap)
+            scan = self._scan(reply, self._report_cap)
             if scan.note:
                 self._emit("note", step=n, text=scan.note[:600])
             if scan.todo:
@@ -2113,15 +2131,14 @@ class Run:
             except _ContextTooBig:
                 return self._sub_end(turns, "The helper's steps no longer fit its window.")
             self._sub_steps += 1
-            reply = self._stream(n, messages)
+            reply = self._stream(n, messages, self._schemas(self._helper_tools()))
             self._drop_text(n)
             if reply.stopped or reply.timed_out:
                 return _fail("The run was stopped while the helper worked." if reply.stopped
                              else "The time ran out while the helper worked.")
             if reply.error and not reply.text.strip():
                 return self._sub_end(turns, "The model did not answer the helper.")
-            scan = proto.scan_reply(reply.text, self._parse, final=True, lenient=reply.normal_end,
-                                    report_chars=proto.SUB_REPORT_CHARS)
+            scan = self._scan(reply, proto.SUB_REPORT_CHARS)
             t0 = _mono()
             if scan.state != "complete":
                 fails += 1
@@ -2584,13 +2601,25 @@ class Run:
                 continue
             raise _ContextTooBig()
 
-    def _stream(self, n: int, messages: list) -> _Reply:
+    def _schemas(self, tools) -> "list | None":
+        """The tools as native schemas for one model call, or None when this run uses the @@ format alone."""
+        return proto.native_schemas(tools) if self._native else None
+
+    def _scan(self, reply: _Reply, report_chars: int) -> proto.Scan:
+        """The finished reply's call: from its native tool calls when it made any, else from its @@ text."""
+        if reply.calls:
+            return proto.scan_native(reply.said, reply.calls, self._parse, report_chars=report_chars)
+        return proto.scan_reply(reply.text, self._parse, final=True, lenient=reply.normal_end, report_chars=report_chars)
+
+    def _stream(self, n: int, messages: list, tools=None) -> _Reply:
         import codec_llm
         reply = _Reply()
         pending = ""
         last = began = _mono()
         kw = dict(base_url=self.llm.base_url, model=self.llm.model, api_key="", max_tokens=self.limits["max_reply_tokens"],
                   temperature=TEMPERATURE, timeout=180.0, enable_thinking=False, usage_sentinel=True, error_sentinel=True)
+        if tools:
+            kw["tools"] = tools
         gen = _llm_stream(messages, **kw)
         try:
             for item in gen:
@@ -2609,6 +2638,9 @@ class Run:
                 if item is codec_llm.FINISH_LENGTH:
                     reply.cut = True
                     continue
+                if tools and isinstance(item, codec_llm.ToolCalls):
+                    reply.calls = list(item)
+                    continue
                 if not isinstance(item, str):
                     continue
                 reply.text += item
@@ -2625,6 +2657,11 @@ class Run:
             close = getattr(gen, "close", None)
             if close:
                 close()
+        if reply.calls:                                 # kept as the @@ blocks they stand for: log, history, Continue
+            reply.said = reply.text
+            blocks = proto.render_native(reply.calls, self._parse)
+            pending += ("\n" if reply.text.strip() else "") + blocks
+            reply.text = (reply.text.rstrip() + "\n" if reply.text.strip() else "") + blocks
         if pending:
             self._emit("text", step=n, chunk=pending)
         self._count(reply, messages, _mono() - began)
