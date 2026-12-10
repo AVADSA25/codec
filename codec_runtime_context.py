@@ -158,6 +158,12 @@ def chat_block(ctx: dict) -> tuple[str, int]:
         head.append(f"Hardware: {hw} (read from this Mac).")
     if skills > 0:
         head.append(f"Skills: {skills} installed and switched on.")
+    model = " ".join(str(ctx.get("model") or "").split())
+    if model:
+        if ctx.get("model_cloud"):
+            head.append(f"Model answering: {model} (cloud, chosen in Settings).")
+        else:
+            head.append(f"Model answering: {model} (local, on this Mac).")
     if head:
         parts.append("## This Mac\n" + "\n".join(head))
     about = str(ctx.get("about_me") or "").strip()
