@@ -1,0 +1,562 @@
+{
+ "qwen36/no_thinking_field/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36/no_thinking_field/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36/page_plain/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36/page_plain/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36/page_think/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen36/page_think/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen36/page_thoughts/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36/page_thoughts/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_llm_kwargs/no_thinking_field/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_llm_kwargs/no_thinking_field/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_llm_kwargs/page_plain/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_llm_kwargs/page_plain/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_llm_kwargs/page_think/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen36_llm_kwargs/page_think/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen36_llm_kwargs/page_thoughts/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_llm_kwargs/page_thoughts/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.5, \"frequency_penalty\": 1.1, \"top_k\": 40, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_model_sampling/no_thinking_field/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_model_sampling/no_thinking_field/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_model_sampling/page_plain/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_model_sampling/page_plain/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_model_sampling/page_think/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen36_model_sampling/page_think/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen36_model_sampling/page_thoughts/json": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen36_model_sampling/page_thoughts/stream": [
+  {
+   "payload": "{\"model\": \"mlx-community/Qwen3.6-35B-A3B-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"repetition_penalty\": 1.2, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_cloud/no_thinking_field/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_cloud/no_thinking_field/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_cloud/page_plain/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_cloud/page_plain/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_cloud/page_think/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen4_cloud/page_think/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen4_cloud/page_thoughts/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_cloud/page_thoughts/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/no_thinking_field/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/no_thinking_field/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/page_plain/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/page_plain/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/page_think/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"thinking_budget\": 1500}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/page_think/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"thinking_budget\": 1500, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/page_thoughts/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_config/page_thoughts/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/no_thinking_field/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/no_thinking_field/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/page_plain/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/page_plain/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/page_think/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"thinking_budget\": 1500}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/page_think/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": true}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"thinking_budget\": 1500, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/page_thoughts/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_kill_env/page_thoughts/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_no_think/no_thinking_field/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_no_think/no_thinking_field/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_no_think/page_plain/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_no_think/page_plain/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_no_think/page_think/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen4_no_think/page_think/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": true
+  }
+ ],
+ "qwen4_no_think/page_thoughts/json": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ],
+ "qwen4_no_think/page_thoughts/stream": [
+  {
+   "payload": "{\"model\": \"lmstudio-community/Qwen4-35B-A3B-MLX-4bit\", \"max_tokens\": 28000, \"temperature\": 0.7, \"chat_template_kwargs\": {\"enable_thinking\": false}, \"top_p\": 0.9, \"frequency_penalty\": 1.1, \"stream\": true, \"stream_options\": {\"include_usage\": true}}",
+   "roles": [
+    "system",
+    "user"
+   ],
+   "scaffold": false
+  }
+ ]
+}
