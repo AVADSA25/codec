@@ -64,6 +64,58 @@ STREAM_ERROR = object()
 FINISH_LENGTH = object()
 
 
+# Yielded once, at the end of a stream(tools=[...]) whose reply called tools
+# (docs/VIBE-AGENT-NATIVE-TOOLS-DESIGN.md). A list subclass, one dict per call
+# in the server's order: {"name": str, "arguments": dict | None, "raw": str}.
+# `arguments` is None when the streamed JSON did not parse (`raw` keeps it).
+# Never yielded without `tools`, so every other caller is unchanged; callers
+# that pass tools check isinstance(item, ToolCalls) BEFORE treating an item as
+# text.
+class ToolCalls(list):
+    """The native tool calls of one streamed reply."""
+
+
+def _add_tool_deltas(acc: Dict[int, Dict[str, str]], deltas: Any) -> str:
+    """Fold one chunk's `delta.tool_calls` into `acc` (index -> name, raw
+    arguments). The name and the arguments may each come in pieces; a server
+    that sends the arguments as an object gets them dumped back to JSON.
+    Returns the argument text added, for the cloud estimate."""
+    import json as _json
+    added = []
+    for tc in deltas if isinstance(deltas, list) else []:
+        if not isinstance(tc, dict):
+            continue
+        i = tc.get("index")
+        if not isinstance(i, int) or isinstance(i, bool):
+            i = len(acc)
+        e = acc.setdefault(i, {"name": "", "args": ""})
+        fn = tc.get("function") if isinstance(tc.get("function"), dict) else {}
+        if isinstance(fn.get("name"), str):
+            e["name"] += fn["name"]
+        a = fn.get("arguments")
+        if isinstance(a, str):
+            e["args"] += a
+            added.append(a)
+        elif isinstance(a, dict):
+            e["args"] += _json.dumps(a)
+    return "".join(added)
+
+
+def _tool_calls(acc: Dict[int, Dict[str, str]]) -> "ToolCalls":
+    """The calls put together from the stream, in index order."""
+    import json as _json
+    out = ToolCalls()
+    for i in sorted(acc):
+        raw = acc[i]["args"]
+        try:
+            args = _json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            args = None
+        out.append({"name": acc[i]["name"].strip(),
+                    "arguments": args if isinstance(args, dict) else None, "raw": raw})
+    return out
+
+
 def strip_think(text: str) -> str:
     """Remove <think>…</think> reasoning blocks and surrounding whitespace."""
     if not text:
@@ -471,6 +523,7 @@ def stream(
     inline_reasoning: bool = False,
     usage_sentinel: bool = False,
     thinking: Optional[Any] = None,
+    tools: Optional[List[Dict[str, Any]]] = None,
 ) -> Iterator[Any]:
     """POST with `stream=True` and yield the RAW assistant content deltas in
     order. Centralizes the SSE plumbing: header/payload build (shared with
@@ -503,11 +556,17 @@ def stream(
     reasoning so far as notes. With a cut and `inline_reasoning`, one line goes at
     the end of the reasoning block (codec_thinking.LOOP_LINE). Ignored for a cloud
     model. Without a plan the request is byte for byte what it was.
+
+    `tools` (default None): OpenAI-style function schemas sent as the
+    payload's `tools`. The streamed `delta.tool_calls` pieces are put together
+    and, when the stream ends without an error, yielded once as a `ToolCalls`
+    list after every text delta. Without `tools` the payload and the items
+    yielded are exactly as before.
     """
     args = dict(base_url=base_url, model=model, api_key=api_key, max_tokens=max_tokens,
                 temperature=temperature, timeout=timeout, enable_thinking=enable_thinking,
                 extra_kwargs=extra_kwargs, keepalive=keepalive, error_sentinel=error_sentinel,
-                inline_reasoning=inline_reasoning, usage_sentinel=usage_sentinel)
+                inline_reasoning=inline_reasoning, usage_sentinel=usage_sentinel, tools=tools)
     if thinking is None:
         yield from _stream_once(messages, **args)
         return
@@ -559,6 +618,7 @@ def _stream_once(
     error_sentinel: bool,
     inline_reasoning: bool,
     usage_sentinel: bool,
+    tools: Optional[List[Dict[str, Any]]] = None,
     plan: Optional[Any] = None,
     watch: Optional[Any] = None,
 ) -> Iterator[Any]:
@@ -587,10 +647,13 @@ def _stream_once(
         # for. mlx_vlm.server honours this and emits a final choices-empty chunk
         # carrying prompt/completion tokens.
         payload["stream_options"] = {"include_usage": True}
+    if tools:
+        payload["tools"] = list(tools)
     if _route is not None:
         _route.shape(payload, stream=True)
     url = base_url.rstrip("/") + "/chat/completions"
     _empty = 0  # empty "thinking" chunks seen (drives keepalive)
+    _calls: Dict[int, Dict[str, str]] = {}  # tools: index -> name, raw arguments
     # Cloud metering: charged once per reply, from the usage chunk, or from an
     # estimate if the stream ended without one.
     _billable = _charged = False
@@ -683,6 +746,12 @@ def _stream_once(
                         reasoning_open = False
                 if delta and watch is not None and delta.strip():
                     watch.content_seen = True   # blank lines before an answer are not one
+                if tools and _d.get("tool_calls"):
+                    if watch is not None:
+                        watch.content_seen = True   # a tool call is an answer too
+                    _args = _add_tool_deltas(_calls, _d["tool_calls"])
+                    if _billable and _args:
+                        _out.append(_args)
                 if delta:
                     if _billable:
                         _out.append(delta)
@@ -696,6 +765,8 @@ def _stream_once(
                     yield FINISH_LENGTH
             if reasoning_open:
                 yield "</think>"   # close a think block if content never arrived
+            if _calls:
+                yield _tool_calls(_calls)
     except Exception as e:
         log.warning("LLM stream call failed: %s", e)
         if error_sentinel:
