@@ -1221,12 +1221,14 @@ async def _start_background_services():
     _bg_tasks["llm_fallback"] = asyncio.create_task(_bg_llm_fallback())
     import codec_models  # an image job's pause left by a dead dashboard (docs/IMAGE-JOB-MEMORY-DESIGN.md)
     codec_models.start_pause_recovery()
-    # Voice 02 (docs/CODEC-VOICE-02-DESIGN.md): load the clone model in the background, so the first Speak is not the slow one.
-    # Does nothing, and asks nothing of the TTS server, unless tts_clone is set.
+    # Voice 02 (docs/CODEC-VOICE-02-DESIGN.md): the clone model is loaded when it is used and dropped after tts_clone.idle_minutes.
+    # With idle_minutes 0 it is loaded here, in the background. Asks nothing of the TTS server unless tts_clone is set.
     try:
         import threading
         import codec_tts
-        threading.Thread(target=codec_tts.warm_up, daemon=True, name="tts-clone-warmup").start()
+        _bg_tasks["voice_unload"] = asyncio.create_task(codec_tts.unload_loop())
+        if not codec_tts.idle_minutes(codec_tts.load_config()):
+            threading.Thread(target=codec_tts.warm_up, daemon=True, name="tts-clone-warmup").start()
     except Exception as e:
         log.warning(f"[STARTUP] Voice warm-up not started (non-critical): {e}")
     # Load skill registry for Chat tool calling

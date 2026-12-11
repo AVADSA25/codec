@@ -297,6 +297,22 @@ def test_cancelling_the_reader_closes_the_connection(live):
     run(go())
     assert closed == [True]
 
+def test_a_live_clone_request_marks_the_model_as_used(cfg, live, tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEC_TTS_STATE_DIR", str(tmp_path))
+
+    class Http:
+        def stream(self, *a, **k):
+            assert (tmp_path / "tts_clone_used").exists()       # marked before the request, so it cannot be dropped meanwhile
+            raise OSError("down")
+
+    async def go():
+        async for _ in codec_tts.astream_clone(Http(), URL, "x", live):
+            pass
+
+    with pytest.raises(codec_tts.CloneUnavailable):
+        asyncio.run(go())
+
+
 # ── the warm-up ─────────────────────────────────────────────────────────────
 
 class Reply:

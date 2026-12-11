@@ -98,6 +98,8 @@ os.environ.setdefault("CODEC_USER_SKILLS_DIR", tempfile.mkdtemp(prefix="codec-te
 os.environ.setdefault("CODEC_NOTES_DIR", tempfile.mkdtemp(prefix="codec-test-notes-"))
 # P-017: the bridges' main() loops write a health beat a round (codec_health); keep them off ~/.codec/health.
 os.environ.setdefault("CODEC_HEALTH_DIR", tempfile.mkdtemp(prefix="codec-test-health-"))
+# Every voice clone request touches a "last used" file (codec_tts.used_path); keep it off ~/.codec.
+os.environ.setdefault("CODEC_TTS_STATE_DIR", tempfile.mkdtemp(prefix="codec-test-tts-"))
 # The model server memory guard never runs in the suite (docs/MODEL-MEMORY-GUARD-DESIGN.md):
 # its state and lock go to a temp folder; tests/test_model_guard.py turns it on per test.
 os.environ["MODEL_GUARD_ENABLED"] = "false"

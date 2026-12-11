@@ -16,6 +16,10 @@ The clone only applies when it cannot hurt the shared TTS server (found with a r
 be in the local Hugging Face cache (an unknown model makes the server try the network and hold every request for a minute or
 more), the reference clip must be a real WAV file, and the text must be short (a clone is spoken at about the speed of speech,
 so a long text would hold the server, Kokoro requests included, for as long as it lasts). Long texts stay on Kokoro.
+
+The clone model is only in memory while it is used: the first request loads it (about a second, about 8 s the first time after
+the server started) and the dashboard's unload loop drops it after `tts_clone.idle_minutes` (10) without a clone request.
+`idle_minutes: 0` keeps it loaded, and loads it when the dashboard starts.
 """
 from __future__ import annotations
 
@@ -39,6 +43,8 @@ log = logging.getLogger("codec.tts")
 CLONE_TIMEOUT = 45          # seconds to wait for the clone before the Kokoro request is tried
 CLONE_MAX_CHARS = 400       # a longer text goes to Kokoro: about 25 s of speech, so the clone cannot hold the server for long
 WARM_TEXT = "Ready."
+IDLE_MINUTES = 10.0         # tts_clone.idle_minutes: the clone model leaves the server's memory after this long without use
+_UNLOAD_CHECK_S = 60
 _FALLBACK_EVERY = 60.0      # one audit line per reason per minute, so a stopped server cannot flood the log
 _last_note: dict = {}
 _note_lock = threading.Lock()
@@ -162,6 +168,8 @@ def speak(url: str, text: str, purpose: Optional[str], kokoro: dict, *, cfg: Opt
     out = Spoken()
     for body, cloned in payloads(text, purpose, kokoro, cfg):
         fn = post or requests.post
+        if cloned:
+            note_use()
         try:
             r = fn(url, json=body, timeout=CLONE_TIMEOUT if cloned else timeout)
         except requests.RequestException as e:
@@ -187,13 +195,86 @@ def speak(url: str, text: str, purpose: Optional[str], kokoro: dict, *, cfg: Opt
     return out
 
 
+# ── In memory only while it is used ──────────────────────────────────────────────────────────────────────────────────
+
+def idle_minutes(cfg: Optional[dict]) -> float:
+    """Minutes without a clone request before the model is dropped (tts_clone.idle_minutes, 1 to 240). 0 keeps it loaded."""
+    c = (cfg or {}).get("tts_clone")
+    value = c.get("idle_minutes") if isinstance(c, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return IDLE_MINUTES
+    return 0.0 if value <= 0 else float(min(max(value, 1), 240))
+
+
+def used_path() -> str:
+    """Its modification time is the last clone request of any CODEC process."""
+    return os.path.join(os.environ.get("CODEC_TTS_STATE_DIR") or os.path.expanduser("~/.codec"), "tts_clone_used")
+
+
+def note_use() -> None:
+    try:
+        with open(used_path(), "a"):
+            os.utime(used_path())
+    except OSError:
+        pass
+
+
+def _kokoro_request(cfg: dict) -> dict:
+    return {"model": codec_models.resolve("tts", cfg), "voice": cfg.get("tts_voice", "am_adam"),
+            "speed": float(cfg.get("tts_speed", 1.0))}
+
+
+def unload_idle(cfg: Optional[dict] = None, now: Optional[float] = None) -> str:
+    """One check: drop the clone model from the TTS server when nothing has used it for `idle_minutes`. Returns what it did.
+    A request that arrives meanwhile is safe: the server finishes it, and the next one loads the model again."""
+    cfg = cfg if cfg is not None else load_config()
+    c = cfg.get("tts_clone")
+    model = str(c.get("model") or "").strip() if isinstance(c, dict) else ""
+    if not model:
+        return "no_clone"
+    minutes = idle_minutes(cfg)
+    if not minutes and c.get("enabled_for"):
+        return "kept"
+    try:
+        idle = (now if now is not None else time.time()) - os.path.getmtime(used_path())
+    except OSError:
+        idle = None
+    if idle is not None and idle < minutes * 60:
+        return "in_use"
+    url = cfg.get("tts_url") or "http://localhost:8085/v1/audio/speech"
+    if not model_loaded(url, model):
+        return "not_loaded"
+    if idle is None:                    # loaded, but never seen in use: its idle time starts now
+        note_use()
+        return "in_use"
+    try:
+        if requests.delete(models_url(url), params={"model_name": model}, timeout=10).status_code != 204:
+            return "failed"
+        # The server gives the memory back at the end of its next request, so it gets a short one (the audio is thrown away).
+        requests.post(url, json=dict(_kokoro_request(cfg), input=WARM_TEXT), timeout=30)
+    except Exception as e:
+        log.warning("[tts] voice clone unload failed (%s)", type(e).__name__)
+        return "failed"
+    log.info("[tts] voice clone model dropped from memory after %d idle minutes", int(idle // 60))
+    return "unloaded"
+
+
+async def unload_loop() -> None:
+    """The dashboard's background task: one check a minute."""
+    while True:
+        await asyncio.sleep(_UNLOAD_CHECK_S)
+        try:
+            await asyncio.to_thread(unload_idle)
+        except Exception:
+            log.warning("[tts] voice clone unload check failed", exc_info=True)
+
+
 def warm_up(url: Optional[str] = None, cfg: Optional[dict] = None, purpose: Optional[str] = None) -> bool:
     """Make the server load the clone model now (one short word), so the first Speak or the first live reply is not the slow one.
     `purpose` None tries "speak", then "live", whichever is enabled. Meant for a background thread. True when the clone answered."""
     cfg = cfg if cfg is not None else load_config()
     url = url or cfg.get("tts_url") or "http://localhost:8085/v1/audio/speech"
-    kokoro = {"model": codec_models.resolve("tts", cfg), "voice": cfg.get("tts_voice", "am_adam"),
-              "speed": float(cfg.get("tts_speed", 1.0))}
+    kokoro = _kokoro_request(cfg)
     for which in ([purpose] if purpose else ["speak", "live"]):
         if clone_settings(cfg, which):
             try:
@@ -302,6 +383,7 @@ async def astream_clone(http, url: str, text: str, live: dict):
     def fail(reason: str):
         return CloneBroke(reason) if started else CloneUnavailable(reason)
 
+    note_use()
     try:
         async with http.stream("POST", url, json=body, timeout=httpx.Timeout(5.0, read=backstop)) as r:
             if r.status_code != 200:
@@ -332,3 +414,5 @@ async def astream_clone(http, url: str, text: str, live: dict):
         raise fail("timeout") from None
     except (httpx.HTTPError, OSError) as e:
         raise fail(type(e).__name__) from None
+    finally:
+        note_use()
