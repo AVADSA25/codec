@@ -433,6 +433,86 @@ def test_every_phase_one_caller_goes_through_the_helper_and_none_posts_speech_it
         assert speech_post is None or name == "codec_watcher.py", f"{name} still posts speech by itself"
 
 
-def test_the_dashboard_starts_the_warm_up_in_the_background():
+def test_the_dashboard_warms_up_at_start_only_when_the_model_is_kept_loaded():
     src = (REPO / "codec_dashboard.py").read_text()
-    assert "threading.Thread(target=codec_tts.warm_up, daemon=True" in src
+    assert re.search(r"if not codec_tts\.idle_minutes\(codec_tts\.load_config\(\)\):\n\s+"
+                     r"threading\.Thread\(target=codec_tts\.warm_up, daemon=True", src)
+    assert "asyncio.create_task(codec_tts.unload_loop())" in src
+
+
+# ── the clone model is in memory only while it is used ───────────────────────
+
+TTS = "http://tts/v1/audio/speech"
+
+
+@pytest.fixture
+def used(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEC_TTS_STATE_DIR", str(tmp_path))
+    return tmp_path / "tts_clone_used"
+
+
+@pytest.fixture
+def tts(monkeypatch, server, used, cfg):
+    """The TTS server: what it holds, and every request it got in order."""
+    cfg["tts_url"] = TTS
+    state = {"models": {CLONE_MODEL}, "log": []}
+
+    def delete(url, params=None, timeout=None):
+        state["log"].append(("delete", url, params["model_name"]))
+        found = params["model_name"] in state["models"]
+        state["models"].discard(params["model_name"])
+        return Reply(204 if found else 404, b"")
+
+    monkeypatch.setattr(codec_tts, "model_loaded", lambda url, model: model in state["models"])
+    monkeypatch.setattr("requests.delete", delete)
+    return state
+
+
+@pytest.mark.parametrize("value, minutes", [(None, 10), (0, 0), (-3, 0), (0.2, 1), (5, 5), (999, 240), ("5", 10), (True, 10),
+                                            (float("nan"), 10)])
+def test_idle_minutes_is_ten_unless_set_and_stays_in_bounds(cfg, value, minutes):
+    if value is not None:
+        cfg["tts_clone"]["idle_minutes"] = value
+    assert codec_tts.idle_minutes(cfg) == minutes
+    assert codec_tts.idle_minutes({}) == 10
+
+
+def test_a_clone_request_marks_the_model_as_used_and_a_kokoro_request_does_not(cfg, server, used):
+    codec_tts.speak(TTS, "Hello.", None, KOKORO, cfg=cfg)
+    assert not used.exists()
+    codec_tts.speak(TTS, "Hello.", "speak", KOKORO, cfg=cfg)
+    assert used.exists()
+
+
+def test_an_idle_model_is_dropped_and_kokoro_is_asked_once_so_the_memory_comes_back(cfg, tts, server, used):
+    codec_tts.note_use()
+    last = used.stat().st_mtime
+    assert codec_tts.unload_idle(cfg, now=last + 599) == "in_use" and tts["log"] == []
+    assert codec_tts.unload_idle(cfg, now=last + 601) == "unloaded"
+    assert tts["log"] == [("delete", "http://tts/v1/models", CLONE_MODEL)]
+    assert len(server["calls"]) == 1 and "ref_audio" not in server["calls"][0]["json"]      # Kokoro, not the clone again
+    assert used.stat().st_mtime == last
+    assert codec_tts.unload_idle(cfg, now=last + 661) == "not_loaded" and len(tts["log"]) == 1
+
+
+def test_an_idle_model_nobody_was_seen_using_gets_one_idle_period_first(cfg, tts, used):
+    assert codec_tts.unload_idle(cfg) == "in_use" and used.exists() and tts["log"] == []
+
+
+def test_idle_minutes_zero_keeps_the_model_while_the_voice_is_on(cfg, tts, used):
+    cfg["tts_clone"]["idle_minutes"] = 0
+    codec_tts.note_use()
+    assert codec_tts.unload_idle(cfg, now=used.stat().st_mtime + 9e5) == "kept" and tts["log"] == []
+    cfg["tts_clone"]["enabled_for"] = []              # voice switched off: nothing needs the model any more
+    assert codec_tts.unload_idle(cfg, now=used.stat().st_mtime + 9e5) == "unloaded"
+
+
+def test_the_idle_check_asks_nothing_without_a_clone_and_survives_a_stopped_server(cfg, tts, used, monkeypatch):
+    assert codec_tts.unload_idle({}) == "no_clone" and tts["log"] == []
+    codec_tts.note_use()
+
+    def down(*a, **k):
+        raise requests.ConnectionError("refused")
+
+    monkeypatch.setattr("requests.delete", down)
+    assert codec_tts.unload_idle(cfg, now=used.stat().st_mtime + 601) == "failed"
