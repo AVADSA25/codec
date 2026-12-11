@@ -111,6 +111,15 @@ def check_system_health(procs=None, now_ts=None):
         "Kokoro": "http://localhost:8085/v1/models",
         "Dashboard": "http://localhost:8090/",
     }
+    # An image job paused the model server on purpose (docs/IMAGE-JOB-MEMORY-DESIGN.md):
+    # while its marker is live, its silence is not a service_down event.
+    try:
+        import codec_models
+        if codec_models.pause_live():
+            services.pop("LLM/Vision", None)
+            log.info("  LLM/Vision: paused for an image job")
+    except Exception:
+        pass
     starting = _apps_starting(procs, now_ts)
     with ThreadPoolExecutor(max_workers=len(services)) as pool:
         futures = {

@@ -176,8 +176,26 @@ def read(cfg: dict) -> "dict | None":
             "procs": procs, "app": cm._pm2_process_name(cfg)}
 
 
-def holds(reading: dict, cfg: dict, now: float) -> list:
-    """Reason codes that may hold a restart right now, most important first."""
+def _agent_running() -> bool:
+    """A Project-mode agent whose manifest says `running` (codec-agent-runner)."""
+    try:
+        import codec_agent_plan
+        for path in codec_agent_plan._AGENTS_DIR.glob("*/manifest.json"):
+            try:
+                with open(path) as f:
+                    if (json.load(f) or {}).get("status") == "running":
+                        return True
+            except (OSError, ValueError, AttributeError):
+                continue
+    except Exception:
+        return False
+    return False
+
+
+def work_holds(agents: bool = False) -> list:
+    """Work the model server is in the middle of: a voice call, a Vibe agent run and,
+    with `agents`, a running Project agent. Shared by this guard's restart and the
+    image job's pause (docs/IMAGE-JOB-MEMORY-DESIGN.md)."""
     out = []
     if os.path.exists(VOICE_MARKER):
         out.append("voice_call")
@@ -187,6 +205,14 @@ def holds(reading: dict, cfg: dict, now: float) -> list:
             out.append("vibe_run")
     except Exception:
         pass
+    if agents and _agent_running():
+        out.append("agent_run")
+    return out
+
+
+def holds(reading: dict, cfg: dict, now: float) -> list:
+    """Reason codes that may hold a restart right now, most important first."""
+    out = work_holds()
     try:
         import codec_models
         if codec_models.pm2_app_loading(reading.get("procs"), reading.get("app", ""), now):

@@ -1223,6 +1223,8 @@ async def _start_background_services():
     _bg_tasks["vision_keepalive"] = asyncio.create_task(_vision_keepalive())
     _bg_tasks["session_cleanup"] = asyncio.create_task(_bg_session_cleanup())
     _bg_tasks["llm_fallback"] = asyncio.create_task(_bg_llm_fallback())
+    import codec_models  # an image job's pause left by a dead dashboard (docs/IMAGE-JOB-MEMORY-DESIGN.md)
+    codec_models.start_pause_recovery()
     # Voice 02 (docs/CODEC-VOICE-02-DESIGN.md): load the clone model in the background, so the first Speak is not the slow one.
     # Does nothing, and asks nothing of the TTS server, unless tts_clone is set.
     try:

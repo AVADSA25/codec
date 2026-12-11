@@ -1100,6 +1100,8 @@ def ensure_llm_available() -> Optional[str]:
     entry = _fallback_entry(cfg)
     if entry is None or codec_cloud_models.active_entry(cfg) is not None:
         return None
+    if pause_live():
+        return None   # an image job paused it on purpose: a pause of minutes must not spend money
     if not codec_cloud_models.is_local_url(_base_url(cfg)):
         return None
     host, port = _host_port(cfg)
@@ -1167,3 +1169,199 @@ def maybe_switch_back() -> Optional[str]:
 def auto_fallback_tick() -> Optional[str]:
     """One background pass (codec-dashboard, every 60 s): fall back, or come back."""
     return ensure_llm_available() or maybe_switch_back()
+
+
+# ── Pause for a Create-image job (docs/IMAGE-JOB-MEMORY-DESIGN.md, part 2) ───
+# The owner approved (11 Dec 2026) that an image job may stop the PM2 model server
+# while it runs when memory is short. pause_local_server() is a STOP only; the one
+# start is resume_after_pause(), which goes through restart_for_switch(), the
+# switch's own path, unchanged. While the marker is live nothing restarts the
+# server behind the job's back (codec_alerts), the cloud fallback stays off, and a
+# call to the local model gets pause_message() instead of a connection error.
+
+PAUSE_STALE_GRACE_S = 600   # a marker is live for job_timeout_s + this
+
+
+def pause_path() -> str:
+    return os.environ.get("CODEC_MODEL_PAUSE_PATH") or os.path.expanduser("~/.codec/model_paused.json")
+
+
+def _pid_alive(pid: Any) -> bool:
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def read_pause() -> Optional[Dict[str, Any]]:
+    """The pause marker as written, or None (absent or unreadable)."""
+    try:
+        with open(pause_path()) as f:
+            marker = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return marker if isinstance(marker, dict) else None
+
+
+def pause_live(marker: Optional[Dict[str, Any]] = None, now: Optional[float] = None) -> bool:
+    """A marker counts only while its owner (the dashboard that wrote it) is alive and
+    it is younger than its `until`; a stale marker counts as absent."""
+    marker = read_pause() if marker is None else marker
+    if not marker:
+        return False
+    now = time.time() if now is None else now
+    try:
+        until = float(marker.get("until") or 0)
+    except (TypeError, ValueError):
+        return False
+    return now < until and _pid_alive(marker.get("pid"))
+
+
+def pause_message() -> Optional[str]:
+    """What a caller of the local model is told while it is paused, or None."""
+    marker = read_pause()
+    if not pause_live(marker):
+        return None
+    try:
+        minutes = max(1, int(marker.get("minutes") or 0))
+        about = f" for about {minutes} minute{'s' if minutes != 1 else ''}"
+    except (TypeError, ValueError):
+        about = ""
+    return (f"The local model is paused{about} while an image is made on this Mac. "
+            "Try again when the image is done.")
+
+
+def write_pause(job_id: str, minutes: int, max_s: float) -> Dict[str, Any]:
+    """Write the marker (0600, atomic): owner pid, job id, start time, expected minutes."""
+    now = time.time()
+    marker = {"pid": os.getpid(), "job": str(job_id), "since": now,
+              "minutes": int(minutes), "until": now + float(max_s) + PAUSE_STALE_GRACE_S}
+    os.makedirs(os.path.dirname(pause_path()), exist_ok=True)
+    atomic_write_json(pause_path(), marker)
+    return marker
+
+
+def clear_pause() -> None:
+    try:
+        os.remove(pause_path())
+    except OSError:
+        pass
+
+
+def local_server_online(cfg: Optional[Dict[str, Any]] = None) -> bool:
+    """Is the PM2 model app online? A server that is already off cannot be paused."""
+    c = cfg if cfg is not None else _load_config()
+    return _pm2_pid(_pm2_process_name(c)) is not None
+
+
+def pause_local_server(process: Optional[str] = None) -> tuple[bool, str, float]:
+    """Stop the PM2 model server for an image job, then wait until PM2 reports it
+    offline and its port is free (the check of step 1 of restart_server). Returns
+    (ok, detail, seconds). Never starts anything and never raises. PM2 only: on
+    launchd (the buyer app) no stop verb is allowed, so it refuses."""
+    cfg = _load_config()
+    if _supervisor_kind(cfg) == "launchd":
+        return False, "launchd: the model server is never stopped there", 0.0
+    name = process or _pm2_process_name(cfg)
+    host, port = _host_port(cfg)
+    pm2 = shutil.which("pm2")
+    if not pm2:
+        return False, "pm2 not on PATH", 0.0
+    t0 = time.time()
+    try:
+        subprocess.run([pm2, "stop", name], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, f"stopping {name} failed: {type(e).__name__}", time.time() - t0
+    deadline = time.time() + _RESTART_RESPAWN_TIMEOUT
+    while True:
+        if _pm2_pid(name) is None and not _is_listening(host, port):
+            return True, f"{name} stopped", time.time() - t0
+        if time.time() >= deadline:
+            return False, (f"{name} did not release within {_RESTART_RESPAWN_TIMEOUT:.0f}s "
+                           "of the stop"), time.time() - t0
+        time.sleep(0.5)
+
+
+def pause_audit(event: str, ok: bool, message: str, extra: Dict[str, Any]) -> None:
+    """model_server_paused / model_server_resumed: figures and reason codes only."""
+    try:
+        from codec_audit import audit
+        audit(event=event, source="codec-models", outcome="ok" if ok else "error",
+              level="info" if ok else "warning", message=message, extra=extra)
+    except Exception:
+        pass
+
+
+def resume_after_pause(reason: str = "job_end") -> tuple[bool, str, float]:
+    """Start the model server again after an image job paused it: restart_for_switch()
+    under the switch lock, then delete the marker. Returns (ok, detail, start seconds).
+
+    If chat was switched to a cloud model by hand during the pause, nothing is started
+    (the local server stays off, as on any switch to the cloud; switching back starts
+    it). A failed start sends one critical alert; with the marker gone the
+    codec_alerts down-service restart takes over."""
+    marker = read_pause() or {}
+    t0 = time.time()
+    ok, detail, result = False, "", "failed"
+    try:
+        with _switch_lock(blocking=True):
+            if codec_cloud_models.active_entry(_load_config()) is not None:
+                ok, detail, result = True, "chat is on a cloud model: not started", "skipped"
+            else:
+                try:
+                    ok, detail = restart_for_switch()
+                except Exception as e:   # never leave the marker behind
+                    ok, detail = False, type(e).__name__
+                result = "ok" if ok else "failed"
+    finally:
+        clear_pause()
+    start_s = time.time() - t0
+    try:
+        paused_s: Optional[float] = round(time.time() - float(marker.get("since") or t0), 1)
+    except (TypeError, ValueError):
+        paused_s = None
+    pause_audit("model_server_resumed", result != "failed", f"model server resume: {result}",
+                {"result": result, "reason": reason, "paused_s": paused_s,
+                 "start_s": round(start_s, 1)})
+    if result == "failed":
+        try:
+            import codec_alerts
+            codec_alerts.alert_once(
+                "model_pause_resume_failed", "critical",
+                "CODEC ALERT: the local model did not come back after an image job paused it. "
+                "The service check will try to restart it.")
+        except Exception:
+            pass
+    return ok, detail, start_s
+
+
+def recover_pause_at_start() -> Optional[str]:
+    """Dashboard start: a marker whose owner is no longer alive (the dashboard died
+    mid-pause) gets one restart_for_switch() under the switch lock, then is deleted."""
+    marker = read_pause()
+    if marker is None or _pid_alive(marker.get("pid")):
+        return None
+    ok, detail, _s = resume_after_pause("startup_recovery")
+    return f"model pause recovered: {'ok' if ok else 'failed'} ({detail})"
+
+
+def start_pause_recovery() -> None:
+    """codec-dashboard's start: recover_pause_at_start() in a daemon thread (a restart can
+    take minutes). Does nothing without a marker or while its owner is alive. Never raises."""
+    try:
+        import threading
+        threading.Thread(target=recover_pause_at_start, daemon=True,
+                         name="model-pause-recovery").start()
+    except Exception:
+        pass
