@@ -21,7 +21,9 @@ import sys
 # platform-neutral (pure Python, or wheels for Linux too).
 MACOS_ONLY = re.compile(r"^(mlx|mlx-.+|pyobjc|pyobjc-.+)$")
 
-PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s;\\]+)")
+# `name==version`, or `name @ https://.../name-version-tags.whl` for a package that is not on PyPI
+# (the version is then the one in the wheel's name).
+PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:==([^\s;\\]+)| @ \S+/[^/\s-]+-([^-/\s]+)-[^/\s]+\.whl)")
 
 
 def canonical(name: str) -> str:
@@ -34,7 +36,7 @@ def constraints(lock_text: str, neutral: bool) -> tuple[list[str], list[str]]:
         m = PIN.match(line)
         if not m:
             continue
-        name, version = canonical(m.group(1)), m.group(2)
+        name, version = canonical(m.group(1)), m.group(2) or m.group(3)
         if neutral and MACOS_ONLY.match(name):
             dropped.append(name)
             continue

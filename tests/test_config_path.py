@@ -26,6 +26,7 @@ ALLOWED = {
     "codec_license.py": "its own folder, CODEC_LICENSE_DIR in tests (P-009)",
     "codec_cookbook/fit.py": "a model's config.json on the Hugging Face Hub, not CODEC's",
     "packaging/macos/first_run.py": "the app's first run reads the home folder it is given",
+    "scripts/tts_server.py": "the voice model's config.json, not CODEC's",
     "tools/list_old_secrets.py": "skips config.json while it lists old copies",
 }
 SKIP_DIRS = {"tests", "pilot", "swift-overlay", "node_modules", "vendor", "__pycache__"}

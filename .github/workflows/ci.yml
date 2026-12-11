@@ -116,16 +116,28 @@ jobs:
           python -m pip install --require-hashes --only-binary=:all: --no-deps \
             --platform "macosx_${FLOOR_MAJOR}_0_arm64" --target "$RUNNER_TEMP/floor-site" -r "$BUYER_LOCK"
           python packaging/macos/verify/macho_minos.py --app "$RUNNER_TEMP/floor-site"
+      - name: The speech server speaks with the app's packages (no espeak, no ffmpeg)
+        # Downloads the voice model at the commit the app pins, then starts the server the way
+        # the app does (docs/BUYER-SPEECH-SERVER-DESIGN.md). Importing mlx_audio alone did not
+        # show that the server could not start or speak on a buyer's Mac.
+        run: |
+          python - "$RUNNER_TEMP/kokoro" <<'PY'
+          import json, sys
+          from huggingface_hub import snapshot_download
+          m = next(m for m in json.load(open("packaging/macos/models.json"))["models"] if m["name"] == "kokoro-82m")
+          snapshot_download(m["repo"], revision=m["revision"], local_dir=sys.argv[1])
+          PY
+          python packaging/macos/verify/speech_server.py --model-dir "$RUNNER_TEMP/kokoro"
       - name: Add the test tools, held to the lock's versions
         # pytest, ruff and pytest-cov only; the constraints stop pip from
         # changing any package the lock installed.
         run: |
           python tools/lock_to_constraints.py "$BUYER_LOCK" > "$RUNNER_TEMP/constraints.txt"
           python -m pip install -c "$RUNNER_TEMP/constraints.txt" -r requirements-dev.txt pytest-cov
-          # The lock leaves out torch and opencv-python on purpose (its header says why),
-          # so pip check reports mlx-whisper's and mlx-vlm's missing requirement and nothing else.
+          # The lock leaves out torch, opencv-python and setuptools on purpose (its header says why),
+          # so pip check reports the packages that declare them and nothing else.
           python -m pip check > "$RUNNER_TEMP/pipcheck.txt" || true
-          grep -v -e '^No broken requirements' -e '^mlx-whisper .* requires torch, which is not installed' -e '^mlx-vlm .* requires opencv-python, which is not installed' "$RUNNER_TEMP/pipcheck.txt" > "$RUNNER_TEMP/pipcheck-other.txt" || true
+          grep -v -e '^No broken requirements' -e '^mlx-whisper .* requires torch, which is not installed' -e '^mlx-vlm .* requires opencv-python, which is not installed' -e '^spacy .* requires setuptools, which is not installed' -e '^thinc .* requires setuptools, which is not installed' "$RUNNER_TEMP/pipcheck.txt" > "$RUNNER_TEMP/pipcheck-other.txt" || true
           if [ -s "$RUNNER_TEMP/pipcheck-other.txt" ]; then cat "$RUNNER_TEMP/pipcheck-other.txt"; exit 1; fi
       - name: Skill import smoke (standalone script, not a pytest module)
         run: python tests/test_skill_imports.py

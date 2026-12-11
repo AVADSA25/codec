@@ -260,9 +260,8 @@ def main():
 
         if not check_port(int(port)):
             print(f"\n{R}  ⚠ Kokoro not running on port {port}.{X}")
-            print(f"{D}    Install: pip install mlx-audio misaki num2words phonemizer-fork spacy{X}")
-            print(f"{D}    Then: python3 -m spacy download en_core_web_sm{X}")
-            print(f"{D}    Start: python3 -m mlx_audio.server --port {port}{X}")
+            print(f"{D}    Install: pip install -r requirements.txt (Python 3.12 or older){X}")
+            print(f"{D}    Start: python3 scripts/tts_server.py --port {port}{X}")
         else:
             print(f"\n{G}  ✓ Kokoro detected on port {port}{X}")
 

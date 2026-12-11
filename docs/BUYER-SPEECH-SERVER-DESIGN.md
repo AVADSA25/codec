@@ -1,6 +1,6 @@
 # The buyer app's speech server (design)
 
-Status: waiting for the owner's approval. Nothing here is built. Checked 2026-12-11 on main 5be561e.
+Status: approved by the owner and built, 2026-12-11. Checked on main 5be561e.
 
 ## The problem
 

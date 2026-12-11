@@ -56,6 +56,8 @@ OVERRIDES = {
     "tiktoken": ("MIT", "METADATA holds the whole licence text; the shipped LICENSE file is the MIT licence"),
     "scipy": ("BSD-3-Clause", "METADATA holds a copyright line; the shipped LICENSE.txt is BSD-3-Clause plus bundled-library notices"),
     "python-dateutil": ("BSD-3-Clause OR Apache-2.0", "METADATA says 'Dual License'; the shipped LICENSE says BSD-3-Clause and Apache-2.0"),
+    "addict": ("MIT", "METADATA says UNKNOWN; the shipped LICENSE is the MIT text"),
+    "num2words": ("LGPL-2.1-or-later", "METADATA says LGPL; the source files say version 2.1 or later"),
     "qrcode": ("BSD-3-Clause", "METADATA says BSD and 'Other/Proprietary'; the shipped LICENSE is the BSD-3-Clause text"),
 }
 # Packages whose wheel ships no licence file: the text of the same project family, or the
@@ -70,6 +72,7 @@ SAME_TEXT_AS = {
     "sentencepiece": ("fastmcp", "standard Apache-2.0 text; its wheel ships no licence file"),
     "tokenizers": ("fastmcp", "standard Apache-2.0 text; its wheel ships no licence file"),
     "mlx-whisper": ("mlx", "MIT text of the mlx project from the same ml-explore organisation; its wheel ships no licence file"),
+    "num2words": ("zeroconf", "standard LGPL-2.1 text; its wheel ships no licence file"),
     "dnspython": ("@ISC", "standard ISC text; its wheel ships no licence file"),
 }
 ISC_TEXT = """ISC License
@@ -97,9 +100,10 @@ def canon(name: str) -> str:
 def read_lock() -> list[tuple[str, str]]:
     rows = []
     for line in LOCK.read_text(encoding="utf-8").splitlines():
-        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*)==([^\s\\]+)", line)
+        # name==version, or name @ https://.../name-version-tags.whl (not on PyPI)
+        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:==([^\s\\]+)| @ \S+/[^/\s-]+-([^-/\s]+)-[^/\s]+\.whl)", line)
         if m:
-            rows.append((m.group(1), m.group(2)))
+            rows.append((m.group(1), m.group(2) or m.group(3)))
     return rows
 
 
@@ -285,6 +289,7 @@ def _render(lock, wheels_dir: Path | None) -> str:
     w_("")
     lgpl = [p for p in pkgs if "LGPL" in p["licence"]]
     paths = {"pynput": "Contents/Resources/python/lib/python3.12/site-packages/pynput/ (Python source files)",
+             "num2words": "Contents/Resources/python/lib/python3.12/site-packages/num2words/ (Python source files)",
              "zeroconf": "Contents/Resources/python/lib/python3.12/site-packages/zeroconf/ (Python files and compiled modules built from the project's Cython source)",
              "soundfile": "Contents/Resources/python/lib/python3.12/site-packages/_soundfile_data/libsndfile_arm64.dylib "
                           "(libsndfile, LGPL-2.1, with its own text in `_soundfile_data/COPYING`; the Python wrapper `soundfile` is BSD-3-Clause). "
