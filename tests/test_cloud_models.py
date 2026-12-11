@@ -120,6 +120,17 @@ def test_failed_cloud_switch_restores_config_exactly(env, monkeypatch):
     assert _cfg(env) == before
 
 
+def test_switch_check_leaves_room_for_a_model_that_thinks_first(env, monkeypatch):
+    """Muse Ember spends about 120 tokens thinking: with 8 its reply was empty and the switch was undone."""
+    def call(_messages, *, max_tokens, **_k):
+        if max_tokens < 200:
+            raise codec_llm.LLMError("LLM returned empty or unparseable content")
+        return "READY"
+    monkeypatch.setattr(codec_llm, "call", call)
+    ok, detail = codec_models.probe("cloud-pro")
+    assert ok, detail
+
+
 @pytest.mark.parametrize("local_up, detail, kept", [
     (False, "LLM call failed after 1 attempt(s): no complete reply within 30s", True),
     (True, "LLM call failed after 1 attempt(s): no complete reply within 30s", False),

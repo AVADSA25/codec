@@ -397,6 +397,11 @@ def is_transient_failure(detail: str) -> bool:
     return not _DEFINITIVE.search(detail or "")
 
 
+# A model that thinks before it answers spends its first tokens on thinking (Muse Ember:
+# about 120). With 8 its reply was empty, so a switch to it was always undone.
+PROBE_MAX_TOKENS = 1024
+
+
 def probe(entry: Dict[str, Any], timeout: float = 30.0) -> Tuple[bool, str]:
     """One tiny real request, so a switch is kept only when the model answers."""
     import codec_llm
@@ -404,7 +409,7 @@ def probe(entry: Dict[str, Any], timeout: float = 30.0) -> Tuple[bool, str]:
     try:
         codec_llm.call([{"role": "user", "content": "Reply with the single word: READY"}],
                        base_url=entry["base_url"], model=entry["id"],
-                       max_tokens=8, temperature=0, timeout=timeout,
+                       max_tokens=PROBE_MAX_TOKENS, temperature=0, timeout=timeout,
                        retries=1, raise_on_error=True)
     except codec_llm.LLMError as e:
         return False, str(e)[:240]
