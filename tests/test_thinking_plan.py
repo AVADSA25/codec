@@ -140,3 +140,9 @@ def test_apply_and_second_call_and_deadline():
     msgs = [{"role": "user", "content": "x" * 2000}]   # 500 tokens: 1 s to read
     assert p.deadline_s(msgs, 10) == pytest.approx(1 + 5000 / 30)
     assert p.deadline_s(msgs, 600) == 600, "never shorter than the caller's timeout"
+
+
+def test_chat_fast_answers_without_thinking():
+    p = _plan("chat_fast")
+    assert p.enable_thinking is False and p.thinking_budget == 0 and p.loop_check is False
+    assert p.temperature == 0.7 and p.sampling["presence_penalty"] == 1.5

@@ -1,6 +1,7 @@
 """Think mode on Qwen4: the model's own thinking with a budget, no scaffold
 (docs/QWEN4-RESEARCH-THINK-DESIGN.md), with the budgets of the thinking plan
-(docs/QWEN4-LIMITS-DESIGN.md: "think" with Think on, "chat" otherwise).
+(docs/QWEN4-LIMITS-DESIGN.md: "think" with Think on, "chat_fast" when the page
+sends thinking=false, "chat" otherwise).
 
 The model server is a fake `requests.post` (no socket opened); every ~/.codec read
 is a fake or in tmp_path.
@@ -101,11 +102,13 @@ def env(tmp_path, monkeypatch):
     app.include_router(chat.router)
     client = TestClient(app)
 
-    def post(stream=True, think=True, calls=1):
+    def post(stream=True, think=True, calls=1, thinking=False):
         st.payloads.clear()
-        r = client.post("/api/chat", json={
-            "messages": [{"role": "user", "content": ASK}], "stream": stream, "thinking": False,
-            "show_thoughts": False, "reason_scaffold": think, "web": False})
+        body = {"messages": [{"role": "user", "content": ASK}], "stream": stream,
+                "show_thoughts": False, "reason_scaffold": think, "web": False}
+        if thinking is not None:   # None: the caller does not say (not the page)
+            body["thinking"] = thinking
+        r = client.post("/api/chat", json=body)
         assert r.status_code == 200, r.text
         assert len(st.payloads) == calls, f"{calls} model call(s)"
         if stream:
@@ -150,8 +153,18 @@ def test_other_models_keep_the_scaffold_byte_for_byte(env):
     assert out.text == "".join(ANSWER), "reasoning deltas are not shown without show_thoughts, as before"
 
 
-def test_qwen4_outside_think_mode_thinks_with_the_chat_budget(env):
+def test_qwen4_with_think_off_on_the_page_answers_without_thinking(env):
+    # Owner, 11 Dec 2026: plain chat stays fast; the page sends thinking=false.
     out = env.post(think=False)
+    assert out.payload["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "thinking_budget" not in out.payload
+    assert out.payload["max_tokens"] == 28000
+    assert out.payload["temperature"] == 0.7 and out.payload["presence_penalty"] == 1.5
+    assert chat._REASON_SCAFFOLD not in _system(out.payload)
+
+
+def test_qwen4_caller_that_does_not_say_thinks_with_the_chat_budget(env):
+    out = env.post(think=False, thinking=None)
     assert out.payload["chat_template_kwargs"] == {"enable_thinking": True}
     assert out.payload["thinking_budget"] == 4000
     assert out.payload["max_tokens"] == 4000 + 28000

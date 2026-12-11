@@ -1809,7 +1809,12 @@ async def chat_completion(request: Request):
         _chat_cfg = config.get("chat", {}) if isinstance(config.get("chat"), dict) else {}
         _think_on = bool(body.get("reason_scaffold") and not _persona_active
                          and messages and messages[0].get("role") == "system")
-        _plan = codec_thinking.plan("think" if _think_on else "chat", model, config,
+        # Think off on the page (it sends thinking=false): no thinking, so plain chat
+        # stays as fast as before (owner, 11 Dec 2026). A caller that does not say gets
+        # the "chat" budget, so nothing thinks without a limit.
+        _use = ("think" if _think_on
+                else "chat_fast" if body.get("thinking") is False else "chat")
+        _plan = codec_thinking.plan(_use, model, config,
                                     on_cloud=_on_cloud,
                                     answer_tokens=int(_chat_cfg.get("max_tokens", 28000)))
         _native_think = None

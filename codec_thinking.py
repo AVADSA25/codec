@@ -37,6 +37,8 @@ USES: Dict[str, Dict[str, Any]] = {
     # answer_tokens None: the caller's own max_tokens.
     "chat":        {"budget": 4000,  "answer_tokens": 28000, "sampling": "thinking"},
     "think":       {"budget": 16000, "answer_tokens": 28000, "sampling": "thinking"},
+    # The page with Think off sends thinking=false: answer at once (owner, 11 Dec 2026).
+    "chat_fast":   {"budget": 0,     "answer_tokens": 28000, "sampling": "answer"},
     "vibe_chat":   {"budget": 4000,  "answer_tokens": 28000, "sampling": "thinking"},
     "voice":       {"budget": 300,   "answer_tokens": 2000,  "sampling": "thinking"},
     "voice_flash": {"budget": 0,     "answer_tokens": 2000,  "sampling": "answer"},

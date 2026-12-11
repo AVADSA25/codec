@@ -86,7 +86,8 @@ payload, run the loop check (section 4) and the no-answer rule (section 5). With
 
 | Use key | Who | Thinking budget | Answer tokens | Sampling |
 |---|---|---|---|---|
-| `chat` | Deep Chat, plain turn; bridges; Home Flash box | about 4,000 (set from benchmark) | 28,000 (today's `chat.max_tokens`) | thinking |
+| `chat_fast` | Deep Chat with Think off (the page sends `thinking: false`); owner, 11 Dec 2026: "plain chat stay fast" | 0 (off) | 28,000 | answer |
+| `chat` | `/api/chat` callers that do not send `thinking` (bridges, scripts); Home Flash box | about 4,000 (set from benchmark) | 28,000 (today's `chat.max_tokens`) | thinking |
 | `think` | Deep Chat with Think on | 16,000 (set from benchmark) | 28,000 | thinking |
 | `vibe_chat` | Vibe chat | 4,000 (set from benchmark) | 28,000 | thinking |
 | `voice` | voice call reply, wake word reply | small, about 300 (set from benchmark) | 2,000 call / 400 wake word, as today | thinking |
