@@ -1002,6 +1002,19 @@ def _identity_block(meta: dict | None, temporary: bool) -> str:
     try:
         import codec_runtime_context as crc
         ctx = crc.gather(facts=not temporary, exclude_sources=crc.CHAT_EXCLUDED_SOURCES)
+        try:  # the model this request resolves to, for the "Model answering" line
+            import codec_cloud_models as _ccm
+            import codec_models as _cm
+            try:
+                with open(config_path()) as _f:
+                    _cfg = json.load(_f)
+            except (OSError, ValueError):
+                _cfg = {}
+            _entry = _ccm.active_entry(_cfg)
+            ctx["model"] = (_entry.get("label") or _entry["id"]) if _entry else _cm.resolve("chat", _cfg)
+            ctx["model_cloud"] = _entry is not None
+        except Exception:
+            pass
         text, n_facts = crc.chat_block(ctx)
     except Exception as e:
         log.debug("runtime identity unavailable: %s", e)
