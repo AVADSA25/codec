@@ -1,7 +1,7 @@
 # CODEC buyer lock: the exact package set for the macOS app's bundled Python
 # (macOS 14+ on Apple silicon, CPython 3.12), 150 packages, every file hash-pinned.
 #
-# Made from requirements.txt (origin/main, 2026-12-06) with:
+# Made from requirements.txt (origin/main, 2026-12-11) with:
 #   uv pip compile requirements.txt --python-version 3.12 --generate-hashes \
 #     -c packaging/macos/requirements-lock.txt \
 #     --no-emit-package torch --no-emit-package sympy --no-emit-package mpmath \
@@ -13,7 +13,12 @@
 # jaraco helpers stay at their pins through requirements.txt's py-key-value-aio[keyring].
 # 2026-11-24 set fastapi to 0.162.5, google-auth to 2.62.2, pyotp to 2.12.1 and zeroconf to
 # 0.152.1, the floors Dependabot asked for in requirements.txt; no other pin moved.
-# 2026-12-06 set httpx to 0.29.0, google-auth to 2.63.1 and pyotp to 2.12.2, the same way.)
+# 2026-12-06 set httpx to 0.29.0, google-auth to 2.63.1 and pyotp to 2.12.2, the same way.
+# 2026-12-11 set google-auth to 2.63.3, google-api-python-client to 2.203.0, pyotp to 2.12.4,
+# py-key-value-aio to 0.5.0 and mlx-vlm to 0.8.4 for the floors Dependabot asked for. With
+# them moved: fastmcp and fastmcp-slim to 4.2.1 (the first release that allows
+# py-key-value-aio 0.5), which needs opentelemetry-api 1.46.1 and uncalled-for 0.6.4, and
+# mlx-audio to 0.6.2, the floor mlx-vlm 0.8.4 sets.)
 # Install:
 #   python -m pip install --require-hashes --only-binary=:all: --no-deps -r packaging/macos/requirements-lock.txt
 # --no-deps is needed because the lock leaves out six packages on purpose. Five belong to
@@ -23,7 +28,7 @@
 # lock lists every other package the app imports, so a plain install would find nothing
 # missing. `pip check` therefore reports two lines, "mlx-whisper requires torch" and
 # "mlx-vlm requires opencv-python"; CI accepts those two and no other.
-# Checked 2026-12-06: installs into a clean Python 3.12 venv; all hashes pass for
+# Checked 2026-12-11: installs into a clean Python 3.12 venv; all hashes pass for
 # macosx_14_0_arm64; every runtime import in tests/test_buyer_lock.py works. Not
 # installable on macOS 13 (mlx 0.32.4 and numpy 2.5.4 publish no macosx_13 wheel). Hashes
 # cover every wheel and sdist of each pinned version.
@@ -801,15 +806,15 @@ fastapi==0.162.5 \
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
     #   mlx-vlm
-fastmcp==4.1.8 \
-    --hash=sha256:1c2b4877472f3d3ad38ffe7f835d3316f9ac6eada801dcfa8db70b15da6054fd \
-    --hash=sha256:7b5e7f3aa1b7c372d7f7284c7ea686f5a6d3d1db96d4c609029b67848c083ba1
+fastmcp==4.2.1 \
+    --hash=sha256:06458edbb093e4d4ec42c99be5b65237df41648e6a2b7b3f54c5b45d561a7009 \
+    --hash=sha256:4f3f92d3a00011aea164092628ef28f3db471138f1179f756b1a1949cd6d876b
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
-fastmcp-slim==4.1.8 \
-    --hash=sha256:2686ea58fe1112816101be10892ed2028aaf774c6205546c259be6e5f0c83530 \
-    --hash=sha256:e0f194baca7f5781a554d07879cb709beed1a2d0796949e3693e0a96e291506a
+fastmcp-slim==4.2.1 \
+    --hash=sha256:2523b2eec4886959426c9c6ca7d5f3ad978b9d7b037a2dabd912eb6f729cc429 \
+    --hash=sha256:bcbe48b0eeb8bb32b616d7b329832f5d03d16db02807a58457f5e2e44d1d0def
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   fastmcp
@@ -970,15 +975,15 @@ google-api-core==2.43.2 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   google-api-python-client
-google-api-python-client==2.202.0 \
-    --hash=sha256:aaa90064c9bb642ff1d065b22ca8958a2cb6e345909cefe70d0e5452fc50e08b \
-    --hash=sha256:ae126c8e91f43c331e23dbd83bc4a8075699dd48089cebc7295f6ab2f5850fc5
+google-api-python-client==2.203.0 \
+    --hash=sha256:1ab7d533e189950ba7d1650949cf024363c259ff471d48f4d6c9420140977092 \
+    --hash=sha256:4f47a0b88437200964d934c63d1018f60a0e2a9ee12e7fdf955928cb9597897d
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
-google-auth==2.63.1 \
-    --hash=sha256:3c977ca57114a302c2589f3a24be7ca1b6862d30da7619f4230a78809f58a0e9 \
-    --hash=sha256:f69f387dba9abe536fec87483a749485f2ef0c81bfa79f609d9873e57054a1a5
+google-auth==2.63.3 \
+    --hash=sha256:20de3285321a509e1497a5bc7e75f35f0bce0fe47f751345b1d2a929d79ea6f0 \
+    --hash=sha256:88963208be0f9c55f54dd7901cbad9c99665be28ef8876a943a8fbaa4e540a4c
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
@@ -1064,6 +1069,7 @@ httpx==0.29.0 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
+    #   mlx-vlm
 httpx2==2.16.0 \
     --hash=sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f \
     --hash=sha256:fd2c5d7909e8d86fe92d53020c310ca0e4e431b838c207c5754b9bbf0308d49a
@@ -1123,8 +1129,10 @@ jinja2==3.1.6 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
+    #   mlx-audio
     #   mlx-vlm
     #   torch
+    #   transformers
 joserfc==1.7.7 \
     --hash=sha256:06979cfbab78bc802f14c0358f32969826cc26720e13cb38926ffdc86bc0cb2c \
     --hash=sha256:471d0fd12a5a0d1c0942de280f39efe6f597878315033270b504d4d006d25510
@@ -1509,9 +1517,9 @@ mlx==0.32.4 \
     #   mlx-audio
     #   mlx-vlm
     #   mlx-whisper
-mlx-audio==0.6.1 \
-    --hash=sha256:4c5e4ef3f2a453dcc1c84c9aaf1e43701f62f5a32632aff50bfa6be9047d0f10 \
-    --hash=sha256:94259999694c707129c1f6a30cc1e164e525d0471c9311c5af88f37f20682300
+mlx-audio==0.6.2 \
+    --hash=sha256:ac43270632ce86370d17c54236e906e50ba19f0e6412b1f5e43646f3680ae8a5 \
+    --hash=sha256:db57a552bd0ab16aa1fcc435d5fdb1c692d78e64926fa1f73669805c782e5731
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   mlx-vlm
@@ -1522,9 +1530,9 @@ mlx-metal==0.32.4 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   mlx
-mlx-vlm==0.7.10 \
-    --hash=sha256:89adc43235194e797b6ac6795fd275e8957a5d14a1e2760ba49e3a7fedf79f96 \
-    --hash=sha256:f112ddaaf1bf0dd1efa702b5675a27df3345614e69e3996d3fbd09d838b8333d
+mlx-vlm==0.8.4 \
+    --hash=sha256:0cd209b4917207dbbb60cfd8fb51ab5c48de3fd8410975c023f983c223acbe17 \
+    --hash=sha256:b3a9d4d6f968690e3903ab320f8c0d9dd00f840a21f7ccfb884622aadf8b2eb0
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
@@ -1845,11 +1853,10 @@ openapi-pydantic==0.6.0 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   fastmcp-slim
-opentelemetry-api==1.45.1 \
-    --hash=sha256:aa38ed19bcc084ba42782a73255b3582283eced7ad6dddbd6695189e69adfb75 \
-    --hash=sha256:b31553efa588ae44bc306f863c785c5333a9ecc091248c6ee68b4b6c87fdedfb
+opentelemetry-api==1.46.1 \
+    --hash=sha256:070965952c8c5c5fe4784b19c1a413aaa9d4f9e0651bc3cbac4aa8a74888acd9 \
+    --hash=sha256:d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5
     # via
-    #   -c packaging/macos/requirements-lock.txt
     #   fastapi
     #   fastmcp-slim
     #   google-api-core
@@ -2189,9 +2196,9 @@ protobuf==7.36.2 \
     #   google-api-core
     #   googleapis-common-protos
     #   proto-plus
-py-key-value-aio==0.4.6 \
-    --hash=sha256:267c03c3e24cb99d3097612f8a5cfd8e11785c6a2975e272db0e303ea1850bfd \
-    --hash=sha256:820b30c7959fc738ea3d00160cdb10cd258f51e38737b2add530defeea1ded77
+py-key-value-aio==0.5.0 \
+    --hash=sha256:14268b72d1e2b94268c5b457a9bb065e9ee031c6617fa9c5adac795a776ccbfa \
+    --hash=sha256:20808520093cf8ae005a0ecb89a0cf1875859b48f1087f4ba262b3adc1f80c5b
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
@@ -2574,9 +2581,9 @@ pyobjc-framework-quartz==12.2.2 \
     #   pyobjc-framework-applicationservices
     #   pyobjc-framework-avfoundation
     #   pyobjc-framework-coretext
-pyotp==2.12.2 \
-    --hash=sha256:1ab818c7b7c2d736af87e617fde7b83851b8e895d242c869db80ee96e98d5b81 \
-    --hash=sha256:6d581512da252dfda3e9099b8d870469f181e736c2f6320d5253eb00d334dc09
+pyotp==2.12.4 \
+    --hash=sha256:1b7e4acda5f95b0bec4909fa0e49312f794f43578ff7ba91a930e63ad3a113e0 \
+    --hash=sha256:3ec3b8eca50dbd6d62318f12449ea27fb289c6f38dc4b9f69e2eaaee17b7e215
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
@@ -3383,12 +3390,10 @@ tzdata==2026.5 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   python-dateutil
-uncalled-for==0.4.1 \
-    --hash=sha256:6412b19d1b1e7d431981fee01f8b47be7802f48328a48cbe9603acee757ec553 \
-    --hash=sha256:b611b38879d9fe5088297e7bb28f2ddd12d2d73dad933d93da107fb63eb4058e
-    # via
-    #   -c packaging/macos/requirements-lock.txt
-    #   fastmcp-slim
+uncalled-for==0.6.4 \
+    --hash=sha256:41967c9b51d67f50e98331fe137fe4d7d6143498c0da666c4b76e1f1a90fdcd4 \
+    --hash=sha256:c8ec1b04e44711f8ff3470ef145e99b9284226390310f88be5523c265e0540fd
+    # via fastmcp-slim
 uritemplate==4.2.0 \
     --hash=sha256:480c2ed180878955863323eea31b0ede668795de182617fef9c6ca09e6ec9d0e \
     --hash=sha256:962201ba1c4edcab02e60f9a0d3821e82dfc5d2d6662a21abd533879bdb8a686

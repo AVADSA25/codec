@@ -1,6 +1,6 @@
 # Third-party notices
 
-Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `86b5c950b3e361d7`), so it lists exactly those and no others.
+Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `b9c77fead6f234d2`), so it lists exactly those and no others.
 
 ## Libraries under the LGPL
 
@@ -53,14 +53,14 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | email-validator | 2.3.0 | Unlicense | T027 | https://github.com/JoshData/python-email-validator |
 | exceptiongroup | 1.3.1 | MIT | T028 | https://github.com/agronholm/exceptiongroup |
 | fastapi | 0.162.5 | MIT | T029 | https://github.com/fastapi/fastapi |
-| fastmcp | 4.1.8 | Apache-2.0 | T024 | https://github.com/PrefectHQ/fastmcp |
-| fastmcp-slim | 4.1.8 | Apache-2.0 | T024* | https://github.com/PrefectHQ/fastmcp |
+| fastmcp | 4.2.1 | Apache-2.0 | T024 | https://github.com/PrefectHQ/fastmcp |
+| fastmcp-slim | 4.2.1 | Apache-2.0 | T024* | https://github.com/PrefectHQ/fastmcp |
 | filelock | 4.2.4 | MIT | T030 | https://github.com/tox-dev/py-filelock |
 | frozenlist | 1.8.0 | Apache-2.0 | T005 | https://github.com/aio-libs/frozenlist |
 | fsspec | 2026.7.0 | BSD-3-Clause | T031 | https://github.com/fsspec/filesystem_spec |
 | google-api-core | 2.43.2 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python |
-| google-api-python-client | 2.202.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-api-python-client/ |
-| google-auth | 2.63.1 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
+| google-api-python-client | 2.203.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-api-python-client/ |
+| google-auth | 2.63.3 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
 | google-auth-httplib2 | 0.4.4 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-httplib2 |
 | google-auth-oauthlib | 1.5.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-oauthlib |
 | googleapis-common-protos | 1.76.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/googleapis-common-protos |
@@ -94,9 +94,9 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | mdurl | 0.1.2 | MIT | T056 | https://github.com/executablebooks/mdurl |
 | miniaudio | 1.71 | MIT | T057 | https://github.com/irmen/pyminiaudio |
 | mlx | 0.32.4 | MIT | T058 | https://github.com/ml-explore/mlx |
-| mlx-audio | 0.6.1 | MIT | T059 | https://github.com/Blaizzy/mlx-audio |
+| mlx-audio | 0.6.2 | MIT | T059 | https://github.com/Blaizzy/mlx-audio |
 | mlx-metal | 0.32.4 | MIT | T060, T058 | https://github.com/ml-explore/mlx |
-| mlx-vlm | 0.7.10 | MIT | T061 | https://github.com/Blaizzy/mlx-vlm |
+| mlx-vlm | 0.8.4 | MIT | T061 | https://github.com/Neywa-Labs/mlx-vlm |
 | mlx-whisper | 0.4.3 | MIT | T058* | https://github.com/ml-explore/mlx-examples |
 | more-itertools | 11.2.1 | MIT | T062 | https://github.com/more-itertools/more-itertools |
 | multidict | 7.2.1 | Apache-2.0 | T003 | https://github.com/aio-libs/multidict |
@@ -105,7 +105,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | numpy | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | T066, T067, T068, T069, T070, T071, T072, T073, T074, T075, T076, T077, T078, T079, T080, T081 | https://github.com/numpy/numpy |
 | oauthlib | 4.0.0 | BSD-3-Clause | T082 | https://github.com/oauthlib/oauthlib |
 | openapi-pydantic | 0.6.0 | MIT | T083 | https://github.com/mike-oakley/openapi-pydantic |
-| opentelemetry-api | 1.45.1 | Apache-2.0 | T024 | https://github.com/open-telemetry/opentelemetry-python |
+| opentelemetry-api | 1.46.1 | Apache-2.0 | T024 | https://github.com/open-telemetry/opentelemetry-python |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | T084, T085, T086 | https://github.com/pypa/packaging |
 | pandas | 3.1.0 | BSD-3-Clause | T087, T088, T089, T090 | https://github.com/pandas-dev/pandas |
 | pathable | 0.6.0 | Apache-2.0 | T024 | https://github.com/p1c2u/pathable |
@@ -114,7 +114,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | propcache | 0.5.4 | Apache-2.0 | T024, T093 | https://github.com/aio-libs/propcache |
 | proto-plus | 1.29.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python |
 | protobuf | 7.36.2 | BSD-3-Clause | T094 | https://developers.google.com/protocol-buffers/ |
-| py-key-value-aio | 0.4.6 | Apache-2.0 | T095 |  |
+| py-key-value-aio | 0.5.0 | Apache-2.0 | T095 |  |
 | pyarrow | 26.0.0 | Apache-2.0 | T096, T097 | https://github.com/apache/arrow |
 | pyasn1 | 0.6.5 | BSD-2-Clause | T098 | https://github.com/pyasn1/pyasn1 |
 | pyasn1_modules | 0.4.2 | BSD | T098 | https://github.com/pyasn1/pyasn1-modules |
@@ -133,7 +133,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | pyobjc-framework-CoreMedia | 12.2.2 | MIT | T106* | https://github.com/ronaldoussoren/pyobjc |
 | pyobjc-framework-CoreText | 12.2.2 | MIT | T106 | https://github.com/ronaldoussoren/pyobjc |
 | pyobjc-framework-Quartz | 12.2.2 | MIT | T106 | https://github.com/ronaldoussoren/pyobjc |
-| PyOTP | 2.12.2 | MIT | T107 | https://github.com/pyauth/pyotp |
+| PyOTP | 2.12.4 | MIT | T107 | https://github.com/pyauth/pyotp |
 | pyparsing | 3.3.3 | MIT | T108 | https://github.com/pyparsing/pyparsing.git |
 | pyperclip | 1.11.0 | BSD | T109 | https://github.com/asweigart/pyperclip |
 | python-dateutil | 3.0.0 | BSD-3-Clause OR Apache-2.0 | T110 | https://github.com/dateutil/dateutil |
@@ -167,7 +167,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | typing_extensions | 4.16.0 | PSF-2.0 | T002 | https://github.com/python/typing_extensions |
 | typing-inspection | 0.4.4 | MIT | T140 | https://github.com/pydantic/typing-inspection |
 | tzdata | 2026.5 | Apache-2.0 | T141, T024 | https://github.com/python/tzdata |
-| uncalled-for | 0.4.1 | MIT | T142 | https://github.com/chrisguidry/uncalled-for |
+| uncalled-for | 0.6.4 | MIT | T142 | https://github.com/chrisguidry/uncalled-for |
 | uritemplate | 4.2.0 | BSD 3-Clause OR Apache-2.0 | T143 | https://github.com/python-hyper/uritemplate |
 | urllib3 | 2.8.0 | MIT | T144 | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst |
 | uvicorn | 0.54.0 | BSD-3-Clause | T145 | https://github.com/Kludex/uvicorn |
