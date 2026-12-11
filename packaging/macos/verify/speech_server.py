@@ -25,7 +25,8 @@ import urllib.error
 import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-MODEL = "mlx-community/Kokoro-82M-bf16"
+with open(os.path.join(REPO, "packaging", "macos", "models.json"), encoding="utf-8") as _f:
+    MODEL = next(m["repo"] for m in json.load(_f)["models"] if m["name"] == "kokoro-82m")
 # A plain sentence, and one made only of words no dictionary holds (spoken from their spelling).
 SENTENCES = ("The quick brown fox jumps over the lazy dog.", "Zorvaneth Quillibrasti.")
 
