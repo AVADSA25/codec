@@ -159,6 +159,14 @@ Emitted by `codec_models.note_swap` (outcome and level `warning`, existing envel
 |---|---|---|---|
 | `model_swap` | `codec-models` | warning | `caller` (`voice`), `requested` (the id sent, from config), `loaded` (the `/health` value, only when it is a plain hub id), `correlation_id` (the voice session) |
 
+### Thinking limit events (2026-12, docs/QWEN4-LIMITS-DESIGN.md)
+Emitted by `codec_thinking` (source `codec-thinking`, level and outcome `warning`, existing envelope, the caller's correlation id when one is set) when `codec_llm.stream` / `call` with a thinking plan needs a second call. Metadata only: never reasoning or answer text.
+
+| Event | Source | level | extra fields |
+|---|---|---|---|
+| `thinking_loop_cut` | `codec-thinking` | warning | `use` (`chat`, `think`, ...), `signal` (`repeat`\|`stall`), `reasoning_tokens` (reasoning deltas read before the cut), `budget` (the thinking budget sent) |
+| `thinking_no_answer` | `codec-thinking` | warning | `use`, `reasoning_tokens`, `budget`, `max_tokens` (sent: budget + answer tokens), `recovered` (bool: the second call, thinking off, answered) |
+
 ### Model download events (2026-11, P-039)
 Emitted by `codec_cookbook.offer.start_download` (outcome `ok`, existing envelope) when Settings > Language model starts downloading an offered model into the Hugging Face cache. A switch to it afterwards reuses `model_switched`. Design: `docs/MODEL-FIT-OFFER-DESIGN.md`.
 
