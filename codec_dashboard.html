@@ -3730,7 +3730,7 @@ var SETTINGS_SCHEMA = [
   { title: 'Image generation', sec: 'image', put: 'image', fields: [
     { k: 'steps', label: 'Quality steps', help: 'More steps: finer images, slower. 20 takes about 46 seconds at 512 px.', c: 'range', min: 4, max: 50, step: 1 },
     { k: 'max_count', label: 'Images per request', help: 'The most images one request can make.', c: 'select', num: true, opts: [[1, '1'], [2, '2'], [3, '3'], [4, '4']] },
-    { k: 'min_free_gb', label: 'Free memory needed', help: 'Image jobs wait until this much memory is free (a run holds about 35 GB).', c: 'number', min: 8, max: 128, unit: 'GB' } ] },
+    { k: 'min_free_gb', label: 'Free memory needed', help: 'Image jobs start only with this much memory free (a run holds about 19 GB; short of it, the local model is paused for the job).', c: 'number', min: 8, max: 128, unit: 'GB' } ] },
   // P-065 (docs/VIBE-RUNCARD-DESIGN.md): the coding agent in Vibe. min and max are codec_vibe_agent.BOUNDS (a test pins them).
   { title: 'Vibe', sec: 'vibe_agent', put: 'vibe_agent', doctor: true, fields: [
     { k: 'enabled', label: 'Coding agent', help: 'The Agent mode in Vibe. Off: Vibe answers in chat mode only.', c: 'switch' },

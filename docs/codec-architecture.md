@@ -186,7 +186,16 @@ One event name, emitted by `codec_image` when an image job ends. Metadata only: 
 
 | Event | Source | level | extra fields |
 |---|---|---|---|
-| `image_generated` | `codec-image` | info (warning on failure) | `size`, `steps`, `count`, `refs` (number), `results` (number), `seconds`, `state` (`done`\|`failed`\|`refused`\|`cancelled`); `outcome` is `ok` / `error` / `denied` / `warning` |
+| `image_generated` | `codec-image` | info (warning on failure) | `size`, `steps`, `count`, `refs` (number), `results` (number), `seconds`, `state` (`done`\|`failed`\|`refused`\|`cancelled`), `paused` (bool: the job paused the local model), `peak_gb` (the runner's highest `memory` reading, or null); `outcome` is `ok` / `error` / `denied` / `warning` |
+
+### Image job pause events (2026-12)
+A Create-image job short of memory pauses the PM2 model server and starts it again (docs/IMAGE-JOB-MEMORY-DESIGN.md). Figures and reason codes only: no prompt, path or model id.
+
+| Event | Source | level | extra fields |
+|---|---|---|---|
+| `model_server_paused` | `codec-models` | info (warning when the stop failed) | `job` (job id), `free_gb_before`, `free_gb_after`, `stop_s`, `supervisor` |
+| `model_server_resumed` | `codec-models` | info (warning when `failed`) | `result` (`ok`\|`failed`\|`skipped`: chat was switched to a cloud model during the pause, nothing started), `reason` (`job_end`\|`startup_recovery`), `paused_s`, `start_s` |
+| `image_pause_held` | `codec-image` | info | `reason` (`voice_call`\|`vibe_run`\|`agent_run`\|`switch_busy`), `waited_s`; one line per hold |
 
 ### Vibe project events (2026-10)
 

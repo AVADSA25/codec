@@ -339,6 +339,15 @@ _PM2_NAMES = {
 }
 
 
+def _model_paused() -> bool:
+    """A live image-job pause of the local model server (codec_models.pause_live)."""
+    try:
+        import codec_models
+        return codec_models.pause_live()
+    except Exception:
+        return False
+
+
 def _starting(procs, name: str, now_ts: float) -> bool:
     """Is this built-in service's PM2 app still in its 5-minute start grace?
     The rule is codec_models.pm2_app_loading, applied to the heartbeat's own
@@ -421,7 +430,16 @@ def check_services_and_alert(procs=None, now_ts: Optional[float] = None):
     # qwen process on :8083; probing it twice double-counted every blip.
     _probe_cache: dict = {}
 
+    # An image job paused the local model server on purpose (docs/IMAGE-JOB-MEMORY-DESIGN.md):
+    # while its marker is live (owner alive, not past its time) the server is neither
+    # counted down nor restarted; the job starts it again itself. A stale marker counts
+    # as absent, so a pause that went wrong is caught here as before.
+    model_paused = _model_paused()
+
     for name, url in all_services.items():
+        if model_paused and name in _LOCAL_MODEL_SERVICES:
+            log.info("%s paused for an image job: not checked", name)
+            continue
         if url not in _probe_cache:
             _probe_cache[url] = _check_service(url)
         up = _probe_cache[url]
