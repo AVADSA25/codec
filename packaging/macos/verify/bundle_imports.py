@@ -63,7 +63,8 @@ HELPER_SCRIPTS = ["request_mic.py", "setup_hue.py"]
 # Services started by a shell script or a module that the entry-file scan cannot see.
 EXTRA_MODULES = {
     "qwen3.6": ["mlx_vlm"],            # scripts/start_model_server.sh runs mlx_vlm.server
-    "kokoro-82m": ["mlx_audio"],       # python3 -m mlx_audio.server
+    # scripts/tts_server.py: the server, and what Kokoro loads when it speaks
+    "kokoro-82m": ["mlx_audio.server", "misaki.en", "en_core_web_sm"],
 }
 
 
@@ -157,7 +158,7 @@ def scan(entries, local, stdlib):
 def lock_packages():
     pkgs = set()
     for line in open(LOCK, encoding="utf8"):
-        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)==", line)
+        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:==| @ )", line)
         if m:
             pkgs.add(re.sub(r"[-_.]+", "-", m.group(1)).lower())
     return pkgs

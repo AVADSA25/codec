@@ -35,7 +35,8 @@ def _packages() -> list[list[str]]:
 
 
 def test_every_locked_package_is_listed_with_its_version_and_a_licence():
-    lock = {(_canon(m.group(1)), m.group(2)) for m in re.finditer(r"^([A-Za-z0-9][A-Za-z0-9_.\-]*)==([^\s\\]+)", LOCK, re.M)}
+    lock = {(_canon(m.group(1)), m.group(2) or m.group(3)) for m in re.finditer(
+        r"^([A-Za-z0-9][A-Za-z0-9_.\-]*)(?:==([^\s\\]+)| @ \S+/[^/\s-]+-([^-/\s]+)-\S+\.whl)", LOCK, re.M)}
     listed = {(_canon(r[0]), r[1]) for r in _packages()}
     assert lock and listed == lock, f"missing {sorted(lock - listed)[:5]}, extra {sorted(listed - lock)[:5]}"
     assert all(r[2] for r in _packages()), "a package row has no licence"
@@ -47,7 +48,7 @@ def test_no_gpl_or_agpl_package_and_the_lgpl_ones_are_named():
     lic = {_canon(r[0]): r[2] for r in _packages()}
     assert lic["pynput"] == "LGPL-3.0" and lic["zeroconf"].startswith("LGPL-2.1")
     lgpl = _section("Libraries under the LGPL")
-    assert "libsndfile" in lgpl and "LGPL-2.1" in lgpl and "pynput" in lgpl and "zeroconf" in lgpl
+    assert "libsndfile" in lgpl and "LGPL-2.1" in lgpl and all(n in lgpl for n in ("pynput", "zeroconf", "num2words"))
 
 
 def test_every_text_a_row_names_is_in_the_file_once():

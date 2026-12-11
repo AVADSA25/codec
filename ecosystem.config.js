@@ -160,13 +160,12 @@ module.exports = {
     },
 
     // ── Kokoro TTS Server ──
-    // LS-2 / SR-4: served by the installed `mlx_audio.server` module.
-    // Previously referenced `kokoro_server.py` which was never committed,
-    // so the service permanently errored on fresh clones.
+    // mlx_audio.server, started through our launcher so that it also runs without
+    // espeak and ffmpeg (docs/BUYER-SPEECH-SERVER-DESIGN.md).
     {
       name: "kokoro-82m",
       script: "python3",
-      args: "-m mlx_audio.server --host 127.0.0.1 --port 8085",
+      args: "scripts/tts_server.py --host 127.0.0.1 --port 8085",
       cwd: __dirname,
       max_memory_restart: "512M",
       restart_delay: 5000,

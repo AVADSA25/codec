@@ -1,17 +1,18 @@
 # Third-party notices
 
-Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `b9c77fead6f234d2`), so it lists exactly those and no others.
+Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `2b490ffee0f0efe3`), so it lists exactly those and no others.
 
 ## Libraries under the LGPL
 
 These libraries are under the GNU Lesser General Public License. Each one is a separate, replaceable file inside the app, not linked into a single program: you can replace it with your own build of the same library and the app still starts. The source code of each library is at the address in the package table.
 
+- **num2words 0.5.6** (LGPL-2.1-or-later): Contents/Resources/python/lib/python3.12/site-packages/num2words/ (Python source files).
 - **pynput 1.8.2** (LGPL-3.0): Contents/Resources/python/lib/python3.12/site-packages/pynput/ (Python source files).
 - **zeroconf 0.152.1** (LGPL-2.1-or-later): Contents/Resources/python/lib/python3.12/site-packages/zeroconf/ (Python files and compiled modules built from the project's Cython source).
 - **libsndfile** inside **soundfile 0.14.0** (LGPL-2.1): Contents/Resources/python/lib/python3.12/site-packages/_soundfile_data/libsndfile_arm64.dylib (libsndfile, LGPL-2.1, with its own text in `_soundfile_data/COPYING`; the Python wrapper `soundfile` is BSD-3-Clause). That one file also contains libmpg123 (LGPL-2.1), libmp3lame (LGPL-2+), libFLAC, libogg, libopus and libvorbis (BSD-3-Clause); their copyrights and source addresses are in the soundfile licence notes below.
 - **libquadmath** and the GCC runtime libraries inside **scipy 1.18.1** (LGPL-2.1-or-later for libquadmath; GPL-3.0-or-later with the GCC Runtime Library Exception 3.1 for libgfortran and libgcc): Contents/Resources/python/lib/python3.12/site-packages/scipy/.dylibs/ (separate files; the scipy licence text below names them and the exception).
 
-The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text is included below (T151). Nothing in the app is under the GPL itself.
+The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text is included below (T168). Nothing in the app is under the GPL itself.
 
 ## Notes
 
@@ -22,166 +23,189 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 - `python-dateutil` is offered under BSD-3-Clause or Apache-2.0; `cryptography` under Apache-2.0 or BSD-3-Clause; `packaging` under Apache-2.0 or BSD-2-Clause. DOMPurify is offered under MPL-2.0 or Apache-2.0; the app uses it under Apache-2.0.
 - The app downloads its models on first run to `~/.codec/models`; they are not inside the app. Each model's own licence file comes with its download.
 
-## Python packages (150)
+## Python packages (171)
 
 | Package | Version | Licence | Texts | Source |
 |---|---|---|---|---|
-| aiofile | 3.12.3 | Apache-2.0 | T001 | https://github.com/mosquito/aiofile |
-| aiohappyeyeballs | 2.7.1 | PSF-2.0 | T002 | https://github.com/aio-libs/aiohappyeyeballs |
-| aiohttp | 3.14.5 | Apache-2.0 AND MIT | T003, T004 | https://github.com/aio-libs/aiohttp |
-| aiosignal | 1.4.0 | Apache-2.0 | T005 | https://github.com/aio-libs/aiosignal |
-| annotated-doc | 0.0.5 | MIT | T006 | https://github.com/fastapi/annotated-doc |
-| annotated-types | 0.8.0 | MIT | T007 | https://github.com/annotated-types/annotated-types |
-| anyio | 4.15.1 | MIT | T008 | https://github.com/agronholm/anyio |
-| argon2-cffi | 25.1.0 | MIT | T009 | https://argon2-cffi.readthedocs.io/ |
-| argon2-cffi-bindings | 26.1.0 | MIT | T010 | https://tidelift.com/?utm_source=lifter&utm_medium=referral&utm_campaign=hynek |
-| attrs | 26.1.0 | MIT | T011 | https://www.attrs.org/ |
-| Authlib | 1.9.9 | BSD-3-Clause | T012 | https://github.com/authlib/authlib |
-| beartype | 0.23.1 | MIT | T013 | https://beartype.readthedocs.io |
-| cachetools | 7.2.5 | MIT | T014 | https://github.com/tkem/cachetools/ |
-| caio | 0.12.10 | Apache-2.0 | T015 | https://github.com/mosquito/caio/ |
-| certifi | 2026.10.23 | MPL-2.0 | T016 | https://github.com/certifi/python-certifi |
-| cffi | 2.1.1 | MIT-0 | T017 | https://github.com/python-cffi/cffi |
-| charset-normalizer | 3.5.2 | MIT | T018 | https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md |
-| click | 8.5.0 | BSD-3-Clause | T019 | https://github.com/pallets/click/ |
-| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | T020, T021, T022 | https://github.com/pyca/cryptography/ |
-| cyclopts | 5.3.0 | Apache-2.0 | T023 | https://github.com/BrianPugh/cyclopts |
-| datasets | 5.1.0 | Apache-2.0 | T024 | https://github.com/huggingface/datasets |
-| dill | 0.4.1 | BSD-3-Clause | T025 | https://github.com/uqfoundation/dill |
-| dnspython | 2.9.0 | ISC | T150* | https://github.com/rthalley/dnspython.git |
-| docstring_parser | 0.18.0 | MIT | T026 | https://github.com/rr-/docstring_parser |
-| email-validator | 2.3.0 | Unlicense | T027 | https://github.com/JoshData/python-email-validator |
-| exceptiongroup | 1.3.1 | MIT | T028 | https://github.com/agronholm/exceptiongroup |
-| fastapi | 0.162.5 | MIT | T029 | https://github.com/fastapi/fastapi |
-| fastmcp | 4.2.1 | Apache-2.0 | T024 | https://github.com/PrefectHQ/fastmcp |
-| fastmcp-slim | 4.2.1 | Apache-2.0 | T024* | https://github.com/PrefectHQ/fastmcp |
-| filelock | 4.2.4 | MIT | T030 | https://github.com/tox-dev/py-filelock |
-| frozenlist | 1.8.0 | Apache-2.0 | T005 | https://github.com/aio-libs/frozenlist |
-| fsspec | 2026.7.0 | BSD-3-Clause | T031 | https://github.com/fsspec/filesystem_spec |
-| google-api-core | 2.43.2 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python |
-| google-api-python-client | 2.203.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-api-python-client/ |
-| google-auth | 2.63.3 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
-| google-auth-httplib2 | 0.4.4 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-httplib2 |
-| google-auth-oauthlib | 1.5.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-oauthlib |
-| googleapis-common-protos | 1.76.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python/tree/main/packages/googleapis-common-protos |
-| griffelib | 2.4.1 | ISC | T032 | https://github.com/mkdocstrings/griffe |
-| h11 | 0.16.0 | MIT | T033 | https://github.com/python-hyper/h11 |
-| hf-xet | 1.7.0 | Apache-2.0 | T024 | https://github.com/huggingface/xet-core.git |
-| httpcore | 1.0.9 | BSD-3-Clause | T034 | https://github.com/encode/httpcore |
-| httpcore2 | 2.16.0 | BSD-3-Clause | T035 | https://github.com/pydantic/httpx2/blob/main/src/httpcore2 |
-| httplib2 | 0.32.1 | MIT | T036 | https://github.com/httplib2/httplib2 |
-| httpx | 0.29.0 | BSD-3-Clause | T037 | https://github.com/encode/httpx |
-| httpx2 | 2.16.0 | BSD-3-Clause | T038 | https://github.com/pydantic/httpx2 |
-| huggingface_hub | 2.3.0 | Apache-2.0 | T024 | https://github.com/huggingface/huggingface_hub |
-| idna | 3.20 | BSD-3-Clause | T039 | https://github.com/kjd/idna |
-| ifaddr | 0.2.0 | MIT | T040 | https://github.com/pydron/ifaddr |
-| jaraco.classes | 3.4.0 | MIT | T041 | https://github.com/jaraco/jaraco.classes |
-| jaraco.context | 6.1.2 | MIT | T042 | https://github.com/jaraco/jaraco.context |
-| jaraco.functools | 4.6.0 | MIT | T042 | https://github.com/jaraco/jaraco.functools |
-| Jinja2 | 3.1.6 | BSD | T043 | https://github.com/pallets/jinja/ |
-| joserfc | 1.7.7 | BSD-3-Clause | T044 | https://github.com/authlib/joserfc |
-| jsonref | 1.1.0 | MIT | T045 | https://github.com/gazpachoking/jsonref |
-| jsonschema | 4.26.0 | MIT | T046 | https://github.com/python-jsonschema/jsonschema |
-| jsonschema-path | 0.5.0 | Apache-2.0 | T024 | https://github.com/p1c2u/jsonschema-path |
-| jsonschema-specifications | 2025.9.1 | MIT | T047 | https://github.com/python-jsonschema/jsonschema-specifications |
-| keyring | 25.7.0 | MIT | T048 | https://github.com/jaraco/keyring |
-| llguidance | 1.9.1 | MIT | T049 | https://github.com/microsoft/llguidance |
-| llvmlite | 0.50.0 | BSD-2-Clause AND Apache-2.0 WITH LLVM-exception | T050, T051 | https://github.com/numba/llvmlite |
-| markdown-it-py | 4.2.0 | MIT | T052, T053 | https://github.com/executablebooks/markdown-it-py |
-| MarkupSafe | 3.0.4 | BSD-3-Clause | T054 | https://github.com/pallets/markupsafe/ |
-| mcp | 2.3.0 | MIT | T055 | https://github.com/modelcontextprotocol/python-sdk |
-| mcp-types | 2.3.0 | MIT | T055 | https://github.com/modelcontextprotocol/python-sdk |
-| mdurl | 0.1.2 | MIT | T056 | https://github.com/executablebooks/mdurl |
-| miniaudio | 1.71 | MIT | T057 | https://github.com/irmen/pyminiaudio |
-| mlx | 0.32.4 | MIT | T058 | https://github.com/ml-explore/mlx |
-| mlx-audio | 0.6.2 | MIT | T059 | https://github.com/Blaizzy/mlx-audio |
-| mlx-metal | 0.32.4 | MIT | T060, T058 | https://github.com/ml-explore/mlx |
-| mlx-vlm | 0.8.4 | MIT | T061 | https://github.com/Neywa-Labs/mlx-vlm |
-| mlx-whisper | 0.4.3 | MIT | T058* | https://github.com/ml-explore/mlx-examples |
-| more-itertools | 11.2.1 | MIT | T062 | https://github.com/more-itertools/more-itertools |
-| multidict | 7.2.1 | Apache-2.0 | T003 | https://github.com/aio-libs/multidict |
-| multiprocess | 0.70.19 | BSD-3-Clause | T063, T064 | https://github.com/uqfoundation/multiprocess |
-| numba | 0.68.1 | BSD | T065 | https://numba.pydata.org |
-| numpy | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | T066, T067, T068, T069, T070, T071, T072, T073, T074, T075, T076, T077, T078, T079, T080, T081 | https://github.com/numpy/numpy |
-| oauthlib | 4.0.0 | BSD-3-Clause | T082 | https://github.com/oauthlib/oauthlib |
-| openapi-pydantic | 0.6.0 | MIT | T083 | https://github.com/mike-oakley/openapi-pydantic |
-| opentelemetry-api | 1.46.1 | Apache-2.0 | T024 | https://github.com/open-telemetry/opentelemetry-python |
-| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | T084, T085, T086 | https://github.com/pypa/packaging |
-| pandas | 3.1.0 | BSD-3-Clause | T087, T088, T089, T090 | https://github.com/pandas-dev/pandas |
-| pathable | 0.6.0 | Apache-2.0 | T024 | https://github.com/p1c2u/pathable |
-| pillow | 13.0.0 | MIT-CMU | T091 | https://github.com/python-pillow/Pillow |
-| platformdirs | 4.13.5 | MIT | T092 | https://github.com/tox-dev/platformdirs |
-| propcache | 0.5.4 | Apache-2.0 | T024, T093 | https://github.com/aio-libs/propcache |
-| proto-plus | 1.29.0 | Apache-2.0 | T024 | https://github.com/googleapis/google-cloud-python |
-| protobuf | 7.36.2 | BSD-3-Clause | T094 | https://developers.google.com/protocol-buffers/ |
-| py-key-value-aio | 0.5.0 | Apache-2.0 | T095 |  |
-| pyarrow | 26.0.0 | Apache-2.0 | T096, T097 | https://github.com/apache/arrow |
-| pyasn1 | 0.6.5 | BSD-2-Clause | T098 | https://github.com/pyasn1/pyasn1 |
-| pyasn1_modules | 0.4.2 | BSD | T098 | https://github.com/pyasn1/pyasn1-modules |
-| pycparser | 3.12 | BSD-3-Clause | T099 | https://github.com/eliben/pycparser |
-| pydantic | 2.14.1 | MIT | T100 | https://github.com/pydantic/pydantic |
-| pydantic_core | 2.50.1 | MIT | T101 | https://github.com/pydantic/pydantic/tree/main/pydantic-core |
-| pydantic-settings | 2.16.1 | MIT | T102 | https://github.com/pydantic/pydantic-settings |
-| Pygments | 2.21.0 | BSD-2-Clause | T103 | https://github.com/pygments/pygments |
-| PyJWT | 2.15.1 | MIT | T104 | https://github.com/jpadilla/pyjwt |
-| pynput | 1.8.2 | LGPL-3.0 | T105 | https://github.com/moses-palmer/pynput |
-| pyobjc-core | 12.2.2 | MIT | T106* | https://github.com/ronaldoussoren/pyobjc |
-| pyobjc-framework-ApplicationServices | 12.2.2 | MIT | T106* | https://github.com/ronaldoussoren/pyobjc |
-| pyobjc-framework-AVFoundation | 12.2.2 | MIT | T106* | https://github.com/ronaldoussoren/pyobjc |
-| pyobjc-framework-Cocoa | 12.2.2 | MIT | T106 | https://github.com/ronaldoussoren/pyobjc |
-| pyobjc-framework-CoreAudio | 12.2.2 | MIT | T106* | https://github.com/ronaldoussoren/pyobjc |
-| pyobjc-framework-CoreMedia | 12.2.2 | MIT | T106* | https://github.com/ronaldoussoren/pyobjc |
-| pyobjc-framework-CoreText | 12.2.2 | MIT | T106 | https://github.com/ronaldoussoren/pyobjc |
-| pyobjc-framework-Quartz | 12.2.2 | MIT | T106 | https://github.com/ronaldoussoren/pyobjc |
-| PyOTP | 2.12.4 | MIT | T107 | https://github.com/pyauth/pyotp |
-| pyparsing | 3.3.3 | MIT | T108 | https://github.com/pyparsing/pyparsing.git |
-| pyperclip | 1.11.0 | BSD | T109 | https://github.com/asweigart/pyperclip |
-| python-dateutil | 3.0.0 | BSD-3-Clause OR Apache-2.0 | T110 | https://github.com/dateutil/dateutil |
-| python-dotenv | 1.2.4 | BSD-3-Clause | T111 | https://github.com/theskumar/python-dotenv |
-| python-multipart | 0.0.32 | Apache-2.0 | T024 | https://github.com/Kludex/python-multipart |
-| PyYAML | 6.0.3 | MIT | T112 | https://github.com/yaml/pyyaml |
-| qrcode | 8.2 | BSD-3-Clause | T113 | https://github.com/lincolnloop/python-qrcode |
-| referencing | 0.37.0 | MIT | T047 | https://github.com/python-jsonschema/referencing |
-| regex | 2026.9.29 | Apache-2.0 AND CNRI-Python | T114 | https://github.com/mrabarnett/mrab-regex |
-| requests | 2.34.2 | Apache-2.0 | T115, T116 | https://github.com/psf/requests |
-| requests-oauthlib | 2.0.0 | ISC | T117 | https://github.com/requests/requests-oauthlib |
-| rich | 15.0.0 | MIT | T118 | https://github.com/Textualize/rich |
-| rich-rst | 2.2.0 | MIT | T119 | https://github.com/wasi-master/rich-rst |
-| rpds-py | 2026.9.1 | MIT | T120 | https://github.com/crate-py/rpds |
-| safetensors | 0.8.0 | Apache-2.0 | T024 | https://github.com/huggingface/safetensors |
-| scipy | 1.18.1 | BSD-3-Clause | T121, T122, T123, T124, T125 | https://github.com/scipy/scipy |
-| sentencepiece | 0.2.2 | Apache-2.0 | T024* | https://github.com/google/sentencepiece |
-| shellingham | 1.5.4 | ISC | T126 | https://github.com/sarugaku/shellingham |
-| simple-term-menu | 1.6.6 | MIT | T127 | https://github.com/IngoMeyer441/simple-term-menu |
-| six | 1.17.0 | MIT | T128 | https://github.com/benjaminp/six |
-| sounddevice | 0.5.6 | MIT | T129 | https://github.com/spatialaudio/python-sounddevice/ |
-| soundfile | 0.14.0 | BSD-3-Clause | T130, T131, T132 | https://github.com/bastibe/python-soundfile |
-| sse-starlette | 3.5.1 | BSD-3-Clause | T133 | https://github.com/sysid/sse-starlette |
-| starlette | 1.10.0 | BSD-3-Clause | T134 | https://github.com/Kludex/starlette |
-| tiktoken | 0.14.0 | MIT | T135 | https://github.com/openai/tiktoken |
-| tokenizers | 0.23.3 | Apache-2.0 | T024* | https://github.com/huggingface/tokenizers |
-| tqdm | 4.70.1 | MPL-2.0 AND MIT | T136 | https://github.com/tqdm/tqdm |
-| transformers | 5.20.2 | Apache-2.0 | T137 | https://github.com/huggingface/transformers |
-| truststore | 0.10.5 | MIT | T138 | https://github.com/sethmlarson/truststore |
-| typer | 0.27.3 | MIT | T139, T019 | https://github.com/fastapi/typer |
-| typing_extensions | 4.16.0 | PSF-2.0 | T002 | https://github.com/python/typing_extensions |
-| typing-inspection | 0.4.4 | MIT | T140 | https://github.com/pydantic/typing-inspection |
-| tzdata | 2026.5 | Apache-2.0 | T141, T024 | https://github.com/python/tzdata |
-| uncalled-for | 0.6.4 | MIT | T142 | https://github.com/chrisguidry/uncalled-for |
-| uritemplate | 4.2.0 | BSD 3-Clause OR Apache-2.0 | T143 | https://github.com/python-hyper/uritemplate |
-| urllib3 | 2.8.0 | MIT | T144 | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst |
-| uvicorn | 0.54.0 | BSD-3-Clause | T145 | https://github.com/Kludex/uvicorn |
-| watchfiles | 1.3.0 | MIT | T146 | https://github.com/samuelcolvin/watchfiles |
-| websockets | 17.3 | BSD-3-Clause | T147 | https://github.com/python-websockets/websockets |
-| xxhash | 4.0.2 | BSD-2-Clause | T148 | https://github.com/ifduyue/python-xxhash |
-| yarl | 1.25.1 | Apache-2.0 | T024, T093 | https://github.com/aio-libs/yarl |
-| zeroconf | 0.152.1 | LGPL-2.1-or-later | T149 | https://github.com/python-zeroconf/python-zeroconf |
+| addict | 2.4.0 | MIT | T001 | https://github.com/mewwts/addict |
+| aiofile | 3.12.3 | Apache-2.0 | T002 | https://github.com/mosquito/aiofile |
+| aiohappyeyeballs | 2.7.1 | PSF-2.0 | T003 | https://github.com/aio-libs/aiohappyeyeballs |
+| aiohttp | 3.14.5 | Apache-2.0 AND MIT | T004, T005 | https://github.com/aio-libs/aiohttp |
+| aiosignal | 1.4.0 | Apache-2.0 | T006 | https://github.com/aio-libs/aiosignal |
+| annotated-doc | 0.0.5 | MIT | T007 | https://github.com/fastapi/annotated-doc |
+| annotated-types | 0.8.0 | MIT | T008 | https://github.com/annotated-types/annotated-types |
+| anyio | 4.15.1 | MIT | T009 | https://github.com/agronholm/anyio |
+| argon2-cffi | 25.1.0 | MIT | T010 | https://argon2-cffi.readthedocs.io/ |
+| argon2-cffi-bindings | 26.1.0 | MIT | T011 | https://tidelift.com/?utm_source=lifter&utm_medium=referral&utm_campaign=hynek |
+| attrs | 26.1.0 | MIT | T012 | https://www.attrs.org/ |
+| Authlib | 1.9.9 | BSD-3-Clause | T013 | https://github.com/authlib/authlib |
+| beartype | 0.23.1 | MIT | T014 | https://beartype.readthedocs.io |
+| blis | 1.3.4 | BSD | T015 | https://github.com/explosion/cython-blis |
+| cachetools | 7.2.5 | MIT | T016 | https://github.com/tkem/cachetools/ |
+| caio | 0.12.10 | Apache-2.0 | T017 | https://github.com/mosquito/caio/ |
+| catalogue | 2.0.10 | MIT | T018 | https://github.com/explosion/catalogue |
+| certifi | 2026.10.23 | MPL-2.0 | T019 | https://github.com/certifi/python-certifi |
+| cffi | 2.1.1 | MIT-0 | T020 | https://github.com/python-cffi/cffi |
+| charset-normalizer | 3.5.2 | MIT | T021 | https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md |
+| click | 8.5.0 | BSD-3-Clause | T022 | https://github.com/pallets/click/ |
+| cloudpathlib | 0.26.0 | MIT | T023 | https://github.com/drivendataorg/cloudpathlib |
+| confection | 1.3.4 | MIT | T018 | https://github.com/explosion/confection |
+| cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | T024, T025, T026 | https://github.com/pyca/cryptography/ |
+| cyclopts | 5.3.0 | Apache-2.0 | T027 | https://github.com/BrianPugh/cyclopts |
+| cymem | 2.0.16 | MIT | T028 | https://github.com/explosion/cymem |
+| datasets | 5.1.0 | Apache-2.0 | T029 | https://github.com/huggingface/datasets |
+| dill | 0.4.1 | BSD-3-Clause | T030 | https://github.com/uqfoundation/dill |
+| dnspython | 2.9.0 | ISC | T167* | https://github.com/rthalley/dnspython.git |
+| docstring_parser | 0.18.0 | MIT | T031 | https://github.com/rr-/docstring_parser |
+| email-validator | 2.3.0 | Unlicense | T032 | https://github.com/JoshData/python-email-validator |
+| en_core_web_sm | 3.8.0 | MIT | T033 | https://explosion.ai |
+| exceptiongroup | 1.3.1 | MIT | T034 | https://github.com/agronholm/exceptiongroup |
+| fastapi | 0.162.5 | MIT | T035 | https://github.com/fastapi/fastapi |
+| fastmcp | 4.2.1 | Apache-2.0 | T029 | https://github.com/PrefectHQ/fastmcp |
+| fastmcp-slim | 4.2.1 | Apache-2.0 | T029* | https://github.com/PrefectHQ/fastmcp |
+| filelock | 4.2.4 | MIT | T036 | https://github.com/tox-dev/py-filelock |
+| frozenlist | 1.8.0 | Apache-2.0 | T006 | https://github.com/aio-libs/frozenlist |
+| fsspec | 2026.7.0 | BSD-3-Clause | T037 | https://github.com/fsspec/filesystem_spec |
+| google-api-core | 2.43.2 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python |
+| google-api-python-client | 2.203.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-api-python-client/ |
+| google-auth | 2.63.3 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
+| google-auth-httplib2 | 0.4.4 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-httplib2 |
+| google-auth-oauthlib | 1.5.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-oauthlib |
+| googleapis-common-protos | 1.76.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/googleapis-common-protos |
+| griffelib | 2.4.1 | ISC | T038 | https://github.com/mkdocstrings/griffe |
+| h11 | 0.16.0 | MIT | T039 | https://github.com/python-hyper/h11 |
+| hf-xet | 1.7.0 | Apache-2.0 | T029 | https://github.com/huggingface/xet-core.git |
+| httpcore | 1.0.9 | BSD-3-Clause | T040 | https://github.com/encode/httpcore |
+| httpcore2 | 2.16.0 | BSD-3-Clause | T041 | https://github.com/pydantic/httpx2/blob/main/src/httpcore2 |
+| httplib2 | 0.32.1 | MIT | T042 | https://github.com/httplib2/httplib2 |
+| httpx | 0.29.0 | BSD-3-Clause | T043 | https://github.com/encode/httpx |
+| httpx2 | 2.16.0 | BSD-3-Clause | T044 | https://github.com/pydantic/httpx2 |
+| huggingface_hub | 2.3.0 | Apache-2.0 | T029 | https://github.com/huggingface/huggingface_hub |
+| idna | 3.20 | BSD-3-Clause | T045 | https://github.com/kjd/idna |
+| ifaddr | 0.2.0 | MIT | T046 | https://github.com/pydron/ifaddr |
+| jaraco.classes | 3.4.0 | MIT | T047 | https://github.com/jaraco/jaraco.classes |
+| jaraco.context | 6.1.2 | MIT | T048 | https://github.com/jaraco/jaraco.context |
+| jaraco.functools | 4.6.0 | MIT | T048 | https://github.com/jaraco/jaraco.functools |
+| Jinja2 | 3.1.6 | BSD | T049 | https://github.com/pallets/jinja/ |
+| joserfc | 1.7.7 | BSD-3-Clause | T050 | https://github.com/authlib/joserfc |
+| jsonref | 1.1.0 | MIT | T051 | https://github.com/gazpachoking/jsonref |
+| jsonschema | 4.26.0 | MIT | T052 | https://github.com/python-jsonschema/jsonschema |
+| jsonschema-path | 0.5.0 | Apache-2.0 | T029 | https://github.com/p1c2u/jsonschema-path |
+| jsonschema-specifications | 2025.9.1 | MIT | T053 | https://github.com/python-jsonschema/jsonschema-specifications |
+| keyring | 25.7.0 | MIT | T054 | https://github.com/jaraco/keyring |
+| llguidance | 1.9.1 | MIT | T055 | https://github.com/microsoft/llguidance |
+| llvmlite | 0.50.0 | BSD-2-Clause AND Apache-2.0 WITH LLVM-exception | T056, T057 | https://github.com/numba/llvmlite |
+| markdown-it-py | 4.2.0 | MIT | T058, T059 | https://github.com/executablebooks/markdown-it-py |
+| MarkupSafe | 3.0.4 | BSD-3-Clause | T060 | https://github.com/pallets/markupsafe/ |
+| mcp | 2.3.0 | MIT | T061 | https://github.com/modelcontextprotocol/python-sdk |
+| mcp-types | 2.3.0 | MIT | T061 | https://github.com/modelcontextprotocol/python-sdk |
+| mdurl | 0.1.2 | MIT | T062 | https://github.com/executablebooks/mdurl |
+| miniaudio | 1.71 | MIT | T063 | https://github.com/irmen/pyminiaudio |
+| misaki | 0.9.4 | Apache-2.0 | T029 |  |
+| mlx | 0.32.4 | MIT | T064 | https://github.com/ml-explore/mlx |
+| mlx-audio | 0.6.2 | MIT | T065 | https://github.com/Blaizzy/mlx-audio |
+| mlx-metal | 0.32.4 | MIT | T066, T064 | https://github.com/ml-explore/mlx |
+| mlx-vlm | 0.8.4 | MIT | T067 | https://github.com/Neywa-Labs/mlx-vlm |
+| mlx-whisper | 0.4.3 | MIT | T064* | https://github.com/ml-explore/mlx-examples |
+| more-itertools | 11.2.1 | MIT | T068 | https://github.com/more-itertools/more-itertools |
+| multidict | 7.2.1 | Apache-2.0 | T004 | https://github.com/aio-libs/multidict |
+| multiprocess | 0.70.19 | BSD-3-Clause | T069, T070 | https://github.com/uqfoundation/multiprocess |
+| murmurhash | 1.0.16 | MIT | T071 | https://github.com/explosion/murmurhash |
+| num2words | 0.5.6 | LGPL-2.1-or-later | T166* | https://github.com/savoirfairelinux/num2words |
+| numba | 0.68.1 | BSD | T072 | https://numba.pydata.org |
+| numpy | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | T073, T074, T075, T076, T077, T078, T079, T080, T081, T082, T083, T084, T085, T086, T087, T088 | https://github.com/numpy/numpy |
+| oauthlib | 4.0.0 | BSD-3-Clause | T089 | https://github.com/oauthlib/oauthlib |
+| openapi-pydantic | 0.6.0 | MIT | T090 | https://github.com/mike-oakley/openapi-pydantic |
+| opentelemetry-api | 1.46.1 | Apache-2.0 | T029 | https://github.com/open-telemetry/opentelemetry-python |
+| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | T091, T092, T093 | https://github.com/pypa/packaging |
+| pandas | 3.1.0 | BSD-3-Clause | T094, T095, T096, T097 | https://github.com/pandas-dev/pandas |
+| pathable | 0.6.0 | Apache-2.0 | T029 | https://github.com/p1c2u/pathable |
+| pillow | 13.0.0 | MIT-CMU | T098 | https://github.com/python-pillow/Pillow |
+| platformdirs | 4.13.5 | MIT | T099 | https://github.com/tox-dev/platformdirs |
+| preshed | 3.0.16 | MIT | T100 | https://github.com/explosion/preshed |
+| propcache | 0.5.4 | Apache-2.0 | T029, T101 | https://github.com/aio-libs/propcache |
+| proto-plus | 1.29.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python |
+| protobuf | 7.36.2 | BSD-3-Clause | T102 | https://developers.google.com/protocol-buffers/ |
+| py-key-value-aio | 0.5.0 | Apache-2.0 | T103 |  |
+| pyarrow | 26.0.0 | Apache-2.0 | T104, T105 | https://github.com/apache/arrow |
+| pyasn1 | 0.6.5 | BSD-2-Clause | T106 | https://github.com/pyasn1/pyasn1 |
+| pyasn1_modules | 0.4.2 | BSD | T106 | https://github.com/pyasn1/pyasn1-modules |
+| pycparser | 3.12 | BSD-3-Clause | T107 | https://github.com/eliben/pycparser |
+| pydantic | 2.14.1 | MIT | T108 | https://github.com/pydantic/pydantic |
+| pydantic_core | 2.50.1 | MIT | T109 | https://github.com/pydantic/pydantic/tree/main/pydantic-core |
+| pydantic-settings | 2.16.1 | MIT | T110 | https://github.com/pydantic/pydantic-settings |
+| Pygments | 2.21.0 | BSD-2-Clause | T111 | https://github.com/pygments/pygments |
+| PyJWT | 2.15.1 | MIT | T112 | https://github.com/jpadilla/pyjwt |
+| pynput | 1.8.2 | LGPL-3.0 | T113 | https://github.com/moses-palmer/pynput |
+| pyobjc-core | 12.2.2 | MIT | T114* | https://github.com/ronaldoussoren/pyobjc |
+| pyobjc-framework-ApplicationServices | 12.2.2 | MIT | T114* | https://github.com/ronaldoussoren/pyobjc |
+| pyobjc-framework-AVFoundation | 12.2.2 | MIT | T114* | https://github.com/ronaldoussoren/pyobjc |
+| pyobjc-framework-Cocoa | 12.2.2 | MIT | T114 | https://github.com/ronaldoussoren/pyobjc |
+| pyobjc-framework-CoreAudio | 12.2.2 | MIT | T114* | https://github.com/ronaldoussoren/pyobjc |
+| pyobjc-framework-CoreMedia | 12.2.2 | MIT | T114* | https://github.com/ronaldoussoren/pyobjc |
+| pyobjc-framework-CoreText | 12.2.2 | MIT | T114 | https://github.com/ronaldoussoren/pyobjc |
+| pyobjc-framework-Quartz | 12.2.2 | MIT | T114 | https://github.com/ronaldoussoren/pyobjc |
+| PyOTP | 2.12.4 | MIT | T115 | https://github.com/pyauth/pyotp |
+| pyparsing | 3.3.3 | MIT | T116 | https://github.com/pyparsing/pyparsing.git |
+| pyperclip | 1.11.0 | BSD | T117 | https://github.com/asweigart/pyperclip |
+| python-dateutil | 3.0.0 | BSD-3-Clause OR Apache-2.0 | T118 | https://github.com/dateutil/dateutil |
+| python-dotenv | 1.2.4 | BSD-3-Clause | T119 | https://github.com/theskumar/python-dotenv |
+| python-multipart | 0.0.32 | Apache-2.0 | T029 | https://github.com/Kludex/python-multipart |
+| PyYAML | 6.0.3 | MIT | T120 | https://github.com/yaml/pyyaml |
+| qrcode | 8.2 | BSD-3-Clause | T121 | https://github.com/lincolnloop/python-qrcode |
+| referencing | 0.37.0 | MIT | T053 | https://github.com/python-jsonschema/referencing |
+| regex | 2026.9.29 | Apache-2.0 AND CNRI-Python | T122 | https://github.com/mrabarnett/mrab-regex |
+| requests | 2.34.2 | Apache-2.0 | T123, T124 | https://github.com/psf/requests |
+| requests-oauthlib | 2.0.0 | ISC | T125 | https://github.com/requests/requests-oauthlib |
+| rich | 15.0.0 | MIT | T126 | https://github.com/Textualize/rich |
+| rich-rst | 2.2.0 | MIT | T127 | https://github.com/wasi-master/rich-rst |
+| rpds-py | 2026.9.1 | MIT | T128 | https://github.com/crate-py/rpds |
+| safetensors | 0.8.0 | Apache-2.0 | T029 | https://github.com/huggingface/safetensors |
+| scipy | 1.18.1 | BSD-3-Clause | T129, T130, T131, T132, T133 | https://github.com/scipy/scipy |
+| sentencepiece | 0.2.2 | Apache-2.0 | T029* | https://github.com/google/sentencepiece |
+| shellingham | 1.5.4 | ISC | T134 | https://github.com/sarugaku/shellingham |
+| simple-term-menu | 1.6.6 | MIT | T135 | https://github.com/IngoMeyer441/simple-term-menu |
+| six | 1.17.0 | MIT | T136 | https://github.com/benjaminp/six |
+| smart_open | 10.0.4 | MIT | T137 | https://github.com/piskvorky/smart_open |
+| sounddevice | 0.5.6 | MIT | T138 | https://github.com/spatialaudio/python-sounddevice/ |
+| soundfile | 0.14.0 | BSD-3-Clause | T139, T140, T141 | https://github.com/bastibe/python-soundfile |
+| spacy | 3.8.21 | MIT | T142 | https://github.com/explosion/spaCy |
+| spacy-legacy | 3.0.12 | MIT | T143 | https://spacy.io |
+| spacy-loggers | 1.0.5 | MIT | T143 | https://github.com/explosion/spacy-loggers |
+| srsly | 2.5.6 | MIT | T144 | https://github.com/explosion/srsly |
+| sse-starlette | 3.5.1 | BSD-3-Clause | T145 | https://github.com/sysid/sse-starlette |
+| starlette | 1.10.0 | BSD-3-Clause | T146 | https://github.com/Kludex/starlette |
+| thinc | 10.0.0 | MIT | T147 | https://github.com/explosion/thinc |
+| tiktoken | 0.14.0 | MIT | T148 | https://github.com/openai/tiktoken |
+| tokenizers | 0.23.3 | Apache-2.0 | T029* | https://github.com/huggingface/tokenizers |
+| tqdm | 4.70.1 | MPL-2.0 AND MIT | T149 | https://github.com/tqdm/tqdm |
+| transformers | 5.20.2 | Apache-2.0 | T150 | https://github.com/huggingface/transformers |
+| truststore | 0.10.5 | MIT | T151 | https://github.com/sethmlarson/truststore |
+| typer | 0.27.3 | MIT | T152, T022 | https://github.com/fastapi/typer |
+| typing_extensions | 4.16.0 | PSF-2.0 | T003 | https://github.com/python/typing_extensions |
+| typing-inspection | 0.4.4 | MIT | T153 | https://github.com/pydantic/typing-inspection |
+| tzdata | 2026.5 | Apache-2.0 | T154, T029 | https://github.com/python/tzdata |
+| uncalled-for | 0.6.4 | MIT | T155 | https://github.com/chrisguidry/uncalled-for |
+| uritemplate | 4.2.0 | BSD 3-Clause OR Apache-2.0 | T156 | https://github.com/python-hyper/uritemplate |
+| urllib3 | 2.8.0 | MIT | T157 | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst |
+| uvicorn | 0.54.0 | BSD-3-Clause | T158 | https://github.com/Kludex/uvicorn |
+| wasabi | 1.1.3 | MIT | T159 | https://github.com/explosion/wasabi |
+| watchfiles | 1.3.0 | MIT | T160 | https://github.com/samuelcolvin/watchfiles |
+| weasel | 1.1.0 | MIT | T161 | https://github.com/explosion/weasel/ |
+| webrtcvad-wheels | 2.0.14.post1 | MIT | T162 | https://github.com/daanzu/py-webrtcvad-wheels |
+| websockets | 17.3 | BSD-3-Clause | T163 | https://github.com/python-websockets/websockets |
+| wrapt | 2.5.2 | BSD-2-Clause | T164 | https://github.com/GrahamDumpleton/wrapt |
+| xxhash | 4.0.2 | BSD-2-Clause | T165 | https://github.com/ifduyue/python-xxhash |
+| yarl | 1.25.1 | Apache-2.0 | T029, T101 | https://github.com/aio-libs/yarl |
+| zeroconf | 0.152.1 | LGPL-2.1-or-later | T166 | https://github.com/python-zeroconf/python-zeroconf |
 
 Notes on single packages (`*` marks a text taken from a related project or the standard text, because the wheel ships no licence file; the copyright line in it is then not the package's own):
 
+- addict: METADATA says UNKNOWN; the shipped LICENSE is the MIT text.
 - dnspython: standard ISC text; its wheel ships no licence file.
 - fastmcp-slim: same project; its wheel ships no licence file.
 - mlx-whisper: MIT text of the mlx project from the same ml-explore organisation; its wheel ships no licence file.
+- num2words: METADATA says LGPL; the source files say version 2.1 or later; standard LGPL-2.1 text; its wheel ships no licence file.
 - pyobjc-core: same project (PyObjC); its wheel ships no licence file.
 - pyobjc-framework-ApplicationServices: same project (PyObjC); its wheel ships no licence file.
 - pyobjc-framework-AVFoundation: same project (PyObjC); its wheel ships no licence file.
@@ -201,7 +225,7 @@ Licence as stated on the model card at the revision the app downloads (`packagin
 | Model | Repository | Revision | Licence | Card |
 |---|---|---|---|---|
 | whisper-turbo | mlx-community/whisper-large-v3-turbo | a4aaeec0636e | MIT (upstream OpenAI card; this card states none) | https://huggingface.co/mlx-community/whisper-large-v3-turbo/blob/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb/README.md |
-| kokoro-82m | hexgrad/Kokoro-82M | f3ff3571791e | Apache-2.0 | https://huggingface.co/hexgrad/Kokoro-82M/blob/f3ff3571791e39611d31c381e3a41a3af07b4987/README.md |
+| kokoro-82m | mlx-community/Kokoro-82M-bf16 | a71e4d38b236 | Apache-2.0 | https://huggingface.co/mlx-community/Kokoro-82M-bf16/blob/a71e4d38b236d968966a2002c4c895dbd12b1c3c/README.md |
 | qwen-7b-4bit | mlx-community/Qwen2.5-7B-Instruct-4bit | c26a38f6a37d | Apache-2.0 | https://huggingface.co/mlx-community/Qwen2.5-7B-Instruct-4bit/blob/c26a38f6a37d0a51b4e9a1eb3026530fa35d9fed/README.md |
 | qwen-35b-4bit | mlx-community/Qwen3.6-35B-A3B-4bit | 38740b847e4c | Apache-2.0 | https://huggingface.co/mlx-community/Qwen3.6-35B-A3B-4bit/blob/38740b847e4cb78f352aba30aa41c76e08e6eb46/README.md |
 | qwen-vl-7b | mlx-community/Qwen2.5-VL-7B-Instruct-4bit | fdcc572e8b05 | Apache-2.0 | https://huggingface.co/mlx-community/Qwen2.5-VL-7B-Instruct-4bit/blob/fdcc572e8b05ba9daeaf71be8c9e4267c826ff9b/README.md |
@@ -214,14 +238,14 @@ Copies kept in `static/` (provenance and file hashes: `static/vendor/SOURCES.md`
 
 | Package | Licence | Files | Text | Licence file |
 |---|---|---|---|---|
-| marked 18.0.14 | MIT | 1 | T152 | `static/vendor/LICENSE-marked.txt` |
-| dompurify 3.4.16 | MPL-2.0 or Apache-2.0 | 1 | T024 | `static/vendor/LICENSE-dompurify.txt` |
-| @highlightjs/cdn-assets 11.12.0 | BSD-3-Clause | 1 | T153 | `static/vendor/LICENSE-highlightjs.txt` |
-| @ibm/plex-sans 1.1.0 | OFL-1.1 | 4 | T154 | `static/fonts/LICENSE-IBM-Plex.txt` |
-| @ibm/plex-mono 2.5.0 | OFL-1.1 | 2 | T154 | `static/fonts/LICENSE-IBM-Plex.txt` |
-| katex 0.18.9 | MIT | 22 | T155 | `static/vendor/katex/LICENSE.txt` |
-| mermaid 12.0.0 | MIT | 1 | T156 | `static/vendor/LICENSE-mermaid.txt` |
-| monaco-editor 0.57.0 | MIT | 115 | T157 | `static/vendor/monaco/LICENSE` |
+| marked 18.0.14 | MIT | 1 | T169 | `static/vendor/LICENSE-marked.txt` |
+| dompurify 3.4.16 | MPL-2.0 or Apache-2.0 | 1 | T029 | `static/vendor/LICENSE-dompurify.txt` |
+| @highlightjs/cdn-assets 11.12.0 | BSD-3-Clause | 1 | T170 | `static/vendor/LICENSE-highlightjs.txt` |
+| @ibm/plex-sans 1.1.0 | OFL-1.1 | 4 | T171 | `static/fonts/LICENSE-IBM-Plex.txt` |
+| @ibm/plex-mono 2.5.0 | OFL-1.1 | 2 | T171 | `static/fonts/LICENSE-IBM-Plex.txt` |
+| katex 0.18.9 | MIT | 22 | T172 | `static/vendor/katex/LICENSE.txt` |
+| mermaid 12.0.0 | MIT | 1 | T173 | `static/vendor/LICENSE-mermaid.txt` |
+| monaco-editor 0.57.0 | MIT | 115 | T174 | `static/vendor/monaco/LICENSE` |
 
 Monaco also ships `static/vendor/monaco/ThirdPartyNotices.txt` with the notices of the projects inside it.
 
@@ -234,6 +258,34 @@ Monaco also ships `static/vendor/monaco/ThirdPartyNotices.txt` with the notices 
 Each text appears once; a package's row above names the text it uses.
 
 ### T001
+
+Used by: addict (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (c) 2014 Mats Julian Olsen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~~~~~~
+
+### T002
 
 Used by: aiofile (file: LICENCE, LICENCE.md)
 
@@ -434,7 +486,7 @@ third-party archives.
     limitations under the License.
 ~~~~~~~~
 
-### T002
+### T003
 
 Used by: aiohappyeyeballs, typing_extensions (file: LICENSE)
 
@@ -720,7 +772,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ~~~~~~~~
 
-### T003
+### T004
 
 Used by: aiohttp, multidict (file: LICENSE.txt, LICENSE)
 
@@ -928,7 +980,7 @@ Apache License
    limitations under the License.
 ~~~~~~~~
 
-### T004
+### T005
 
 Used by: aiohttp (file: LICENSE)
 
@@ -957,7 +1009,7 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T005
+### T006
 
 Used by: aiosignal, frozenlist (file: LICENSE)
 
@@ -1165,7 +1217,7 @@ Apache License
    limitations under the License.
 ~~~~~~~~
 
-### T006
+### T007
 
 Used by: annotated-doc (file: LICENSE)
 
@@ -1193,7 +1245,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T007
+### T008
 
 Used by: annotated-types (file: LICENSE)
 
@@ -1221,7 +1273,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T008
+### T009
 
 Used by: anyio (file: LICENSE)
 
@@ -1248,7 +1300,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T009
+### T010
 
 Used by: argon2-cffi (file: LICENSE)
 
@@ -1276,7 +1328,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T010
+### T011
 
 Used by: argon2-cffi-bindings (file: LICENSE)
 
@@ -1304,7 +1356,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T011
+### T012
 
 Used by: attrs (file: LICENSE)
 
@@ -1332,7 +1384,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T012
+### T013
 
 Used by: Authlib (file: LICENSE)
 
@@ -1368,7 +1420,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T013
+### T014
 
 Used by: beartype (file: LICENSE)
 
@@ -1396,7 +1448,57 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T014
+### T015
+
+Used by: blis (file: LICENSE)
+
+~~~~~~~~
+NOTE: Portions of this project's code are copyrighted by
+
+  The University of Texas at Austin
+
+while other portions are copyrighted by
+
+  Hewlett Packard Enterprise Development LP
+  Advanced Micro Devices, Inc.
+  ExplosionAI GmbH
+
+with some overlap. Please see file-level license headers for file-specific
+copyright info. All parties provide their portions of the code under the
+3-clause BSD license, found below.
+
+---
+
+Copyright (C) 2018, The University of Texas at Austin
+Copyright (C) 2016, Hewlett Packard Enterprise Development LP
+Copyright (C) 2018, Advanced Micro Devices, Inc.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+ - Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+ - Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+ - Neither the name(s) of the copyright holder(s) nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+~~~~~~~~
+
+### T016
 
 Used by: cachetools (file: LICENSE)
 
@@ -1423,7 +1525,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T015
+### T017
 
 Used by: caio (file: COPYING)
 
@@ -1631,7 +1733,35 @@ Used by: caio (file: COPYING)
    limitations under the License.
 ~~~~~~~~
 
-### T016
+### T018
+
+Used by: catalogue, confection (file: LICENSE)
+
+~~~~~~~~
+MIT License
+
+Copyright (c) 2019 ExplosionAI GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~~~~~~
+
+### T019
 
 Used by: certifi (file: LICENSE)
 
@@ -1658,7 +1788,7 @@ one at http://mozilla.org/MPL/2.0/.
 @(#) $RCSfile: certdata.txt,v $ $Revision: 1.80 $ $Date: 2011/11/03 15:11:58 $
 ~~~~~~~~
 
-### T017
+### T020
 
 Used by: cffi (file: LICENSE)
 
@@ -1686,7 +1816,7 @@ documentation is licensed as follows:
     DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T018
+### T021
 
 Used by: charset-normalizer (file: LICENSE)
 
@@ -1714,7 +1844,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T019
+### T022
 
 Used by: click, typer (file: LICENSE.txt)
 
@@ -1749,7 +1879,35 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T020
+### T023
+
+Used by: cloudpathlib (file: LICENSE)
+
+~~~~~~~~
+MIT License
+
+Copyright (c) 2020 DrivenData Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~~~~~~
+
+### T024
 
 Used by: cryptography (file: LICENSE)
 
@@ -1759,7 +1917,7 @@ found in LICENSE.APACHE or LICENSE.BSD. Contributions to cryptography are made
 under the terms of *both* these licenses.
 ~~~~~~~~
 
-### T021
+### T025
 
 Used by: cryptography (file: LICENSE.APACHE)
 
@@ -1967,7 +2125,7 @@ Used by: cryptography (file: LICENSE.APACHE)
    limitations under the License.
 ~~~~~~~~
 
-### T022
+### T026
 
 Used by: cryptography (file: LICENSE.BSD)
 
@@ -2001,7 +2159,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T023
+### T027
 
 Used by: cyclopts (file: LICENSE)
 
@@ -2209,9 +2367,37 @@ Used by: cyclopts (file: LICENSE)
    limitations under the License.
 ~~~~~~~~
 
-### T024
+### T028
 
-Used by: datasets, fastmcp, google-api-core, google-api-python-client, google-auth, google-auth-httplib2, google-auth-oauthlib, googleapis-common-protos, hf-xet, huggingface_hub, jsonschema-path, opentelemetry-api, pathable, propcache, proto-plus, python-multipart, safetensors, tzdata, yarl, fastmcp-slim, sentencepiece, tokenizers, dompurify 3.4.16 (file: LICENSE, LICENSE.txt, LICENSE_APACHE, LICENSE-dompurify.txt)
+Used by: cymem (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (C) 2016-2022 ExplosionAI GmbH, 2014 Matthew Honnibal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T029
+
+Used by: datasets, fastmcp, google-api-core, google-api-python-client, google-auth, google-auth-httplib2, google-auth-oauthlib, googleapis-common-protos, hf-xet, huggingface_hub, jsonschema-path, misaki, opentelemetry-api, pathable, propcache, proto-plus, python-multipart, safetensors, tzdata, yarl, fastmcp-slim, sentencepiece, tokenizers, dompurify 3.4.16 (file: LICENSE, LICENSE.txt, LICENSE_APACHE, LICENSE-dompurify.txt)
 
 ~~~~~~~~
                                  Apache License
@@ -2417,7 +2603,7 @@ Used by: datasets, fastmcp, google-api-core, google-api-python-client, google-au
    limitations under the License.
 ~~~~~~~~
 
-### T025
+### T030
 
 Used by: dill (file: LICENSE)
 
@@ -2458,7 +2644,7 @@ OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T026
+### T031
 
 Used by: docstring_parser (file: LICENSE.md)
 
@@ -2486,7 +2672,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T027
+### T032
 
 Used by: email-validator (file: LICENSE)
 
@@ -2520,7 +2706,33 @@ THE SOFTWARE.
 For more information, please refer to <https://unlicense.org/>
 ~~~~~~~~
 
-### T028
+### T033
+
+Used by: en_core_web_sm (file: LICENSE)
+
+~~~~~~~~
+Copyright 2021 ExplosionAI GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~~~~~~
+
+### T034
 
 Used by: exceptiongroup (file: LICENSE)
 
@@ -2600,7 +2812,7 @@ agrees to be bound by the terms and conditions of this License
 Agreement.
 ~~~~~~~~
 
-### T029
+### T035
 
 Used by: fastapi (file: LICENSE)
 
@@ -2628,7 +2840,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T030
+### T036
 
 Used by: filelock (file: LICENSE)
 
@@ -2656,7 +2868,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T031
+### T037
 
 Used by: fsspec (file: LICENSE)
 
@@ -2692,7 +2904,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T032
+### T038
 
 Used by: griffelib (file: LICENSE)
 
@@ -2714,7 +2926,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ~~~~~~~~
 
-### T033
+### T039
 
 Used by: h11 (file: LICENSE.txt)
 
@@ -2743,7 +2955,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T034
+### T040
 
 Used by: httpcore (file: LICENSE.md)
 
@@ -2777,7 +2989,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T035
+### T041
 
 Used by: httpcore2 (file: LICENSE.md)
 
@@ -2812,7 +3024,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T036
+### T042
 
 Used by: httplib2 (file: LICENSE)
 
@@ -2842,7 +3054,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T037
+### T043
 
 Used by: httpx (file: LICENSE.md)
 
@@ -2861,7 +3073,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T038
+### T044
 
 Used by: httpx2 (file: LICENSE.md)
 
@@ -2881,7 +3093,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T039
+### T045
 
 Used by: idna (file: LICENSE.md)
 
@@ -2919,7 +3131,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T040
+### T046
 
 Used by: ifaddr (file: LICENSE.txt)
 
@@ -2947,7 +3159,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T041
+### T047
 
 Used by: jaraco.classes (file: LICENSE)
 
@@ -2971,7 +3183,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ~~~~~~~~
 
-### T042
+### T048
 
 Used by: jaraco.context, jaraco.functools (file: LICENSE)
 
@@ -2996,7 +3208,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTI
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T043
+### T049
 
 Used by: Jinja2 (file: LICENSE.txt)
 
@@ -3031,7 +3243,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T044
+### T050
 
 Used by: joserfc (file: LICENSE)
 
@@ -3066,7 +3278,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T045
+### T051
 
 Used by: jsonref (file: LICENSE)
 
@@ -3094,7 +3306,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T046
+### T052
 
 Used by: jsonschema (file: COPYING)
 
@@ -3120,7 +3332,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T047
+### T053
 
 Used by: jsonschema-specifications, referencing (file: COPYING)
 
@@ -3146,7 +3358,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T048
+### T054
 
 Used by: keyring (file: LICENSE)
 
@@ -3171,7 +3383,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTI
 USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T049
+### T055
 
 Used by: llguidance (file: LICENSE)
 
@@ -3199,7 +3411,7 @@ Used by: llguidance (file: LICENSE)
     SOFTWARE
 ~~~~~~~~
 
-### T050
+### T056
 
 Used by: llvmlite (file: LICENSE)
 
@@ -3230,7 +3442,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T051
+### T057
 
 Used by: llvmlite (file: LICENSE.thirdparty)
 
@@ -3462,7 +3674,7 @@ the License, but only in their entirety and only with respect to the Combined
 Software.
 ~~~~~~~~
 
-### T052
+### T058
 
 Used by: markdown-it-py (file: LICENSE)
 
@@ -3490,7 +3702,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T053
+### T059
 
 Used by: markdown-it-py (file: LICENSE.markdown-it)
 
@@ -3519,7 +3731,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T054
+### T060
 
 Used by: MarkupSafe (file: LICENSE.txt)
 
@@ -3554,7 +3766,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T055
+### T061
 
 Used by: mcp, mcp-types (file: LICENSE)
 
@@ -3582,7 +3794,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T056
+### T062
 
 Used by: mdurl (file: LICENSE)
 
@@ -3635,7 +3847,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ~~~~~~~~
 
-### T057
+### T063
 
 Used by: miniaudio (file: LICENSE)
 
@@ -3666,7 +3878,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T058
+### T064
 
 Used by: mlx, mlx-metal, mlx-whisper (file: LICENSE)
 
@@ -3694,7 +3906,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T059
+### T065
 
 Used by: mlx-audio (file: LICENSE)
 
@@ -3722,7 +3934,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T060
+### T066
 
 Used by: mlx-metal (file: LICENSE.txt)
 
@@ -3930,7 +4142,7 @@ Used by: mlx-metal (file: LICENSE.txt)
    limitations under the License.
 ~~~~~~~~
 
-### T061
+### T067
 
 Used by: mlx-vlm (file: LICENSE)
 
@@ -3958,7 +4170,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T062
+### T068
 
 Used by: more-itertools (file: LICENSE)
 
@@ -3984,7 +4196,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T063
+### T069
 
 Used by: multiprocess (file: COPYING)
 
@@ -4019,7 +4231,7 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 ~~~~~~~~
 
-### T064
+### T070
 
 Used by: multiprocess (file: LICENSE)
 
@@ -4063,7 +4275,35 @@ OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T065
+### T071
+
+Used by: murmurhash (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (C) 2016 ExplosionAI GmbH, 2014-2015 Matthew Honnibal, 2016 spaCy GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T072
 
 Used by: numba (file: LICENSE)
 
@@ -4094,7 +4334,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T066
+### T073
 
 Used by: numpy (file: LICENSE.txt)
 
@@ -5036,7 +5276,7 @@ License: LGPL-2.1-or-later
     https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
 ~~~~~~~~
 
-### T067
+### T074
 
 Used by: numpy (file: LICENSE.txt)
 
@@ -5064,7 +5304,7 @@ Used by: numpy (file: LICENSE.txt)
   3. This notice may not be removed or altered from any source distribution.
 ~~~~~~~~
 
-### T068
+### T075
 
 Used by: numpy (file: COPYING)
 
@@ -5085,7 +5325,7 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ~~~~~~~~
 
-### T069
+### T076
 
 Used by: numpy (file: LICENSE)
 
@@ -5463,7 +5703,7 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 ~~~~~~~~
 
-### T070
+### T077
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5498,7 +5738,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T071
+### T078
 
 Used by: numpy (file: LICENSE)
 
@@ -5535,7 +5775,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T072
+### T079
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5567,7 +5807,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T073
+### T080
 
 Used by: numpy (file: LICENSE.txt)
 
@@ -5622,7 +5862,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T074
+### T081
 
 Used by: numpy (file: LICENSE)
 
@@ -5653,7 +5893,7 @@ Used by: numpy (file: LICENSE)
 * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T075
+### T082
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5731,7 +5971,7 @@ often the algorithm's designer. Component licenses are located with
 the component code.
 ~~~~~~~~
 
-### T076
+### T083
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5799,7 +6039,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T077
+### T084
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5867,7 +6107,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T078
+### T085
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5896,7 +6136,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T079
+### T086
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5934,7 +6174,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T080
+### T087
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5968,7 +6208,7 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T081
+### T088
 
 Used by: numpy (file: LICENSE.md)
 
@@ -5984,7 +6224,7 @@ worldwide. This software is distributed without any warranty.
 See <http://creativecommons.org/publicdomain/zero/1.0/>.
 ~~~~~~~~
 
-### T082
+### T089
 
 Used by: oauthlib (file: LICENSE)
 
@@ -6018,7 +6258,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T083
+### T090
 
 Used by: openapi-pydantic (file: LICENSE)
 
@@ -6065,7 +6305,7 @@ copies or substantial portions of the Software.
 License URL: https://github.com/kuimono/openapi-schema-pydantic/blob/master/LICENSE
 ~~~~~~~~
 
-### T084
+### T091
 
 Used by: packaging (file: LICENSE)
 
@@ -6075,7 +6315,7 @@ found in LICENSE.APACHE or LICENSE.BSD. Contributions to this software is made
 under the terms of *both* these licenses.
 ~~~~~~~~
 
-### T085
+### T092
 
 Used by: packaging (file: LICENSE.APACHE)
 
@@ -6258,7 +6498,7 @@ Used by: packaging (file: LICENSE.APACHE)
    END OF TERMS AND CONDITIONS
 ~~~~~~~~
 
-### T086
+### T093
 
 Used by: packaging (file: LICENSE.BSD)
 
@@ -6288,7 +6528,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T087
+### T094
 
 Used by: pandas (file: LICENSE)
 
@@ -6326,7 +6566,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T088
+### T095
 
 Used by: pandas (file: LICENSE-APACHE)
 
@@ -6523,7 +6763,7 @@ Used by: pandas (file: LICENSE-APACHE)
    limitations under the License.
 ~~~~~~~~
 
-### T089
+### T096
 
 Used by: pandas (file: LICENSE-BOOST)
 
@@ -6553,7 +6793,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T090
+### T097
 
 Used by: pandas (file: LICENSE-MIT)
 
@@ -6587,7 +6827,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T091
+### T098
 
 Used by: pillow (file: LICENSE)
 
@@ -8168,7 +8408,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T092
+### T099
 
 Used by: platformdirs (file: LICENSE)
 
@@ -8196,7 +8436,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T093
+### T100
+
+Used by: preshed (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (c) 2016 ExplosionAI GmbH, 2014 Matthew Honnibal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T101
 
 Used by: propcache, yarl (file: NOTICE)
 
@@ -8216,7 +8484,7 @@ Used by: propcache, yarl (file: NOTICE)
    limitations under the License.
 ~~~~~~~~
 
-### T094
+### T102
 
 Used by: protobuf (file: LICENSE)
 
@@ -8255,7 +8523,7 @@ standalone and requires a support library to be linked with it.  This
 support library is itself covered by the above license.
 ~~~~~~~~
 
-### T095
+### T103
 
 Used by: py-key-value-aio (file: LICENSE)
 
@@ -8463,7 +8731,7 @@ Used by: py-key-value-aio (file: LICENSE)
    limitations under the License.
 ~~~~~~~~
 
-### T096
+### T104
 
 Used by: pyarrow (file: LICENSE.txt)
 
@@ -10734,7 +11002,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T097
+### T105
 
 Used by: pyarrow (file: NOTICE.txt)
 
@@ -10822,7 +11090,7 @@ its NOTICE file:
   (c) Copyright [2014-2015] Hewlett-Packard Development Company, L.P
 ~~~~~~~~
 
-### T098
+### T106
 
 Used by: pyasn1, pyasn1_modules (file: LICENSE.rst, LICENSE.txt)
 
@@ -10853,7 +11121,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE. 
 ~~~~~~~~
 
-### T099
+### T107
 
 Used by: pycparser (file: LICENSE)
 
@@ -10887,7 +11155,7 @@ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
 OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T100
+### T108
 
 Used by: pydantic (file: LICENSE)
 
@@ -10915,7 +11183,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T101
+### T109
 
 Used by: pydantic_core (file: LICENSE)
 
@@ -10943,7 +11211,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T102
+### T110
 
 Used by: pydantic-settings (file: LICENSE)
 
@@ -10971,7 +11239,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T103
+### T111
 
 Used by: Pygments (file: LICENSE)
 
@@ -11003,7 +11271,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T104
+### T112
 
 Used by: PyJWT (file: LICENSE)
 
@@ -11031,7 +11299,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T105
+### T113
 
 Used by: pynput (file: COPYING.LGPL)
 
@@ -11203,7 +11471,7 @@ permanent authorization for you to choose that version for the
 Library.
 ~~~~~~~~
 
-### T106
+### T114
 
 Used by: pyobjc-framework-Cocoa, pyobjc-framework-CoreText, pyobjc-framework-Quartz, pyobjc-core, pyobjc-framework-ApplicationServices, pyobjc-framework-AVFoundation, pyobjc-framework-CoreAudio, pyobjc-framework-CoreMedia (file: LICENSE.txt)
 
@@ -11220,7 +11488,7 @@ Copyright 2003-2025 - Ronald Oussoren
  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T107
+### T115
 
 Used by: PyOTP (file: LICENSE)
 
@@ -11248,7 +11516,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T108
+### T116
 
 Used by: pyparsing (file: LICENSE)
 
@@ -11275,7 +11543,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T109
+### T117
 
 Used by: pyperclip (file: LICENSE.txt)
 
@@ -11309,7 +11577,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T110
+### T118
 
 Used by: python-dateutil (file: LICENSE)
 
@@ -11370,7 +11638,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 The above BSD License Applies to all code, even that also covered by Apache 2.0.
 ~~~~~~~~
 
-### T111
+### T119
 
 Used by: python-dotenv (file: LICENSE)
 
@@ -11404,7 +11672,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T112
+### T120
 
 Used by: PyYAML (file: LICENSE)
 
@@ -11431,7 +11699,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T113
+### T121
 
 Used by: qrcode (file: LICENSE)
 
@@ -11486,7 +11754,7 @@ from (http://code.google.com/p/pyqrnative):
 #   http://www.denso-wave.com/qrcode/faqpatent-e.html
 ~~~~~~~~
 
-### T114
+### T122
 
 Used by: regex (file: LICENSE.txt)
 
@@ -11701,7 +11969,7 @@ All additions and alterations are licensed under the Apache 2.0 License.
    limitations under the License.
 ~~~~~~~~
 
-### T115
+### T123
 
 Used by: requests (file: LICENSE)
 
@@ -11882,7 +12150,7 @@ Used by: requests (file: LICENSE)
       of your accepting any such warranty or additional liability.
 ~~~~~~~~
 
-### T116
+### T124
 
 Used by: requests (file: NOTICE)
 
@@ -11891,7 +12159,7 @@ Requests
 Copyright 2019 Kenneth Reitz
 ~~~~~~~~
 
-### T117
+### T125
 
 Used by: requests-oauthlib (file: LICENSE)
 
@@ -11913,7 +12181,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ~~~~~~~~
 
-### T118
+### T126
 
 Used by: rich (file: LICENSE)
 
@@ -11939,7 +12207,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T119
+### T127
 
 Used by: rich-rst (file: LICENSE)
 
@@ -11953,7 +12221,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T120
+### T128
 
 Used by: rpds-py (file: LICENSE)
 
@@ -11979,7 +12247,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T121
+### T129
 
 Used by: scipy (file: LICENSE.txt)
 
@@ -12923,7 +13191,7 @@ License: LGPL-2.1-or-later
     https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
 ~~~~~~~~
 
-### T122
+### T130
 
 Used by: scipy (file: LICENSE)
 
@@ -12959,7 +13227,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T123
+### T131
 
 Used by: scipy (file: LICENSE.md)
 
@@ -12991,7 +13259,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T124
+### T132
 
 Used by: scipy (file: LICENSE_DOP)
 
@@ -13074,7 +13342,7 @@ Wanner with the original descriptions below.
 * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 ~~~~~~~~
 
-### T125
+### T133
 
 Used by: scipy (file: COPYING_QHULL.txt)
 
@@ -13120,7 +13388,7 @@ modified, and redistributed under the following conditions:
    they desire.
 ~~~~~~~~
 
-### T126
+### T134
 
 Used by: shellingham (file: LICENSE)
 
@@ -13140,7 +13408,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ~~~~~~~~
 
-### T127
+### T135
 
 Used by: simple-term-menu (file: LICENSE)
 
@@ -13165,7 +13433,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T128
+### T136
 
 Used by: six (file: LICENSE)
 
@@ -13190,7 +13458,35 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T129
+### T137
+
+Used by: smart_open (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (c) 2015 Radim Řehůřek
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~~~~~~
+
+### T138
 
 Used by: sounddevice (file: LICENSE)
 
@@ -13216,7 +13512,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T130
+### T139
 
 Used by: soundfile (file: COPYING)
 
@@ -13725,7 +14021,7 @@ necessary.  Here is a sample; alter the names:
 That's all there is to it!
 ~~~~~~~~
 
-### T131
+### T140
 
 Used by: soundfile (file: license_notes.md)
 
@@ -13830,7 +14126,7 @@ License: BSD-3-Clause
 Source: [here](https://github.com/xiph/vorbis)
 ~~~~~~~~
 
-### T132
+### T141
 
 Used by: soundfile (file: LICENSE)
 
@@ -13866,7 +14162,91 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T133
+### T142
+
+Used by: spacy (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (C) 2016-2024 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T143
+
+Used by: spacy-legacy, spacy-loggers (file: LICENSE)
+
+~~~~~~~~
+MIT License
+
+Copyright (c) 2021 ExplosionAI GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+~~~~~~~~
+
+### T144
+
+Used by: srsly (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (C) 2018 ExplosionAI UG (haftungsbeschränkt)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T145
 
 Used by: sse-starlette (file: LICENSE)
 
@@ -13900,7 +14280,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T134
+### T146
 
 Used by: starlette (file: LICENSE.md)
 
@@ -13934,7 +14314,35 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T135
+### T147
+
+Used by: thinc (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (C) 2016 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T148
 
 Used by: tiktoken (file: LICENSE)
 
@@ -13962,7 +14370,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T136
+### T149
 
 Used by: tqdm (file: LICENCE)
 
@@ -14018,7 +14426,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T137
+### T150
 
 Used by: transformers (file: LICENSE)
 
@@ -14228,7 +14636,7 @@ Copyright 2018- The Hugging Face team. All rights reserved.
    limitations under the License.
 ~~~~~~~~
 
-### T138
+### T151
 
 Used by: truststore (file: LICENSE)
 
@@ -14256,7 +14664,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T139
+### T152
 
 Used by: typer (file: LICENSE)
 
@@ -14284,7 +14692,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ~~~~~~~~
 
-### T140
+### T153
 
 Used by: typing-inspection (file: LICENSE)
 
@@ -14312,7 +14720,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T141
+### T154
 
 Used by: tzdata (file: LICENSE)
 
@@ -14335,7 +14743,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ~~~~~~~~
 
-### T142
+### T155
 
 Used by: uncalled-for (file: LICENSE)
 
@@ -14351,7 +14759,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ~~~~~~~~
 
-### T143
+### T156
 
 Used by: uritemplate (file: LICENSE)
 
@@ -14361,7 +14769,7 @@ found in LICENSE.APACHE or LICENSE.BSD. Contributions to uritemplate are
 made under the terms of *both* these licenses.
 ~~~~~~~~
 
-### T144
+### T157
 
 Used by: urllib3 (file: LICENSE.txt)
 
@@ -14389,7 +14797,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T145
+### T158
 
 Used by: uvicorn (file: LICENSE.md)
 
@@ -14423,7 +14831,35 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T146
+### T159
+
+Used by: wasabi (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (C) 2018 Ines Montani
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T160
 
 Used by: watchfiles (file: LICENSE)
 
@@ -14451,7 +14887,97 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T147
+### T161
+
+Used by: weasel (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (C) 2022 ExplosionAI GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+~~~~~~~~
+
+### T162
+
+Used by: webrtcvad-wheels (file: LICENSE)
+
+~~~~~~~~
+The MIT License (MIT)
+
+Copyright (c) 2016 John Wiseman
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The VAD code under `cbits/webrtc/` is from the WebRTC project, and has
+the following license:
+
+============================
+Copyright (c) 2011, The WebRTC project authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of Google nor the names of its contributors may
+    be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+~~~~~~~~
+
+### T163
 
 Used by: websockets (file: LICENSE)
 
@@ -14482,7 +15008,38 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T148
+### T164
+
+Used by: wrapt (file: LICENSE)
+
+~~~~~~~~
+Copyright (c) 2013-2026, Graham Dumpleton
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+~~~~~~~~
+
+### T165
 
 Used by: xxhash (file: LICENSE)
 
@@ -14511,9 +15068,9 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T149
+### T166
 
-Used by: zeroconf (file: COPYING)
+Used by: zeroconf, num2words (file: COPYING)
 
 ~~~~~~~~
 python-zeroconf is distributed under the GNU Lesser General Public
@@ -14993,7 +15550,7 @@ DAMAGES.
 		     END OF TERMS AND CONDITIONS
 ~~~~~~~~
 
-### T150
+### T167
 
 Used by: dnspython (file: standard text)
 
@@ -15012,7 +15569,7 @@ NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE US
 OF THIS SOFTWARE.
 ~~~~~~~~
 
-### T151
+### T168
 
 Used by: pynput (LGPL-3.0 is supplemented by the GPL-3.0) (file: GPL-3.0)
 
@@ -15693,7 +16250,7 @@ Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
 ~~~~~~~~
 
-### T152
+### T169
 
 Used by: marked 18.0.14 (file: LICENSE-marked.txt)
 
@@ -15744,7 +16301,7 @@ Redistribution and use in source and binary forms, with or without modification,
 This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
 ~~~~~~~~
 
-### T153
+### T170
 
 Used by: @highlightjs/cdn-assets 11.12.0 (file: LICENSE-highlightjs.txt)
 
@@ -15780,7 +16337,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ~~~~~~~~
 
-### T154
+### T171
 
 Used by: @ibm/plex-sans 1.1.0, @ibm/plex-mono 2.5.0 (file: LICENSE-IBM-Plex.txt)
 
@@ -15880,7 +16437,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ~~~~~~~~
 
-### T155
+### T172
 
 Used by: katex 0.18.9 (file: LICENSE.txt)
 
@@ -15908,7 +16465,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T156
+### T173
 
 Used by: mermaid 12.0.0 (file: LICENSE-mermaid.txt)
 
@@ -15936,7 +16493,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~~~~~~
 
-### T157
+### T174
 
 Used by: monaco-editor 0.57.0 (file: LICENSE)
 

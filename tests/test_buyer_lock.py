@@ -16,7 +16,7 @@ REQS = REPO / "requirements.txt"
 def _pins(path=LOCK):
     names = {}
     for line in path.read_text().splitlines():
-        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)", line)
+        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:==| @ )(\S+)", line)
         if m:
             names[re.sub(r"[-_.]+", "-", m.group(1)).lower()] = m.group(2)
     return names
@@ -34,7 +34,8 @@ def test_lock_has_every_declared_runtime_package():
     pins = _pins()
     for name in ("mlx-whisper", "google-api-python-client", "google-auth",
                  "google-auth-oauthlib", "zeroconf", "pyobjc-framework-avfoundation",
-                 "pyobjc-framework-quartz", "pyobjc-framework-cocoa", "pyperclip", "numba"):
+                 "pyobjc-framework-quartz", "pyobjc-framework-cocoa", "pyperclip", "numba",
+                 "misaki", "spacy", "en-core-web-sm", "webrtcvad-wheels"):
         assert name in pins, f"{name} is missing from the buyer lock"
     # requirements.txt names them too, so the next lock refresh keeps them.
     reqs = REQS.read_text().lower()
@@ -45,8 +46,9 @@ def test_lock_has_every_declared_runtime_package():
 
 def test_forbidden_packages_are_in_neither_file():
     # GPL/AGPL code (pyautogui -> mouseinfo, PyMuPDF) and PyAV (bundles GPL libx264/libx265,
-    # needed by faster-whisper) never ship in the paid app.
-    bad = re.compile(r"^(pymupdf|fitz|pyautogui|mouseinfo|faster-whisper|av|torch)\b", re.I | re.M)
+    # needed by faster-whisper) never ship in the paid app. misaki[en] would pull espeak (GPL).
+    bad = re.compile(r"^(pymupdf|fitz|pyautogui|mouseinfo|faster-whisper|av|torch|phonemizer(-fork)?|"
+                     r"espeakng-loader|misaki\[)", re.I | re.M)
     for path in (LOCK, REQS):
         hits = [m.group(0) for m in bad.finditer(path.read_text())]
         assert not hits, f"{path.name} lists {hits}"
@@ -54,7 +56,7 @@ def test_forbidden_packages_are_in_neither_file():
 
 def test_every_lock_entry_is_hash_pinned_and_header_count_is_true():
     text = LOCK.read_text()
-    blocks = re.split(r"\n(?=[A-Za-z0-9][A-Za-z0-9._-]*==)", text)[1:]
+    blocks = re.split(r"\n(?=[A-Za-z0-9][A-Za-z0-9._-]*(?:==| @ ))", text)[1:]
     assert blocks and all("--hash=sha256:" in b for b in blocks), "an entry has no hash"
     m = re.search(r"(\d+) packages, every file hash-pinned", text)
     assert m and int(m.group(1)) == len(blocks), "the header's package count is stale"
@@ -79,7 +81,8 @@ def test_services_import_only_packages_that_are_in_the_lock():
     modules, problems = mod.required_modules()
     assert not problems, problems
     # the scan really reaches the google skills, the STT server and request_mic
-    assert {"googleapiclient.discovery", "mlx_whisper", "AVFoundation", "fastapi"} <= set(modules)
+    assert {"googleapiclient.discovery", "mlx_whisper", "AVFoundation", "fastapi",
+            "mlx_audio.server", "misaki.en"} <= set(modules)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="reads ecosystem.config.js with node")

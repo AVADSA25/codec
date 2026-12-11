@@ -13,8 +13,8 @@
     {
       "name": "kokoro-82m",
       "kind": "tts",
-      "repo": "hexgrad/Kokoro-82M",
-      "revision": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+      "repo": "mlx-community/Kokoro-82M-bf16",
+      "revision": "a71e4d38b236d968966a2002c4c895dbd12b1c3c",
       "tier": "bundled",
       "approx_gb": 0.4
     },

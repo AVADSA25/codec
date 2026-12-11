@@ -36,8 +36,16 @@ cryptography>=50.0.2    # CVE-2026-39892 / -34073 (routes/auth + codec_license)
 # PIN-only auth (no Touch ID).
 argon2-cffi>=25.1.0
 
-# Optional: TTS (Kokoro 82M — Apple Silicon)
-# mlx-audio misaki num2words phonemizer-fork spacy
+# Speech (Kokoro 82M on Apple silicon, docs/BUYER-SPEECH-SERVER-DESIGN.md). mlx-audio, the server,
+# comes with mlx-vlm below; these are the packages it needs to start and to read English text.
+# misaki publishes nothing for Python 3.13. num2words stays at 0.5.6: later ones need docopt, which has no wheel.
+# Never add misaki[en], phonemizer-fork or espeakng-loader
+# here: espeak is GPL. scripts/tts_server.py runs the server without it.
+misaki>=0.9.4 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
+num2words==0.5.6 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
+spacy>=3.8.21 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
+webrtcvad-wheels>=2.0.14.post1 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
 
 # The dashboard, MCP HTTP transport and every route module import these
 # UNCONDITIONALLY (codec_dashboard.py line 9). They were listed only inside the
