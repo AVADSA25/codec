@@ -120,6 +120,8 @@ def rig(tmp_path, monkeypatch):
     monkeypatch.setattr(codec_models, "pause_local_server", fake_pause)
     monkeypatch.setattr(codec_models, "restart_for_switch", fake_restart)
     monkeypatch.setattr(codec_models, "local_server_online", lambda cfg=None: True)
+    # A model server without the sleep, unless a test says otherwise (never the live one).
+    monkeypatch.setattr(codec_models, "sleep_local_model", lambda cfg=None, timeout=45.0: ("unsupported", 0.0))
     monkeypatch.setattr(codec_audit, "audit", lambda **kw: lines.append(kw))
     monkeypatch.setattr(codec_alerts, "alert_once", lambda key, level, msg, **kw: alerts.append(key))
 
@@ -701,3 +703,105 @@ def test_runner_one_shot_when_staged_is_off(tmp_path):
     assert loads == [["load", ["text_encoder", "transformer", "vae"], []]]
     assert "call_one_shot" in [t[0] for t in trace]
     assert not [e for e in events if e["stage"] == "memory"]
+
+
+# ── Model sleep before a job (docs/MODEL-SLEEP-DESIGN.md, part 2) ────────────────
+
+
+def _fake_sleep(rig, monkeypatch, status="unloaded"):
+    asked = []
+
+    def fake(cfg=None, timeout=45.0):
+        marker = codec_models.read_pause() or {}
+        asked.append(marker.get("kind"))
+        if status in ("unloaded", "not_loaded"):
+            rig.mem["free"] = 49.0
+        return status, 0.1
+    monkeypatch.setattr(codec_models, "sleep_local_model", fake)
+    return asked
+
+
+@pytest.mark.parametrize("status", ["unloaded", "not_loaded"])
+def test_a_slept_model_needs_no_stop_and_no_start(rig, monkeypatch, status):
+    asked = _fake_sleep(rig, monkeypatch, status)
+    job = _wait(codec_image.submit("a castle")["id"])
+    end = time.time() + 5
+    while os.path.exists(codec_models.pause_path()) and time.time() < end:
+        time.sleep(0.02)
+    assert job["state"] == "done", job
+    assert asked == ["slept"], "the marker is written before the sleep"
+    assert rig.calls == [] and not os.path.exists(codec_models.pause_path())
+    slept = _events(rig, "model_server_slept")[-1]
+    assert slept["outcome"] == "ok" and slept["extra"]["status"] == status
+    assert set(slept["extra"]) == {"job", "status", "sleep_s"}
+
+
+@pytest.mark.parametrize("status", ["unsupported", "busy", "unreachable", "error"])
+def test_no_sleep_falls_back_to_the_pause(rig, monkeypatch, status):
+    _fake_sleep(rig, monkeypatch, status)
+    job = _wait(codec_image.submit("a castle")["id"])
+    _settled(rig)
+    assert job["state"] == "done" and rig.calls == ["stop", "start"]
+    assert _events(rig, "model_server_slept")[-1]["outcome"] == "error"
+
+
+def test_no_sleep_during_a_hold_or_when_switched_off(rig, monkeypatch):
+    asked = _fake_sleep(rig, monkeypatch)
+    rig.mem["free"] = 30.0
+    open(codec_model_guard.VOICE_MARKER, "w").close()
+    try:
+        assert _wait(codec_image.submit("a castle")["id"])["state"] == "done"
+    finally:
+        os.remove(codec_model_guard.VOICE_MARKER)
+    rig.set_cfg(image={"sleep_local_model": False})
+    assert _wait(codec_image.submit("a castle")["id"])["state"] == "done"
+    monkeypatch.setenv("IMAGE_PAUSE_ENABLED", "false")
+    rig.set_cfg()
+    assert _wait(codec_image.submit("a castle")["id"])["state"] == "done"
+    assert asked == [] and not os.path.exists(codec_models.pause_path())
+
+
+def test_a_slept_marker_of_a_dead_owner_is_cleared_without_a_restart(marker_env, monkeypatch):
+    starts = []
+    monkeypatch.setattr(codec_models, "restart_for_switch", lambda: starts.append(1) or (True, "ok"))
+    m = {"pid": _dead_pid(), "job": "abc", "kind": "slept", "since": time.time(),
+         "minutes": 2, "until": time.time() + 600}
+    with open(codec_models.pause_path(), "w") as f:
+        json.dump(m, f)
+    assert codec_models.recover_pause_at_start() == "model sleep marker cleared"
+    assert starts == [] and not os.path.exists(codec_models.pause_path())
+
+
+def test_sleep_local_model_reads_the_server_answer(monkeypatch):
+    import http.server
+    import threading
+    answers = {"code": 200, "body": b'{"status": "unloaded"}'}
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append(self.path)
+            self.send_response(answers["code"])
+            self.end_headers()
+            self.wfile.write(answers["body"])
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}/v1"
+        cfg = {"llm_base_url": base, "llm_model": "m/x"}
+        monkeypatch.setattr(codec_models, "local_server_model", lambda c=None: (base, "m/x"))
+        assert codec_models.sleep_local_model(cfg)[0] == "unloaded"
+        assert seen == ["/codec/sleep"]
+        answers["body"] = b'{"status": "weird"}'
+        assert codec_models.sleep_local_model(cfg)[0] == "error"
+        answers.update(code=404, body=b"{}")
+        assert codec_models.sleep_local_model(cfg)[0] == "unsupported"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    monkeypatch.setattr(codec_models, "local_server_model",
+                        lambda c=None: ("https://api.example.com/v1", "m/x"))
+    assert codec_models.sleep_local_model({})[0] == "not_local"

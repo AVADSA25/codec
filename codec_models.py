@@ -52,6 +52,7 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -1261,10 +1262,13 @@ def pause_message() -> Optional[str]:
             "Try again when the image is done.")
 
 
-def write_pause(job_id: str, minutes: int, max_s: float) -> Dict[str, Any]:
-    """Write the marker (0600, atomic): owner pid, job id, start time, expected minutes."""
+def write_pause(job_id: str, minutes: int, max_s: float, kind: str = "stopped") -> Dict[str, Any]:
+    """Write the marker (0600, atomic): owner pid, job id, start time, expected minutes.
+    kind "stopped": the PM2 model app was stopped and needs a start afterwards.
+    kind "slept": the server kept running with its model unloaded (docs/MODEL-SLEEP-DESIGN.md);
+    the marker only keeps local calls from loading it again next to the image job."""
     now = time.time()
-    marker = {"pid": os.getpid(), "job": str(job_id), "since": now,
+    marker = {"pid": os.getpid(), "job": str(job_id), "since": now, "kind": kind,
               "minutes": int(minutes), "until": now + float(max_s) + PAUSE_STALE_GRACE_S}
     os.makedirs(os.path.dirname(pause_path()), exist_ok=True)
     atomic_write_json(pause_path(), marker)
@@ -1276,6 +1280,77 @@ def clear_pause() -> None:
         os.remove(pause_path())
     except OSError:
         pass
+
+
+def sleep_local_model(cfg: Optional[Dict[str, Any]] = None,
+                      timeout: float = 45.0) -> tuple[str, float]:
+    """Ask the local model server to unload its model now (POST /codec/sleep,
+    docs/MODEL-SLEEP-DESIGN.md). The server waits up to 30 s for requests in flight
+    and keeps running; the next request loads the model again. Returns (status, seconds):
+    "unloaded", "not_loaded" (already asleep), "busy" / "loading" (it did not unload),
+    "unsupported" (a server without the sleep: MODEL_IDLE_UNLOAD_MIN off or an older
+    launcher), "not_local", "unreachable" or "error". Never raises."""
+    c = cfg if cfg is not None else _load_config()
+    base, _model = local_server_model(c)
+    if not codec_cloud_models.is_local_url(base):
+        return "not_local", 0.0
+    p = urllib.parse.urlparse(base)
+    req = urllib.request.Request(f"{p.scheme}://{p.netloc}/codec/sleep", data=b"{}",
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = json.loads(resp.read(4096).decode("utf-8", "replace")).get("status")
+    except urllib.error.HTTPError as e:
+        return ("unsupported" if e.code in (404, 405) else "error"), time.time() - t0
+    except (urllib.error.URLError, OSError):
+        return "unreachable", time.time() - t0
+    except Exception:
+        return "error", time.time() - t0
+    known = ("unloaded", "not_loaded", "busy", "loading", "error")
+    return (status if status in known else "error"), time.time() - t0
+
+
+_WARM_LOCK = threading.Lock()
+
+
+def warm_local_model(cfg: Optional[Dict[str, Any]] = None) -> str:
+    """Load the local model ahead of the owner's message (docs/MODEL-SLEEP-DESIGN.md,
+    part 3): the chat page calls it when it opens or the message box gets focus, so a
+    model that slept loads while he types. Returns "loaded" (already in memory),
+    "warming" (a 1-token probe started in a daemon thread, or one is running) or a skip
+    reason: "cloud" (chat on a cloud model), "not_local", "image_job" (a Create-image job
+    runs: a load next to it overflows memory), "paused". Never raises, never waits."""
+    try:
+        c = cfg if cfg is not None else _load_config()
+        if codec_cloud_models.active_entry(c) is not None:
+            return "cloud"
+        base, model = local_server_model(c)
+        if not codec_cloud_models.is_local_url(base):
+            return "not_local"
+        if pause_live():
+            return "paused"
+        import codec_image   # stale locks (dead runner) are ignored there
+        if codec_image.busy_message():
+            return "image_job"
+        if health_model(base) is not None:
+            return "loaded"
+        if not _WARM_LOCK.acquire(blocking=False):
+            return "warming"
+
+        def _run() -> None:
+            try:
+                probe(model, 300.0, base)
+            finally:
+                _WARM_LOCK.release()
+        try:
+            threading.Thread(target=_run, daemon=True, name="model-warm").start()
+        except Exception:
+            _WARM_LOCK.release()
+            raise
+        return "warming"
+    except Exception:
+        return "error"
 
 
 def local_server_online(cfg: Optional[Dict[str, Any]] = None) -> bool:
@@ -1371,6 +1446,9 @@ def recover_pause_at_start() -> Optional[str]:
     marker = read_pause()
     if marker is None or _pid_alive(marker.get("pid")):
         return None
+    if marker.get("kind") == "slept":       # the server never stopped: nothing to start
+        clear_pause()
+        return "model sleep marker cleared"
     ok, detail, _s = resume_after_pause("startup_recovery")
     return f"model pause recovered: {'ok' if ok else 'failed'} ({detail})"
 
