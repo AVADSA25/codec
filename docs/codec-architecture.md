@@ -194,6 +194,7 @@ A Create-image job short of memory pauses the PM2 model server and starts it aga
 | Event | Source | level | extra fields |
 |---|---|---|---|
 | `model_server_paused` | `codec-models` | info (warning when the stop failed) | `job` (job id), `free_gb_before`, `free_gb_after`, `stop_s`, `supervisor` |
+| `model_server_slept` | `codec-models` | info (warning when the model did not unload) | `job` (job id), `status` (`unloaded`, `not_loaded`, `busy`, `loading`, `unsupported`, `unreachable`, `error`), `sleep_s` |
 | `model_server_resumed` | `codec-models` | info (warning when `failed`) | `result` (`ok`\|`failed`\|`skipped`: chat was switched to a cloud model during the pause, nothing started), `reason` (`job_end`\|`startup_recovery`), `paused_s`, `start_s` |
 | `image_pause_held` | `codec-image` | info | `reason` (`voice_call`\|`vibe_run`\|`agent_run`\|`switch_busy`), `waited_s`; one line per hold |
 

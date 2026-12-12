@@ -60,6 +60,7 @@ DEFAULTS: Dict[str, Any] = {
     "min_free_gb": 22,          # MIN_FREE_GB_STAGED; unset with staged off: MIN_FREE_GB_ONE_SHOT
     "staged": True,             # load the text encoder alone, then transformer + VAE
     "pause_local_model": True,  # pause the PM2 model server when memory is short
+    "sleep_local_model": True,  # unload the local model before every job (MODEL-SLEEP-DESIGN)
     "pause_wait_s": 600,        # how long a voice call / Vibe run / agent may hold the pause
     "steps": 20,                # 512 px at 20 steps: ~46 s per image (measured 26 Sep)
     "sizes": [512, 768, 1024],
@@ -114,6 +115,7 @@ def settings() -> Dict[str, Any]:
     s["model_path"] = os.path.expanduser(str(s["model_path"]))
     s["staged"] = _flag(s["staged"])
     s["pause_local_model"] = _flag(s["pause_local_model"])
+    s["sleep_local_model"] = _flag(s["sleep_local_model"])
     try:
         s["pause_wait_s"] = min(max(float(s["pause_wait_s"]), 0.0), 3600.0)
     except (TypeError, ValueError):
@@ -456,26 +458,36 @@ class ImageQueue:
 
     def _run(self, job: Dict[str, Any]) -> None:
         s = settings()
-        free = free_memory_gb()
-        need = float(s["min_free_gb"])
         with self._lock:
             if job["state"] != "queued":        # cancelled after it left the queue
                 return
-            if free < need and _pause_refusal(s) is not None:
-                self._finish(job, "refused", (
-                    f"Not enough free memory: {free:.0f} GB free, and the image model needs "
-                    f"about {s['min_free_gb']} GB. A large local model is probably loaded. "
-                    f"Switch chat to MiMo or pick a smaller local model, then try again."))
-                return
         try:
+            try:
+                self._sleep_model(job, s)
+            except Exception:
+                pass
+            free = free_memory_gb()
+            need = float(s["min_free_gb"])
+            with self._lock:
+                if job["state"] != "queued":        # cancelled during the sleep
+                    return
+                if free < need and _pause_refusal(s) is not None:
+                    self._finish(job, "refused", (
+                        f"Not enough free memory: {free:.0f} GB free, and the image model needs "
+                        f"about {s['min_free_gb']} GB. A large local model is probably loaded. "
+                        f"Switch chat to MiMo or pick a smaller local model, then try again."))
+                    return
             if free < need and not self._pause(job, s, free, need):
                 return
             self._start(job, s)
         finally:
             # Resume, always: done, failed, cancelled, timed out, runner crash, or an
             # exception anywhere above. The only start of the paused model server.
+            # A job that only slept the model deletes its marker (nothing to start).
             if job.get("paused"):
                 self._resume()
+            else:
+                self._wake_marker(job)
 
     # -- pausing the local model (docs/IMAGE-JOB-MEMORY-DESIGN.md, part 2) --------
 
@@ -564,6 +576,42 @@ class ImageQueue:
                     f"{free_after:.0f} GB free, and the image model needs about {need:.0f} GB."))
                 return False
         return True
+
+    # -- sleeping the local model (docs/MODEL-SLEEP-DESIGN.md, part 2) ------------------
+
+    def _sleep_model(self, job: Dict[str, Any], s: Dict[str, Any]) -> bool:
+        """Before every job: ask the local model server to unload its model (0.1 s; the
+        server keeps running and the next request loads it again). A "slept" marker keeps
+        local calls from loading it back next to the image. Skipped while a voice call,
+        Vibe run or Project agent works, with image.sleep_local_model false or
+        IMAGE_PAUSE_ENABLED=false; a server without the sleep answers "unsupported" and the
+        memory check and pause below run as before. True when the model is out of memory."""
+        if os.environ.get("IMAGE_PAUSE_ENABLED", "true").strip().lower() in ("false", "0", "no", "off"):
+            return False
+        if not s.get("sleep_local_model") or _work_holds():
+            return False
+        import codec_models
+        codec_models.write_pause(job["id"], _estimate_minutes(job), float(s["job_timeout_s"]),
+                                 kind="slept")
+        status, secs = codec_models.sleep_local_model()
+        slept = status in ("unloaded", "not_loaded")
+        if slept:
+            job["slept"] = True
+        else:
+            codec_models.clear_pause()
+        codec_models.pause_audit(
+            "model_server_slept", slept, f"model unloaded for an image job: {status}",
+            {"job": job["id"], "status": status, "sleep_s": round(secs, 2)})
+        return slept
+
+    def _wake_marker(self, job: Dict[str, Any]) -> None:
+        """End of a job that slept the model: delete its marker (nothing to start)."""
+        if not job.pop("slept", False):
+            return
+        import codec_models
+        marker = codec_models.read_pause() or {}
+        if marker.get("job") == job["id"] and marker.get("kind") == "slept":
+            codec_models.clear_pause()
 
     def _resume(self) -> None:
         import codec_models

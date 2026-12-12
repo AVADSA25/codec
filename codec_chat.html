@@ -1750,6 +1750,20 @@ function _takeDraft(){
   i.value=String(d).slice(0,4000);_autosize(i);_syncSendState();i.focus();
 }
 window.addEventListener('hashchange',_chatFromHash);
+// Model sleep (docs/MODEL-SLEEP-DESIGN.md, part 3): the local model leaves memory after a
+// quiet spell. Ask the server to load it again when this page opens, comes back into view or
+// the message box gets focus, at most once a minute, so it loads while the owner types.
+(function warmModel(){
+  var last=0;
+  function warm(){var now=Date.now();if(now-last<60000)return;last=now;
+    try{fetch('/api/chat/warm',{method:'POST'}).catch(function(){})}catch(e){}}
+  function hook(){
+    var el=document.getElementById('chatInput');if(el)el.addEventListener('focus',warm);
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)warm()});
+    warm();
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',hook);else hook();
+})();
 (function bootSession(){
   if(_chatFromHash())return;
   var saved=_lsGet('codec-chat-session');

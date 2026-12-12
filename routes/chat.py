@@ -1481,6 +1481,15 @@ def _post_reply_checks(reply: str, actions: list, last_user_text: str, messages:
     return suggestion, notes
 
 
+@router.post("/api/chat/warm")
+async def warm_model():
+    """The chat page opened or its message box got focus: load the local model if it
+    slept (docs/MODEL-SLEEP-DESIGN.md, part 3). Returns at once; the load runs in a
+    daemon thread. Nothing is sent to a cloud model."""
+    import codec_models
+    return {"status": await asyncio.to_thread(codec_models.warm_local_model)}
+
+
 @router.post("/api/chat/escalate_silence")
 async def escalate_silence(request: Request):
     """Q11: user said "No thanks" to a Project suggestion — silence the
