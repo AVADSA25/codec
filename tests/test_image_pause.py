@@ -781,7 +781,9 @@ def test_sleep_local_model_reads_the_server_answer(monkeypatch):
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
             seen.append(self.path)
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))  # unread body: RST
             self.send_response(answers["code"])
+            self.send_header("Content-Length", str(len(answers["body"])))
             self.end_headers()
             self.wfile.write(answers["body"])
 
