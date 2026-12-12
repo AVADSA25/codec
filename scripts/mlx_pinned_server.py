@@ -11,10 +11,20 @@ mlx_vlm.server package attribute (app._protocol_deps). It proves that at start w
 probe that loads nothing. If the probe fails (a newer mlx_vlm), it runs mlx_vlm unpinned
 and says so on stderr: refusing to start would leave CODEC with no local model.
 
+Model sleep (docs/MODEL-SLEEP-DESIGN.md): with env MODEL_IDLE_UNLOAD_MIN set above 0, the
+model leaves memory after that many minutes with no request, and the next request loads it
+again. The process keeps running and keeps answering GET /health and GET /v1/models. Only
+POST requests count as use. POST /codec/sleep (this Mac only) unloads at once once nothing is
+in flight, for an image job. Unset or 0: none of this is installed.
+
 Run by scripts/start_model_server.sh with the model server's own Python. Standard
 library only, apart from mlx_vlm and the FastAPI it brings.
 """
+import asyncio
+import os
 import sys
+import threading
+import time
 
 # Model kinds the pinned model may be asked for. Any other kind (image, audio, embedding)
 # would load a second model, or a second copy of this one, in another cache group.
@@ -79,6 +89,176 @@ def install(package, app_module, pinned, http_error, protocol_modules=()):
     return ""
 
 
+# -- model sleep (docs/MODEL-SLEEP-DESIGN.md) ------------------------------------------
+IDLE_ENV = "MODEL_IDLE_UNLOAD_MIN"
+SLEEP_PATH = "/codec/sleep"
+CHECK_EVERY_S = 30.0
+_NOT_USE = ("/unload", SLEEP_PATH)       # POSTs that never count as use
+_LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+def _say(msg):
+    print(f"mlx_pinned_server: {msg}", file=sys.stderr, flush=True)
+
+
+def idle_minutes(env=None):
+    """Minutes of no use before the model sleeps, from MODEL_IDLE_UNLOAD_MIN.
+    0 = off (unset, empty, 0, negative or not a number). Clamped to 1..1440."""
+    raw = (os.environ if env is None else env).get(IDLE_ENV, "")
+    try:
+        value = float(str(raw).strip() or 0)
+    except ValueError:
+        return 0.0
+    if value != value or value <= 0:     # NaN or off
+        return 0.0
+    return min(max(value, 1.0), 1440.0)
+
+
+class Sleeper:
+    """When to drop the model. Callers give it the server's own functions:
+    loaded() -> bool, unload() -> bool, busy() -> bool (a start-up preload runs),
+    and load_lock (mlx_vlm's model load lock: held while a model loads)."""
+
+    def __init__(self, idle_s, loaded, unload, busy, load_lock, clock=time.monotonic, say=_say):
+        self.idle_s = float(idle_s)
+        self._loaded, self._unload, self._busy = loaded, unload, busy
+        self._load_lock, self._clock, self._say = load_lock, clock, say
+        self._lock = threading.Lock()
+        self._awake = threading.Event()  # clear while an unload runs
+        self._awake.set()
+        self.in_flight = 0
+        self.last_use = clock()
+
+    # requests -------------------------------------------------------------------------
+    def begin(self):
+        """A request starts. True when it must wait for an unload in progress."""
+        with self._lock:
+            self.in_flight += 1
+            self.last_use = self._clock()
+            return not self._awake.is_set()
+
+    def wait_awake(self, timeout=120.0):
+        return self._awake.wait(timeout)
+
+    def end(self):
+        with self._lock:
+            self.in_flight = max(0, self.in_flight - 1)
+            self.last_use = self._clock()
+
+    # unloading ------------------------------------------------------------------------
+    def _try_unload(self, why):
+        """Unload now if nothing is in flight and no load runs. Returns a status code."""
+        with self._lock:
+            if self.in_flight:
+                return "busy"
+            if self._busy() or not self._load_lock.acquire(blocking=False):
+                return "loading"
+            self._awake.clear()
+        try:
+            if not self._loaded():
+                return "not_loaded"
+            t0 = self._clock()
+            done = bool(self._unload())
+            if done:
+                self._say(f"model unloaded ({why}) in {self._clock() - t0:.1f}s")
+            return "unloaded" if done else "not_loaded"
+        except Exception as e:  # never take the server down over a sleep
+            self._say(f"model unload failed ({type(e).__name__})")
+            return "error"
+        finally:
+            self._load_lock.release()
+            self._awake.set()
+
+    def tick(self):
+        """One check of the idle timer. Returns a status code, "" when not due."""
+        with self._lock:
+            idle = self._clock() - self.last_use
+            due = self.in_flight == 0 and idle >= self.idle_s
+        if not due or not self._loaded():
+            return ""
+        return self._try_unload(f"{idle / 60:.0f} min idle")
+
+    def sleep_now(self, wait_s=30.0, step=0.25):
+        """Unload as soon as nothing is in flight, waiting at most wait_s."""
+        deadline = self._clock() + max(0.0, float(wait_s))
+        while True:
+            status = self._try_unload("asked")
+            if status not in ("busy", "loading") or self._clock() >= deadline:
+                return status
+            time.sleep(step)
+
+    def run(self, every=CHECK_EVERY_S):
+        while True:
+            time.sleep(every)
+            try:
+                self.tick()
+            except Exception as e:
+                self._say(f"idle check failed ({type(e).__name__})")
+
+
+class ActivityMiddleware:
+    """Pure ASGI: counts POST requests in flight (a stream counts until it ends) and makes
+    a request that arrives during an unload wait for it, then go on (mlx_vlm reloads)."""
+
+    def __init__(self, app, sleeper):
+        self.app = app
+        self.sleeper = sleeper
+
+    async def __call__(self, scope, receive, send):
+        if (scope.get("type") != "http" or scope.get("method") != "POST"
+                or scope.get("path") in _NOT_USE):
+            return await self.app(scope, receive, send)
+        if self.sleeper.begin():
+            await asyncio.to_thread(self.sleeper.wait_awake)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.sleeper.end()
+
+
+def install_sleep(app_module, minutes, json_response=None):
+    """Install the idle sleep on mlx_vlm's app. Returns (sleeper, "") when active,
+    else (None, reason code) with nothing installed."""
+    if minutes <= 0:
+        return None, "off"
+    app = getattr(app_module, "app", None)
+    unload = getattr(app_module, "unload_model_sync", None)
+    registry = getattr(app_module, "_model_cache_registry", None)
+    load_lock = getattr(app_module, "_model_load_lock", None)
+    runtime = getattr(app_module, "runtime", None)
+    if (not callable(getattr(app, "add_middleware", None))
+            or not callable(getattr(app, "add_api_route", None))
+            or not callable(unload) or not callable(registry)
+            or not callable(getattr(load_lock, "acquire", None))
+            or not hasattr(runtime, "preload_in_progress")):
+        return None, "internals_changed"
+
+    def loaded():
+        return bool(list(registry().items()))
+
+    sleeper = Sleeper(minutes * 60.0, loaded, unload,
+                      lambda: bool(getattr(runtime, "preload_in_progress", False)), load_lock)
+
+    async def sleep_route(request):
+        client = getattr(getattr(request, "client", None), "host", "")
+        if client not in _LOOPBACK:
+            body, code = {"status": "refused"}, 403
+        else:
+            status = await asyncio.to_thread(sleeper.sleep_now)
+            body, code = {"status": status}, 200
+        return json_response(body, status_code=code) if json_response else body
+
+    try:  # FastAPI reads the annotation to pass the request object
+        from fastapi import Request
+        sleep_route.__annotations__["request"] = Request
+    except ImportError:
+        pass
+    app.add_middleware(ActivityMiddleware, sleeper=sleeper)
+    app.add_api_route(SLEEP_PATH, sleep_route, methods=["POST"], include_in_schema=False)
+    threading.Thread(target=sleeper.run, daemon=True, name="codec-model-sleep").start()
+    return sleeper, ""
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     reason = "import_failed"
@@ -105,6 +285,18 @@ def main(argv=None):
     else:
         print("mlx_pinned_server: model pinned; a request naming another model gets 409",
               file=sys.stderr, flush=True)
+    minutes = idle_minutes()
+    if minutes > 0:
+        try:
+            import importlib
+
+            from fastapi.responses import JSONResponse
+            _, why = install_sleep(importlib.import_module("mlx_vlm.server.app"), minutes,
+                                   JSONResponse)
+        except Exception as e:  # never refuse to start over the sleep
+            why = f"import_failed ({type(e).__name__})"
+        _say(f"model sleeps after {minutes:g} min with no request" if not why
+             else f"model sleep NOT active ({why})")
     from mlx_vlm.server.cli import main as cli_main
     sys.argv = ["mlx_vlm.server"] + argv
     cli_main()
