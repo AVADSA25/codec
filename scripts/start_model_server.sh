@@ -108,7 +108,8 @@ PY
 # "engine": "splash". It serves one model and answers 404 for any other, so it
 # needs no pin. No fallback to mlx here: mlx_vlm cannot serve this id, and a
 # failed start makes the model switch go back to the previous model.
-# --max-cache-disk 0 keeps conversations off the disk.
+# --max-cache-disk 0 keeps conversations off the disk. --default-reasoning-effort
+# none: like mlx_vlm, a request that does not ask for thinking gets none.
 if [ "${ENGINE:-mlx}" = "splash" ]; then
   SPLASH="${CODEC_SPLASH_BIN:-/opt/homebrew/bin/splash-m1}"
   IDLE="${MODEL_IDLE_UNLOAD_MIN:-0}"
@@ -120,7 +121,8 @@ if [ "${ENGINE:-mlx}" = "splash" ]; then
   fi
   [ -z "${CODEC_LAUNCHER_DRY_RUN:-}" ] || exit 0
   exec "$SPLASH" serve --model "$MODEL" --host "$HOST" --port "$PORT" --offline --no-webui \
-    --max-cache-disk 0 --max-memory 32G --max-context 128K --strict-thinking --idle-release "$IDLE"
+    --max-cache-disk 0 --max-memory 32G --max-context 128K --strict-thinking --idle-release "$IDLE" \
+    --default-reasoning-effort none
 fi
 
 # The pin wrapper ships next to this script; an app built before it has none.

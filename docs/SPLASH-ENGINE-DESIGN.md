@@ -15,7 +15,8 @@ affected. Every other local model and the buyer app stay on mlx-vlm and send wha
 
 1. `scripts/start_model_server.sh` starts `/opt/homebrew/bin/splash-m1` (env `CODEC_SPLASH_BIN` overrides) for such an
    entry. `--max-cache-disk 0` keeps conversations off the disk; `--idle-release` follows `MODEL_IDLE_UNLOAD_MIN`
-   (unset or 0: off). If Splash is missing the start fails. There is no fallback to mlx-vlm: it cannot serve this id,
+   (unset or 0: off). `--default-reasoning-effort none`: pictures, the bridges and some skills do not say whether to
+   think, and mlx-vlm then answers directly where Splash would think first. If Splash is missing the start fails. There is no fallback to mlx-vlm: it cannot serve this id,
    and a failed load makes the model switch go back to the previous model.
 2. `codec_thinking.budget_key`: the thinking limit goes out as `thinking_token_budget`. Checked live: Splash accepts
    `thinking_budget` and silently ignores it (400 of 400 tokens spent thinking), and stops at 40 with its own field.

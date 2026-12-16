@@ -51,7 +51,7 @@ def test_launcher_starts_splash_for_its_own_entry_only(tmp_path):
     assert p.returncode == 0, p.stderr
     assert p.stdout.split()[:2] == ["splash", "serve"]
     for part in (f"--model {SPLASH}", "--host 127.0.0.1 --port 8083", "--max-cache-disk 0",
-                 "--offline", "--idle-release 15m"):
+                 "--offline", "--idle-release 15m", "--default-reasoning-effort none"):
         assert part in p.stdout
     assert "--language-only" not in p.stdout      # the chat and the skills send pictures
     other = _launch(tmp_path, MLX, dry=False)
