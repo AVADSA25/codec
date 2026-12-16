@@ -316,6 +316,17 @@ def native_thinking(model_id: Optional[str],
     return False
 
 
+def is_splash(model_id: Optional[str], config: Optional[Dict[str, Any]] = None) -> bool:
+    """True for an `extra_models` entry with `"engine": "splash"`: the launcher serves it
+    with Splash, not mlx_vlm (docs/SPLASH-ENGINE-DESIGN.md). Never raises."""
+    try:
+        cfg = config if config is not None else _load_config()
+        return any(isinstance(em, dict) and em.get("id") == model_id and em.get("engine") == "splash"
+                   for em in (cfg.get("extra_models") or []))
+    except Exception:
+        return False
+
+
 def _visible_ids(cfg: Dict[str, Any]) -> Optional[set]:
     """Optional operator allowlist: `models_visible` in config.json.
 
@@ -503,6 +514,13 @@ def health_model(base_url: Optional[str] = None, timeout: float = 2.0) -> Option
         return None
     try:
         p = urllib.parse.urlparse(base)
+        cfg = _load_config()
+        server, model = local_server_model(cfg)
+        if is_splash(model, cfg) and same_server(base, server):
+            # Splash serves one fixed model (404 for any other id); /health does not name it.
+            with urllib.request.urlopen(f"{p.scheme}://{p.netloc}/status", timeout=timeout) as resp:
+                weights = json.loads(resp.read().decode("utf-8", "replace")).get("weights")
+            return model if isinstance(weights, dict) and weights.get("released") is False else None
         with urllib.request.urlopen(f"{p.scheme}://{p.netloc}/health", timeout=timeout) as resp:
             loaded = json.loads(resp.read(65536).decode("utf-8", "replace")).get("loaded_model")
     except Exception:
@@ -1282,25 +1300,42 @@ def clear_pause() -> None:
         pass
 
 
+SPLASH_BUSY_WAIT_S = 30.0   # as long as /codec/sleep waits
+SPLASH_BUSY_RETRY_S = 1.0
+
+
 def sleep_local_model(cfg: Optional[Dict[str, Any]] = None,
                       timeout: float = 45.0) -> tuple[str, float]:
-    """Ask the local model server to unload its model now (POST /codec/sleep,
-    docs/MODEL-SLEEP-DESIGN.md). The server waits up to 30 s for requests in flight
+    """Ask the local model server to unload its model now (POST /codec/sleep, or Splash's
+    /v1/memory/release; docs/MODEL-SLEEP-DESIGN.md). The server waits up to 30 s for requests in flight
     and keeps running; the next request loads the model again. Returns (status, seconds):
     "unloaded", "not_loaded" (already asleep), "busy" / "loading" (it did not unload),
     "unsupported" (a server without the sleep: MODEL_IDLE_UNLOAD_MIN off or an older
     launcher), "not_local", "unreachable" or "error". Never raises."""
     c = cfg if cfg is not None else _load_config()
-    base, _model = local_server_model(c)
+    base, model = local_server_model(c)
     if not codec_cloud_models.is_local_url(base):
         return "not_local", 0.0
     p = urllib.parse.urlparse(base)
-    req = urllib.request.Request(f"{p.scheme}://{p.netloc}/codec/sleep", data=b"{}",
+    splash = is_splash(model, c)
+    path = "/v1/memory/release" if splash else "/codec/sleep"
+    req = urllib.request.Request(f"{p.scheme}://{p.netloc}{path}", data=b"{}",
                                  headers={"Content-Type": "application/json"}, method="POST")
     t0 = time.time()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            status = json.loads(resp.read(4096).decode("utf-8", "replace")).get("status")
+        while True:
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    status = "unloaded" if splash else json.loads(
+                        resp.read(4096).decode("utf-8", "replace")).get("status")
+                break
+            except urllib.error.HTTPError as e:
+                # Splash answers "busy" at once; /codec/sleep waits for requests in flight itself.
+                if not (splash and e.code in (409, 503)):
+                    raise
+                if time.time() - t0 >= SPLASH_BUSY_WAIT_S:
+                    return "busy", time.time() - t0
+                time.sleep(SPLASH_BUSY_RETRY_S)
     except urllib.error.HTTPError as e:
         return ("unsupported" if e.code in (404, 405) else "error"), time.time() - t0
     except (urllib.error.URLError, OSError):

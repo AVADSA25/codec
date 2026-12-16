@@ -140,6 +140,16 @@ def _profile(name: str, cfg: Any) -> Dict[str, float]:
     return base
 
 
+SPLASH_BUDGET_KEY = "thinking_token_budget"
+
+
+def budget_key(model: Optional[str], cfg: Optional[Dict[str, Any]] = None) -> str:
+    """The request field the local server reads the thinking limit from. Splash accepts
+    mlx-vlm's `thinking_budget` and silently ignores it."""
+    import codec_models
+    return SPLASH_BUDGET_KEY if codec_models.is_splash(model, cfg) else "thinking_budget"
+
+
 # ── The plan ─────────────────────────────────────────────────────────────────
 
 @dataclass(frozen=True)
@@ -157,6 +167,7 @@ class Plan:
     loop_check: bool = True
     stall_ratio: float = STALL_RATIO
     decode_tps_floor: float = DECODE_TPS_FLOOR
+    budget_key: str = "thinking_budget"  # Splash ignores this name; see SPLASH_BUDGET_KEY
 
     @property
     def max_tokens(self) -> Optional[int]:
@@ -177,7 +188,7 @@ class Plan:
         payload.pop("thinking_budget", None)
         payload.update(self.sampling)
         if self.enable_thinking:
-            payload["thinking_budget"] = self.thinking_budget   # top level: mlx-vlm reads it there
+            payload[self.budget_key] = self.thinking_budget   # top level: the server reads it there
 
     def second(self) -> "Plan":
         """The second call after a loop cut or an empty answer: thinking off, answer
@@ -267,6 +278,7 @@ def plan(use: str, model: Optional[str], cfg: Optional[Dict[str, Any]] = None,
         loop_check=budget > 0 and th.get("loop_check", True) is not False,
         stall_ratio=_clamp(th.get("stall_ratio"), STALL_RATIO, *STALL_RATIO_BOUNDS),
         decode_tps_floor=_clamp(th.get("decode_tps_floor"), DECODE_TPS_FLOOR, *DECODE_TPS_BOUNDS),
+        budget_key=budget_key(model, cfg),
     )
 
 

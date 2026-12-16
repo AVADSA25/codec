@@ -837,6 +837,7 @@ MEM_FOOTPRINT_RATIO = 1.5    # model server footprint / model size (config memor
 MEM_HIGH_TICKS = 2           # high ticks in a row before mem_pressure alerts
 _MEM_CMD_TIMEOUT_S = 10
 _SYSCTL, _MEMORY_PRESSURE, _FOOTPRINT = "/usr/sbin/sysctl", "/usr/bin/memory_pressure", "/usr/bin/footprint"
+_PGREP = "/usr/bin/pgrep"
 _UNIT = {"": 1, "B": 1, "K": 1024, "KB": 1024, "M": 1024 ** 2, "MB": 1024 ** 2,
          "G": 1024 ** 3, "GB": 1024 ** 3, "T": 1024 ** 4, "TB": 1024 ** 4}
 
@@ -877,6 +878,14 @@ def parse_footprint(text) -> "int | None":
         return int(float(m.group(1)) * _UNIT[m.group(2)])
     except ValueError:
         return None
+
+
+def footprint_bytes(pid) -> "int | None":
+    """phys_footprint of `pid` plus its direct children: Splash holds the model in a child
+    process. None when the parent or a listed child cannot be read."""
+    pids = [str(pid), *(_mem_cmd([_PGREP, "-P", str(pid)]) or "").split()]
+    sizes = [parse_footprint(_mem_cmd([_FOOTPRINT, "-p", p, "-f", "bytes", "--noCategories"])) for p in pids]
+    return None if None in sizes else sum(sizes)
 
 
 def _model_server_pid(procs, cfg) -> "int | None":
@@ -964,8 +973,7 @@ def memory_check(procs=None, now_ts=None) -> dict:
         reading.update(swap="high" if pct > swap_limit else "ok", swap_pct=pct,
                        swap_used_mb=round(used, 1), swap_total_mb=round(total, 1))
     pid = _model_server_pid(procs, cfg)
-    used_bytes = parse_footprint(_mem_cmd([_FOOTPRINT, "-p", str(pid), "-f", "bytes", "--noCategories"])) \
-        if pid else None
+    used_bytes = footprint_bytes(pid) if pid else None
     size = _model_bytes(cfg) if used_bytes else None
     if used_bytes:
         reading["model_footprint_gb"] = round(used_bytes / 1e9, 1)
