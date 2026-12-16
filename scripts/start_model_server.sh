@@ -65,9 +65,9 @@ fi
 # a buyer's Mac does not have.
 # Any failure here (missing file, bad JSON, no key) falls through to the
 # defaults rather than refusing to start — a mute CODEC is the worse outcome.
-read -r MODEL PORT PIN <<<"$(
+read -r MODEL PORT PIN ENGINE <<<"$(
   CONFIG="$CONFIG" DEFAULT_MODEL="$DEFAULT_MODEL" DEFAULT_PORT="$DEFAULT_PORT" \
-  "$PY" - <<'PY' 2>/dev/null || echo "$DEFAULT_MODEL $DEFAULT_PORT on"
+  "$PY" - <<'PY' 2>/dev/null || echo "$DEFAULT_MODEL $DEFAULT_PORT on mlx"
 import json, os
 from urllib.parse import urlparse
 cfg = {}
@@ -92,12 +92,37 @@ try:
 except Exception:
     port = int(os.environ["DEFAULT_PORT"])
 pin = "off" if cfg.get("model_pin") is False else "on"
-print(model, port, pin)
+engine = "mlx"
+entries = cfg.get("extra_models")
+for em in entries if isinstance(entries, list) else []:
+    if isinstance(em, dict) and em.get("id") == model and em.get("engine") == "splash":
+        engine = "splash"
+print(model, port, pin, engine)
 PY
 )"
 
 [ -n "${MODEL:-}" ] || MODEL="$DEFAULT_MODEL"
 [ -n "${PORT:-}" ] || PORT="$DEFAULT_PORT"
+
+# Splash (docs/SPLASH-ENGINE-DESIGN.md): only for an extra_models entry with
+# "engine": "splash". It serves one model and answers 404 for any other, so it
+# needs no pin. No fallback to mlx here: mlx_vlm cannot serve this id, and a
+# failed start makes the model switch go back to the previous model.
+# --max-cache-disk 0 keeps conversations off the disk.
+if [ "${ENGINE:-mlx}" = "splash" ]; then
+  SPLASH="${CODEC_SPLASH_BIN:-/opt/homebrew/bin/splash-m1}"
+  IDLE="${MODEL_IDLE_UNLOAD_MIN:-0}"
+  [[ "$IDLE" =~ ^[1-9][0-9]*$ ]] && IDLE="${IDLE}m" || IDLE="off"
+  echo "start_model_server: engine=splash bin=$SPLASH model=$MODEL port=$PORT host=$HOST idle=$IDLE" >&2
+  if [ ! -x "$SPLASH" ]; then
+    echo "start_model_server: Splash is not installed at $SPLASH; pick another model in CODEC" >&2
+    exit 1
+  fi
+  [ -z "${CODEC_LAUNCHER_DRY_RUN:-}" ] || exit 0
+  exec "$SPLASH" serve --model "$MODEL" --host "$HOST" --port "$PORT" --offline --no-webui \
+    --max-cache-disk 0 --max-memory 32G --max-context 128K --strict-thinking --idle-release "$IDLE"
+fi
+
 # The pin wrapper ships next to this script; an app built before it has none.
 PIN_SCRIPT="$HERE/mlx_pinned_server.py"
 if [ "${PIN:-on}" = "off" ]; then

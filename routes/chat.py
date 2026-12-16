@@ -1909,7 +1909,7 @@ async def chat_completion(request: Request):
         # thinking plan, max_tokens sent is the budget plus chat.max_tokens.
         if _native_think and _plan is None:
             thinking = True
-            _extra["thinking_budget"] = _native_think   # a top-level field mlx-vlm's server reads
+            _extra[codec_thinking.budget_key(model, config)] = _native_think   # a top-level field
         _common = dict(base_url=base_url, model=model, api_key=api_key,
                        max_tokens=int(_chat_cfg.get("max_tokens", 28000)),
                        temperature=0.7, enable_thinking=thinking,

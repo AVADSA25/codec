@@ -148,7 +148,7 @@ def _footprint(hb, procs, cfg) -> "int | None":
     pid = hb._model_server_pid(procs, cfg)
     if not pid:
         return None
-    return hb.parse_footprint(hb._mem_cmd([hb._FOOTPRINT, "-p", str(pid), "-f", "bytes", "--noCategories"]))
+    return hb.footprint_bytes(pid)
 
 
 def read(cfg: dict) -> "dict | None":
