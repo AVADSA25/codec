@@ -10,16 +10,21 @@ import base64
 import requests
 
 import codec_models
+import codec_service_watchdog
 
 def run(task, app="", ctx=""):
+    down = codec_service_watchdog.ensure_up("llm")
+    if down:
+        return down
     try:
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
         subprocess.run(["screencapture", "-x", tmp.name], timeout=5)
         with open(tmp.name, "rb") as f:
             b64 = base64.b64encode(f.read()).decode()
         r = requests.post("http://localhost:8083/v1/chat/completions", json={
-            # The built-in vision default, config not read, as before (P-057 keeps the id it sends).
-            "model": codec_models.default_for("vision"),
+            # The model the server holds: it refuses any other name.
+            "model": codec_models.vision_model(codec_models._load_config(), "http://localhost:8083/v1",
+                                               codec_models.default_for("vision")),
             "messages": [{"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
                 {"type": "text", "text": "Describe everything visible on this screen. What apps are open? What text is visible? Be concise but complete."}

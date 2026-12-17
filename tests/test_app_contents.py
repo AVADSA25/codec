@@ -61,7 +61,7 @@ def test_the_helper_lands_where_the_dashboard_looks_for_it():
 
 def test_build_drops_only_the_stdio_mcp_server_from_the_fleet():
     src = BUILD.read_text()
-    assert 'const DEV_ONLY = new Set(["codec-watchdog", "codec-mcp"]);' in src
+    assert 'const DEV_ONLY = new Set(["codec-watchdog", "codec-service-watchdog", "codec-mcp"]);' in src
     assert "codec-mcp-http" not in re.search(r"const DEV_ONLY = [^\n]*", src).group(0)
 
 

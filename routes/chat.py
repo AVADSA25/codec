@@ -536,6 +536,7 @@ CHAT_SKILL_ALLOWLIST = {
     # System control (volume, brightness, apps — NO mouse_control)
     "screenshot_text", "app_switch",
     "brightness", "volume_brightness", "process_manager",
+    "claude_remote",  # put a Claude Code session on Remote Control
     "tailscale",  # on / off / status of Tailscale on this Mac
     "ax_control",
     # PM2 service management

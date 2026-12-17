@@ -141,7 +141,7 @@ def test_from_ecosystem_emits_all_services():
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs node to dump ecosystem.config.js")
 def test_buyer_fleet_has_no_stdio_mcp_agent(tmp_path):
     """The LaunchAgents a buyer gets come from build_app.sh's services.json, which leaves
-    out the two dev-only services (codec-watchdog, codec-mcp: P-012) and nothing else."""
+    out the three dev-only services (codec-watchdog, codec-service-watchdog, codec-mcp) and nothing else."""
     import re
     build = (REPO / "packaging" / "macos" / "build_app.sh").read_text()
     m = re.search(r"node -e '(.*?)' \"\$REPO/ecosystem\.config\.js\"", build, re.S)
@@ -161,4 +161,4 @@ def test_buyer_fleet_has_no_stdio_mcp_agent(tmp_path):
     labels = sorted(p.stem for p in out.glob("*.plist"))
     assert "ai.avadigital.codec.codec-mcp" not in labels
     assert "ai.avadigital.codec.codec-mcp-http" in labels
-    assert len(labels) == int(every.stdout) - 2, labels
+    assert len(labels) == int(every.stdout) - 3, labels

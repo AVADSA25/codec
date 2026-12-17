@@ -42,6 +42,11 @@
       "reason": "url is the Google search address plus urllib.parse.quote_plus(query): quotes, backslashes and line breaks are percent-encoded, so nothing leaves the literal."
     },
     {
+      "file": "skills/claude_remote.py",
+      "line": "_open(sid)",
+      "reason": "One argv item for open -g, no shell: a fixed claude:// link plus a session id that _sessions() checked against local_[0-9a-f-]{36}."
+    },
+    {
       "file": "skills/imessage_send.py",
       "line": "ok = _send(recipient, body)",
       "reason": "The only call of _send: recipient passed _validate_recipient just above and again at the top of _send (a phone number of + and digits, or an email of word characters, dot, plus, minus and @); no quote or backslash. The body goes through codec_applescript."

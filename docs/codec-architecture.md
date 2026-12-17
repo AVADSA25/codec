@@ -401,6 +401,13 @@ No audit event for health beats (P-017, docs/HEALTH-BEATS-DESIGN.md): codec-imes
 
 No audit event for the heartbeat guard or the memory check (P-083, docs/LOOP-OWNER-DESIGN.md): a heartbeat skipped because another one holds `~/.codec/heartbeat.lock` or started under 15 min ago logs one line; `codec_heartbeat.memory_check` writes swap, free percentage and the model server's footprint to `~/.codec/memory_check.json` (0600) and alerts (`alert_once` key `mem_pressure`) after two ticks in a row with swap above 80% or the footprint above 1.5x the model (`config.json:memory_alert`).
 
+### Service watchdog (17 Dec 2026, docs/SERVICE-WATCHDOG-DESIGN.md)
+One event per restart attempt by `codec_service_watchdog.restart`, from the daemon or from a skill. Names and ports only.
+
+| Event | Source | level | extra fields |
+|---|---|---|---|
+| `service_watchdog_restart` | `codec-service-watchdog` | warning | `app`, `port`, `why` (`down`\|`hung`), `result` (`restarted`\|`failed`) |
+
 ### UI-TARS server on demand (20 Nov 2026, docs/UI-TARS-SERVER-DESIGN.md)
 `codec_ui_tars.endpoint` starts UI-TARS's own server on 127.0.0.1:8087 when mouse control needs it; `scripts/ui_tars_server.py` stops it after `ui_tars.idle_seconds` without a request. State in `~/.codec/ui_tars_server.json` (0600: pid, port, model, start time), log in `~/.codec/logs/ui_tars_server.log` (0600). The stop is written only to that log.
 

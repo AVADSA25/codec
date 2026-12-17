@@ -31,7 +31,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DEFAULT_APP = os.path.join(REPO, "dist", "Sovereign AI Workstation.app")
 
 COOKBOOK_MODULES = ["catalog", "args", "probe", "fit", "download", "serve", "offer"]
-NOT_SHIPPED = ["codec-mcp", "codec-watchdog"]
+NOT_SHIPPED = ["codec-mcp", "codec-watchdog", "codec-service-watchdog"]
 MUST_SHIP = ["codec-mcp-http"]
 MACHO_MAGICS = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"}
 

@@ -73,7 +73,9 @@ def run(task, app="", ctx=""):
             except Exception:
                 _c = {}
             import codec_models
+            import codec_service_watchdog
             import codec_tts
+            codec_service_watchdog.ensure_up("tts")
             spoken = codec_tts.speak(_c.get("tts_url", "http://localhost:8085/v1/audio/speech"),
                 f"Your {display} timer is done.", "speak",
                 {"model": codec_models.resolve("tts", _c),
