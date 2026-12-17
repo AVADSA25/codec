@@ -8,6 +8,7 @@ docs/CLAUDE-REMOTE-DESIGN.md) turns it on. The skill then waits and reports what
 
 The keeper runs this file:
     python3 skills/claude_remote.py due     sessions to turn on now, one JSON line each
+    python3 skills/claude_remote.py start ID ...   open these sessions, so that it can be turned on
     python3 skills/claude_remote.py wait    sleeps until a session is asked for, prints it, ends
 """
 SKILL_NAME = "claude_remote"
@@ -51,18 +52,21 @@ def _read(path):
         return {}
 
 
-def _connected():
-    """Ids of the sessions whose running process has a Remote Control link."""
-    out = set()
+def _running():
+    """{session id: True when its process has a Remote Control link}, for the running sessions."""
+    out = {}
     for path in glob.glob(LIVE):
         d = _read(path)
         try:
             os.kill(int(d["pid"]), 0)
         except (KeyError, TypeError, ValueError, OSError):
             continue
-        if d.get("bridgeSessionId"):
-            out.add(d.get("hostSessionId"))
+        out[d.get("hostSessionId")] = bool(d.get("bridgeSessionId"))
     return out
+
+
+def _connected():
+    return {sid for sid, linked in _running().items() if linked}
 
 
 def _sessions():
@@ -152,6 +156,20 @@ def run(task, app="", ctx=""):
 
 # ── The keeper's side ───────────────────────────────────────────────────
 
+def start(sid):
+    """Open a session and wait until its process runs: the app refuses Remote Control before that."""
+    if not _ID.fullmatch(sid):
+        return False
+    if sid not in _running():
+        _open(sid)
+    deadline = time.time() + WAIT_S
+    while sid not in _running():
+        if time.time() > deadline:
+            return False
+        time.sleep(1)
+    return True
+
+
 def due(now=None):
     """Sessions that should be on Remote Control and are not: the open requests, then those the
     owner had it on for and used in the last week (the app puts back only 8 after it restarts).
@@ -205,5 +223,9 @@ def wait(poll_s=2):
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    if sys.argv[1:2] == ["start"]:
+        for sid in sys.argv[2:]:
+            print(sid, "running" if start(sid) else "did not start", flush=True)
+        sys.exit()
     for r in wait() if sys.argv[1:] == ["wait"] else due():
         print(json.dumps(r))

@@ -25,10 +25,11 @@ the newest when several share a title) and asks back when two titles fit equally
 to `~/.codec/claude_remote.json`, opens the session in the background and waits up to 40 s for a process that has the link
 (`bridgeSessionId` in `~/.claude/sessions/<pid>.json`). It says "on" only when it has seen that, and never turns it off.
 
-**Keeper.** A Claude session in the app serves the requests, with two commands of the same file:
+**Keeper.** A Claude session in the app serves the requests, with three commands of the same file:
 
 - `due` prints the open requests, then the sessions that should be on and are not: the owner had Remote Control on, used
   them in the last 7 days, not archived, not started from the phone, not a scheduled run.
+- `start <id> ...` opens sessions and waits until each one's process runs; the app refuses Remote Control before that.
 - `wait` sleeps until a session is asked for, prints it and ends. A newer `wait` replaces an older one.
 
 A scheduled task in the app runs the keeper: turn on what is `due`, then leave `wait` running in the background and serve what

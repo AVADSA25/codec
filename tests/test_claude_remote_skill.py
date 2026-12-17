@@ -119,6 +119,14 @@ def test_due_lists_requests_then_sessions_that_lost_it(mac):
     assert _requests(mac) == []   # served
 
 
+def test_start_opens_only_a_session_that_is_not_running(mac, monkeypatch):
+    mac.session(1, "Newsletter")
+    assert mac.start(_id(1)) is False and mac.opened == [_id(1)]
+    mac.connect(1)
+    assert mac.start(_id(1)) is True and mac.opened == [_id(1)]
+    assert mac.start("local_x; rm") is False and mac.opened == [_id(1)]
+
+
 def test_old_request_is_dropped(mac):
     mac.session(1, "Newsletter")
     mac._request(_id(1))
