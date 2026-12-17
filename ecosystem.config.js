@@ -221,6 +221,20 @@ module.exports = {
       autorestart: true,
     },
 
+    // ── Service watchdog: is the model, speech, voice and MCP bridge port answering? ──
+    // Restarts a dead one through PM2 (docs/SERVICE-WATCHDOG-DESIGN.md). Not the RAM
+    // guard above. Kill switch: SERVICE_WATCHDOG_ENABLED=false.
+    {
+      name: "codec-service-watchdog",
+      script: PYTHON313,
+      args: "-u codec_service_watchdog.py",
+      cwd: __dirname,
+      max_memory_restart: "128M",
+      restart_delay: 5000,
+      max_restarts: 10,
+      autorestart: true,
+    },
+
     // ── Observer (Phase 2 Step 5 — continuous observation loop) ──
     // Polls active_window + screenshot OCR + clipboard delta + recent
     // files into a 10-min RAM-only ring buffer. Cadence: 60s active /

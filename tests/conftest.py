@@ -104,6 +104,10 @@ os.environ.setdefault("CODEC_TTS_STATE_DIR", tempfile.mkdtemp(prefix="codec-test
 # its state and lock go to a temp folder; tests/test_model_guard.py turns it on per test.
 os.environ["MODEL_GUARD_ENABLED"] = "false"
 os.environ.setdefault("CODEC_MODEL_GUARD_DIR", tempfile.mkdtemp(prefix="codec-test-model-guard-"))
+# The service watchdog never restarts a live service from a test (docs/SERVICE-WATCHDOG-DESIGN.md):
+# conftest blocks the live ports, so every service would look dead to a skill's check.
+os.environ["SERVICE_WATCHDOG_ENABLED"] = "false"
+os.environ.setdefault("CODEC_SERVICE_WATCHDOG_DIR", tempfile.mkdtemp(prefix="codec-test-service-watchdog-"))
 # An image job never pauses the model server in the suite (docs/IMAGE-JOB-MEMORY-DESIGN.md): a
 # short-memory job gets the plain refusal, and the pause marker lives in a temp folder, so no test
 # reads the owner's live marker. tests/test_image_pause.py turns the pause on with fakes only.

@@ -101,6 +101,10 @@ def run(task, app="", ctx=""):
     else:
         prompt = f"Translate to {target}. Reply ONLY with the translation in {target}. Nothing else."
 
+    import codec_service_watchdog
+    down = codec_service_watchdog.ensure_up("llm")
+    if down:
+        return down
     try:
         # A-12 (PR-3E-skills-misc): codec_llm.call (never-raise → "" → the final
         # "Translation failed." fallback below). codec_llm strips <think>.

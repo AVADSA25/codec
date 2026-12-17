@@ -17,6 +17,7 @@ import subprocess
 import requests
 
 import codec_models
+import codec_service_watchdog
 import codec_tts
 
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
@@ -62,6 +63,7 @@ def run(task, app="", ctx=""):
     clean = re.sub(r'#+\s*', '', clean)
     clean = clean.replace('"', '').strip()
 
+    codec_service_watchdog.ensure_up("tts")   # still down after that: macOS say, below
     try:
         spoken = codec_tts.speak(
             KOKORO_URL, clean, "speak",

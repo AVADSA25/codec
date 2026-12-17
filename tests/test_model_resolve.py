@@ -252,7 +252,7 @@ def test_translate_names_the_model_the_local_server_holds(config_file, monkeypat
     assert sent == ["org/local-chat", "org/restore"]
 
 
-def test_screenshot_text_keeps_sending_the_vision_default(monkeypatch, tmp_path):
+def test_screenshot_text_names_the_model_the_server_holds(monkeypatch, tmp_path):
     import functools
     import tempfile
 
@@ -266,5 +266,6 @@ def test_screenshot_text_keeps_sending_the_vision_default(monkeypatch, tmp_path)
             return {"choices": [{"message": {"content": "a screen"}}]}
     monkeypatch.setattr(mod.subprocess, "run", lambda *a, **k: None)
     monkeypatch.setattr(requests, "post", lambda url, json=None, **k: sent.append(json["model"]) or _R())
+    monkeypatch.setattr(codec_models, "_load_config", lambda: {"llm_model": "org/local-chat"})
     assert mod.run("read my screen") == "a screen"
-    assert sent == [codec_models.default_for("vision")]
+    assert sent == ["org/local-chat"]
