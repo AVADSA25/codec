@@ -207,6 +207,12 @@ def wait(poll_s=2):
         state["watcher"] = me
         return state
     _change(claim)
+    def hand_over(ids):   # once each: a refused request would otherwise end every new wait at once
+        def mark(state):
+            state["handed"] = {i: (state.get("requests") or {}).get(i) for i in ids}
+            return state
+        _change(mark)
+
     seen = None
     while True:
         state = _read(STATE)
@@ -214,8 +220,11 @@ def wait(poll_s=2):
             return []
         requests = state.get("requests") or {}
         if requests != seen:   # due() reads every session record, so only when something changed
-            rows = [r for r in due() if r["why"] == "asked"]
+            handed = state.get("handed") or {}
+            rows = [r for r in due() if r["why"] == "asked"
+                    and requests.get(r["session_id"]) != handed.get(r["session_id"])]
             if rows:
+                hand_over([r["session_id"] for r in rows])
                 return rows
             seen = dict(_read(STATE).get("requests") or {})
         time.sleep(poll_s)

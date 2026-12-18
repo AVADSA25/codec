@@ -30,7 +30,8 @@ to `~/.codec/claude_remote.json`, opens the session in the background and waits 
 - `due` prints the open requests, then the sessions that should be on and are not: the owner had Remote Control on, used
   them in the last 7 days, not archived, not started from the phone, not a scheduled run.
 - `start <id> ...` opens sessions and waits until each one's process runs; the app refuses Remote Control before that.
-- `wait` sleeps until a session is asked for, prints it and ends. A newer `wait` replaces an older one.
+- `wait` sleeps until a session is asked for, prints it and ends. Each request is printed once, so a refused one
+  does not end every new `wait` at once; it stays open for the next `due`. A newer `wait` replaces an older one.
 
 A scheduled task in the app runs the keeper: turn on what is `due`, then leave `wait` running in the background and serve what
 it prints. That restores the sessions the app's limit of 8 left out and serves the skill within seconds. When no keeper
@@ -43,4 +44,6 @@ is running, the request stays in the file for the next run (dropped after a day)
 - A session that never had Remote Control needs the owner's click in the app's own box the first time.
 - Turning Remote Control off and on again makes a new link: a phone still showing the session under the old one says "offline" and
   has to open it again from the list. Never switch a session off to test this.
+- A scheduled run may use the app's switch only after the owner approved that tool for the task, once, in the app. Until then the
+  app refuses ("needs a person's approval").
 - Each keeper run is a small Claude session and uses the owner's plan.
