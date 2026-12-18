@@ -133,6 +133,23 @@ def test_old_request_is_dropped(mac):
     assert mac.due(now=time.time() + 2 * 86400) == []
 
 
+def test_wait_hands_a_refused_request_over_once(mac, monkeypatch):
+    mac.session(1, "Newsletter")
+    mac._request(_id(1))
+    assert [r["title"] for r in mac.wait()] == ["Newsletter"]
+
+    def a_newer_waiter(_s):   # wait() went to sleep: the open request did not end it again
+        with open(mac.STATE) as f:
+            state = json.load(f)
+        with open(mac.STATE, "w") as f:
+            json.dump(dict(state, watcher=-1), f)
+    monkeypatch.setattr(mac.time, "sleep", a_newer_waiter)
+    assert mac.wait() == []
+    assert [r["why"] for r in mac.due()] == ["asked"]   # still open for the next keeper run
+    mac._request(_id(1))                                 # asked again: served again
+    assert [r["title"] for r in mac.wait()] == ["Newsletter"]
+
+
 def test_wait_returns_the_request_and_yields_to_a_newer_waiter(mac, monkeypatch):
     mac.session(1, "Newsletter")
     mac._request(_id(1))

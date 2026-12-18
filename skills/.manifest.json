@@ -24,7 +24,7 @@
     "chrome_scroll.py": "3b357bbcb5c180efd2f1bd6bd270de68853d4fe57f8824c3f4fee08364df2751",
     "chrome_search.py": "71b6f049fa055c615d2acaada8b63b2a020a222ef99b6c4d02394b56485a1832",
     "chrome_tabs.py": "ce0c203aecc6188b2d2012e17f6ed9d54b0669bf7839e926442e1bfc73842ec1",
-    "claude_remote.py": "2e6290a91ba0492b6b72012e3864156e6b4513287cdbec377b0e72b6275c36a0",
+    "claude_remote.py": "bca04159500b979cc48ed34f4906b290aee509d555fd0d94d2c972295dd542c1",
     "clipboard.py": "f5ef9cc501fe38a3de95bf0b49896b928250c0e272060173668f6b195728d131",
     "clipboard_url_fetch.py": "80dacf90436723aad9231a2d4a7d07cad9454df40fcfabf4dc30a74032ba934d",
     "compare.py": "9562b18ed4dafdab5472a76a655e6dd348fd904b4c412087a37b837a5c03dca9",

@@ -704,3 +704,9 @@ goes through the registry's load gate, the skill switch or the hooks, and the
 `sys.path` insert lets a skill file shadow a module of the same name in that
 process. Outside P-098's seven files. Fix: `codec_dispatch.feature_module`
 (helpers) or `run_feature` (a run), as P-098 did for the others.
+
+## test_image_pause can fail on a slow runner (2026-12-18, seen once on CI for #669)
+
+`test_short_memory_pauses_then_resumes_with_the_note` waits (`_settled`) until the pause marker is gone, then reads the
+`model_server_resumed` audit line. `resume_after_pause` clears the marker before it writes that line, so a slow runner can read
+too early (`IndexError`). The code is right; `_settled` should also wait for the audit line. A second run of the check passed.
