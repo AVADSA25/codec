@@ -22,6 +22,13 @@
   var TITLE = ds.title || 'CODEC';
   var HAS_STATUS = 'status' in ds;
   var HAS_MODEL_SLOT = 'modelSlot' in ds;
+  // The installed app opens at Today; a device in Auto mode goes on to /auto when the app was just launched.
+  try {
+    if (PAGE === 'home' && localStorage.getItem('codec-mode') === 'auto' && !location.hash && !document.referrer &&
+        (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true)) {
+      location.replace('/auto');
+    }
+  } catch (e) { /* storage blocked: stay on Today */ }
 
   // ── Small helpers ─────────────────────────────────────────────────────────
   // Preferences live in localStorage; when storage is blocked (private mode, a
@@ -131,7 +138,8 @@
     { id: 'chat', href: '/chat', label: 'Chat', icon: 'chat' },
     { id: 'voice', href: '/voice', label: 'Voice', icon: 'voice' },
     { id: 'vibe', href: '/vibe', label: 'Vibe', icon: 'vibe' },
-    { id: 'tasks', href: '/tasks', label: 'Tasks', icon: 'tasks' }
+    { id: 'tasks', href: '/tasks', label: 'Tasks', icon: 'tasks' },
+    { id: 'auto', href: '/auto', label: 'Auto', icon: 'bolt' }   // last: the phone tabs pick NAV by index
   ];
   var KEY_HINT = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '') ? 'Cmd K' : 'Ctrl K';
 
@@ -256,6 +264,11 @@
             ' title="Follow your system day-night setting">Auto</button>' +
             '<button type="button" data-theme-opt="light" onclick="setThemePref(\'light\')">Light</button>' +
             '<button type="button" data-theme-opt="dark" onclick="setThemePref(\'dark\')">Dark</button></span></div>' +
+          '<div class="sp-item sp-theme" id="modeRow" role="group" aria-label="Mode">' + ico('bolt', 18) +
+            '<span class="sp-item-label">Mode<span class="sp-hint">Auto: one chat box, CODEC picks the tool</span></span>' +
+            '<span class="theme-seg">' +
+            '<button type="button" data-mode-opt="menu" onclick="CodecShell.setMode(\'menu\')">Menu</button>' +
+            '<button type="button" data-mode-opt="auto" onclick="CodecShell.setMode(\'auto\')">Auto</button></span></div>' +
           '<div class="sp-item text-size-row">' + ico('text', 18) + '<span class="sp-item-label">Text size</span>' +
             '<span class="text-size-group" id="textSizeGroup" role="group" aria-label="Text size">' +
             '<button type="button" data-size="small" onclick="setTextSize(\'small\')" title="Small">S</button>' +
@@ -706,6 +719,7 @@
   }
   function newChat() {
     closeDrawer();
+    if (PAGE === 'auto' && typeof window.autoNewChat === 'function') { window.autoNewChat(); return; }
     if (PAGE === 'chat' && typeof window.startNewSession === 'function') { window.startNewSession(); return; }
     window.location.href = '/chat#new';
   }
@@ -799,6 +813,21 @@
     }
     try { window.dispatchEvent(new CustomEvent('codec-theme', { detail: { pref: pref, theme: eff } })); } catch (e) { /* old browser */ }
   }
+  // ── Mode (docs/AUTO-MODE-DESIGN.md): Menu is the full UI, Auto the one-box page; per device ──
+  function modePref() { return lsGet('codec-mode') === 'auto' ? 'auto' : 'menu'; }
+  function applyMode() {
+    var pref = modePref(), opts = document.querySelectorAll('[data-mode-opt]');
+    for (var i = 0; i < opts.length; i++) {
+      opts[i].setAttribute('aria-pressed', String(opts[i].getAttribute('data-mode-opt') === pref));
+    }
+  }
+  function setMode(m) {
+    m = m === 'auto' ? 'auto' : 'menu';
+    lsSet('codec-mode', m);
+    applyMode();
+    var target = m === 'auto' ? '/auto' : '/';
+    if (location.pathname !== target) window.location.href = target;
+  }
   function setThemePref(v) {
     if (THEMES.indexOf(v) < 0) return;
     lsSet('codec-theme', v);
@@ -847,6 +876,7 @@
     if (e.key === 'codec-theme') applyTheme();
     else if (e.key === 'codec-text-size') applyTextSize();
     else if (e.key === 'codec-sidebar') applyRail();
+    else if (e.key === 'codec-mode') applyMode();
   });
 
   function lockSession() {
@@ -2503,7 +2533,7 @@
     newChat: newChat, voiceReplies: voiceReplies, wakeWord: wakeWord, refreshWake: refreshWake, pollInbox: pollInbox,
     inbox: { open: inboxOpen, close: inboxClose, refresh: pollInbox, onChange: inboxOnChange, mount: inboxMount,
              items: function () { return INBOX.items.slice(); } },
-    questionCard: questionCard,
+    questionCard: questionCard, setMode: setMode, mode: modePref,
     install: install, toast: toast, palette: palOpen, shortcuts: shortcutsOpen, ask: ask, menu: menu, actions: actions,
     push: { support: pushSupport, subscription: currentSub, on: pushOn, off: pushOff, deviceId: deviceId,
             post: postJSON },
@@ -2528,6 +2558,7 @@
 
   applyTheme();
   applyTextSize();
+  applyMode();
 
   // After the page's own scripts: hide quick settings the page cannot run,
   // sync the voice badge, load the lists.

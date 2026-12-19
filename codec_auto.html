@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>/* Theme before first paint, so the page never flashes dark: same key and attribute as applyTheme() below. */try{(function(){function _lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}var t=_lsGet('codec-theme');if(t!=='light'&&t!=='dark'){try{t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'}catch(e){t='dark'}}document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?(m.getAttribute('data-light')||'#faf8f5'):'#121215'})()}catch(e){}</script>
+<meta name="theme-color" content="#121215">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="mobile-web-app-capable" content="yes">
+<title>CODEC — Auto</title>
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<link rel="stylesheet" href="/static/codec.css?v=18a2f029">
+<style>
+/* Auto mode (docs/AUTO-MODE-DESIGN.md): one conversation, one composer. Phone first (360 to 412 px). */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text); }
+.cs-tabs { display: none !important; }   /* Auto mode has no tab bar; Menu is in the top row */
+.au-wrap { display: flex; flex-direction: column; min-height: 0; flex: 1; max-width: 760px; width: 100%; margin: 0 auto; }
+.au-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px 4px; }
+.au-top h1 { flex: 1; margin: 0; font-size: var(--fs-16, 16px); font-weight: 600; }
+.au-top .au-sub { color: var(--text-muted); font-size: var(--fs-12, 12px); font-weight: 400; display: block; }
+.au-log { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.au-empty { margin: auto 0; text-align: center; color: var(--text-muted); padding: 24px 8px; }
+.au-empty[hidden] { display: none; }
+.au-empty p { margin: 0 0 14px; }
+.au-starters { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.au-starters button { font: inherit; font-size: var(--fs-14, 14px); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); cursor: pointer; }
+.au-msg { max-width: 92%; overflow-wrap: anywhere; }
+.au-user { align-self: flex-end; background: var(--accent-dim, rgba(217,119,87,.12)); border-radius: 14px 14px 4px 14px; padding: 9px 12px; white-space: pre-wrap; }
+.au-assistant { align-self: flex-start; }
+.au-assistant .au-body { line-height: 1.5; }
+.au-via { margin-top: 4px; color: var(--text-muted); font-size: var(--fs-12, 12px); }
+.au-note { color: var(--text-muted); font-size: var(--fs-13, 13px); }
+.au-working::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 8px; border-radius: 50%;
+  background: var(--accent); animation: au-pulse 1s ease-in-out infinite; vertical-align: middle; }
+@keyframes au-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .au-working::after { animation: none; } }
+.au-pick { font-size: var(--fs-12, 12px); }
+.au-err { color: var(--danger); }
+.au-card { max-width: 100%; }
+.au-card-state { margin: 8px 0 0; color: var(--text-muted); font-size: var(--fs-13, 13px); }
+.au-card-done { opacity: .85; }
+.au-steps { margin: 6px 0 6px 18px; padding: 0; }
+.au-perm { margin: 2px 0; color: var(--text-muted); font-size: var(--fs-12, 12px); overflow-wrap: anywhere; }
+.au-link { display: inline-block; margin-top: 8px; color: var(--accent); }
+.au-composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border); background: var(--surface); }
+.au-composer textarea { flex: 1; min-width: 0; resize: none; max-height: 160px; padding: 10px 12px; border-radius: 18px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: max(16px, var(--fs-15, 15px)); line-height: 1.4; }
+.au-composer textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.au-ibtn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.au-ibtn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.au-send { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.au-send:disabled { opacity: .5; cursor: default; }
+.au-ibtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+</head>
+<body>
+<script>/* Storage access throws when blocked (private mode, a hardened profile): reads fall back to null,
+   writes to no-ops. Same shim as every other page; tests/test_storage_guards.py pins it. */
+function _lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function _lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function _lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
+function _ssGet(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
+function _ssSet(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}
+function _ssDel(k){try{sessionStorage.removeItem(k)}catch(e){}}
+</script>
+<script src="/static/codec-shell.js?v=b1006ea9" data-page="auto" data-title="Auto" data-status></script>
+<div class="cs-main au-wrap">
+  <div class="au-top">
+    <h1>Auto<span class="au-sub">Ask anything. CODEC picks the skill, crew or Project, and asks before it changes anything.</span></h1>
+    <button type="button" class="cs-dbtn" id="autoMenu" title="Back to the full menu">Menu</button>
+  </div>
+  <div class="au-log" id="autoLog" role="log" aria-live="polite" aria-label="Conversation"></div>
+  <div class="au-empty" id="autoEmpty">
+    <p>Type or dictate what you need.</p>
+    <div class="au-starters">
+      <button type="button" data-starter="What's the weather tomorrow?">Weather tomorrow</button>
+      <button type="button" data-starter="What's on my calendar today?">My calendar today</button>
+      <button type="button" data-starter="Check the health of CODEC">CODEC health</button>
+      <button type="button" data-starter="Save a note: ">Save a note</button>
+    </div>
+  </div>
+  <div class="au-composer">
+    <button type="button" class="au-ibtn" id="autoWeb" aria-pressed="false" aria-label="Web search"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></svg></button>
+    <textarea id="autoInput" rows="1" placeholder="Message CODEC" aria-label="Message CODEC" enterkeyhint="send"></textarea>
+    <button type="button" class="au-ibtn" id="autoMic" aria-label="Dictate"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg></button>
+    <button type="button" class="au-ibtn au-send" id="autoSend" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button>
+  </div>
+</div>
+<script src="/static/vendor/marked.umd.js"></script>
+<script src="/static/vendor/purify.min.js"></script>
+<script src="/static/vendor/highlight.min.js"></script>
+<script src="/static/codec-md.js?v=44d1a451"></script>
+<script src="/static/auto.js?v=bfdb2e32"></script>
+</body>
+</html>

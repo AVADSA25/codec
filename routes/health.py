@@ -44,7 +44,7 @@ _ICON = "/static/icons/icon-192.png"
 @router.get("/manifest.json")
 async def manifest():
     """PWA install manifest (UI phase 2, P2.14): real 192 / 512 icons, a maskable
-    icon with the safe zone, and shortcuts to a new chat, Voice and Start my day."""
+    icon with the safe zone, and shortcuts to a new chat, Voice, Auto and Start my day."""
     return JSONResponse({
         "id": "/",
         "name": "CODEC",
@@ -63,6 +63,7 @@ async def manifest():
         "shortcuts": [
             {"name": "New chat", "url": "/chat#new", "icons": [{"src": _ICON, "sizes": "192x192"}]},
             {"name": "Voice", "url": "/voice", "icons": [{"src": _ICON, "sizes": "192x192"}]},
+            {"name": "Auto", "url": "/auto", "icons": [{"src": _ICON, "sizes": "192x192"}]},
             {"name": "Start my day", "short_name": "My day", "url": "/chat#starter=day",
              "icons": [{"src": _ICON, "sizes": "192x192"}]},
         ],
