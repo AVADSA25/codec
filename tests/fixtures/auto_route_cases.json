@@ -1,0 +1,377 @@
+{
+ "_note": "Made-up requests for tools/auto_route_eval.py (docs/AUTO-MODE-DESIGN.md). No personal data.",
+ "cases": [
+  {
+   "text": "what's the weather in Chiang Mai tomorrow",
+   "kind": "skill",
+   "names": [
+    "weather"
+   ]
+  },
+  {
+   "text": "will it rain this afternoon",
+   "kind": "skill",
+   "names": [
+    "weather"
+   ]
+  },
+  {
+   "text": "what time is it in New York",
+   "kind": "skill",
+   "names": [
+    "time"
+   ]
+  },
+  {
+   "text": "how much is 17.5 percent of 2340",
+   "kind": "skill",
+   "names": [
+    "calculator"
+   ]
+  },
+  {
+   "text": "bitcoin price now",
+   "kind": "skill",
+   "names": [
+    "bitcoin_price"
+   ]
+  },
+  {
+   "text": "translate 'where is the station' into Japanese",
+   "kind": "skill",
+   "names": [
+    "translate"
+   ]
+  },
+  {
+   "text": "how do you say good night in Italian",
+   "kind": "skill",
+   "names": [
+    "translate"
+   ]
+  },
+  {
+   "text": "check if all CODEC services are healthy",
+   "kind": "skill",
+   "names": [
+    "health_check"
+   ]
+  },
+  {
+   "text": "is the backup ok",
+   "kind": "skill",
+   "names": [
+    "backup_status"
+   ]
+  },
+  {
+   "text": "how much disk space is left on this Mac",
+   "kind": "skill",
+   "names": [
+    "system"
+   ]
+  },
+  {
+   "text": "what's my IP address",
+   "kind": "skill",
+   "names": [
+    "network_info"
+   ]
+  },
+  {
+   "text": "find the file called invoice-march",
+   "kind": "skill",
+   "names": [
+    "file_search"
+   ]
+  },
+  {
+   "text": "what did we talk about last week about the garden project",
+   "kind": "skill",
+   "names": [
+    "memory_search"
+   ]
+  },
+  {
+   "text": "save a note: buy coffee filters and lemons",
+   "kind": "skill",
+   "names": [
+    "notes"
+   ]
+  },
+  {
+   "text": "remind me tomorrow at 9 to call the plumber",
+   "kind": "skill",
+   "names": [
+    "reminders",
+    "google_calendar"
+   ]
+  },
+  {
+   "text": "add a meeting with Sam on Friday at 3pm",
+   "kind": "skill",
+   "names": [
+    "google_calendar"
+   ]
+  },
+  {
+   "text": "what's on my calendar today",
+   "kind": "skill",
+   "names": [
+    "google_calendar",
+    "daily_kickoff"
+   ]
+  },
+  {
+   "text": "check my inbox for anything from the bank",
+   "kind": "skill",
+   "names": [
+    "google_gmail"
+   ]
+  },
+  {
+   "text": "draft an email to Alex saying the report is late",
+   "kind": "skill",
+   "names": [
+    "google_gmail"
+   ]
+  },
+  {
+   "text": "set a timer for 12 minutes",
+   "kind": "skill",
+   "names": [
+    "timer"
+   ]
+  },
+  {
+   "text": "turn off the bedroom lights",
+   "kind": "skill",
+   "names": [
+    "philips_hue"
+   ]
+  },
+  {
+   "text": "dim the living room to 30 percent",
+   "kind": "skill",
+   "names": [
+    "philips_hue"
+   ]
+  },
+  {
+   "text": "play some jazz",
+   "kind": "skill",
+   "names": [
+    "music"
+   ]
+  },
+  {
+   "text": "pause the music",
+   "kind": "skill",
+   "names": [
+    "music"
+   ]
+  },
+  {
+   "text": "turn the volume down",
+   "kind": "skill",
+   "names": [
+    "volume_brightness",
+    "brightness"
+   ]
+  },
+  {
+   "text": "open youtube.com in Chrome",
+   "kind": "skill",
+   "names": [
+    "chrome_open"
+   ]
+  },
+  {
+   "text": "what tabs do I have open",
+   "kind": "skill",
+   "names": [
+    "chrome_tabs"
+   ]
+  },
+  {
+   "text": "read me the page that is open in Chrome",
+   "kind": "skill",
+   "names": [
+    "chrome_read"
+   ]
+  },
+  {
+   "text": "make a QR code for https://example.com",
+   "kind": "skill",
+   "names": [
+    "qr_generator"
+   ]
+  },
+  {
+   "text": "generate a strong password",
+   "kind": "skill",
+   "names": [
+    "password_generator"
+   ]
+  },
+  {
+   "text": "what was I working on in the last ten minutes",
+   "kind": "skill",
+   "names": [
+    "observer_recall"
+   ]
+  },
+  {
+   "text": "start a pomodoro",
+   "kind": "skill",
+   "names": [
+    "pomodoro"
+   ]
+  },
+  {
+   "text": "add 'renew passport' to my Google tasks",
+   "kind": "skill",
+   "names": [
+    "google_tasks"
+   ]
+  },
+  {
+   "text": "switch to Safari",
+   "kind": "skill",
+   "names": [
+    "app_switch"
+   ]
+  },
+  {
+   "text": "show the status of the pm2 services",
+   "kind": "skill",
+   "names": [
+    "pm2_control"
+   ]
+  },
+  {
+   "text": "from now on always answer me in short sentences",
+   "kind": "skill",
+   "names": [
+    "standing_rules"
+   ]
+  },
+  {
+   "text": "give me the latest AI news",
+   "kind": "skill",
+   "names": [
+    "AI News Digest"
+   ]
+  },
+  {
+   "text": "start my day",
+   "kind": "skill",
+   "names": [
+    "daily_kickoff"
+   ]
+  },
+  {
+   "text": "do deep research on the best solar batteries for a small house and write a full report",
+   "kind": "crew",
+   "names": [
+    "deep_research"
+   ]
+  },
+  {
+   "text": "write a blog post about slow travel in Laos",
+   "kind": "crew",
+   "names": [
+    "content_writer"
+   ]
+  },
+  {
+   "text": "analyse what my competitors in the coffee subscription business are doing",
+   "kind": "crew",
+   "names": [
+    "competitor_analysis"
+   ]
+  },
+  {
+   "text": "plan a five day trip to Kyoto in April",
+   "kind": "crew",
+   "names": [
+    "trip_planner"
+   ]
+  },
+  {
+   "text": "prepare a social media campaign about our new bakery opening",
+   "kind": "crew",
+   "names": [
+    "social_media"
+   ]
+  },
+  {
+   "text": "build a full marketing plan for a new yoga studio over the next month and carry it out step by step",
+   "kind": "project"
+  },
+  {
+   "text": "set up a long project: collect every supplier price I have, compare them and prepare a sourcing plan over the next weeks",
+   "kind": "project"
+  },
+  {
+   "text": "run a multi-step project to organise all my photo folders by year, checking in with me as you go",
+   "kind": "project"
+  },
+  {
+   "text": "how are you today",
+   "kind": "answer"
+  },
+  {
+   "text": "explain the difference between RAM and storage in simple words",
+   "kind": "answer"
+  },
+  {
+   "text": "write me a short poem about the sea",
+   "kind": "answer"
+  },
+  {
+   "text": "what do you think, should I learn Spanish or Thai first",
+   "kind": "answer"
+  },
+  {
+   "text": "thank you, that was helpful",
+   "kind": "answer"
+  },
+  {
+   "text": "what's the capital of Australia",
+   "kind": "answer"
+  },
+  {
+   "text": "give me three ideas for a birthday dinner",
+   "kind": "answer"
+  },
+  {
+   "text": "summarise this: the meeting moved to Tuesday and the budget is approved",
+   "kind": "answer"
+  },
+  {
+   "text": "why is the sky blue",
+   "kind": "answer"
+  },
+  {
+   "text": "what can you do",
+   "kind": "answer"
+  },
+  {
+   "text": "rewrite this sentence more politely: send me the file now",
+   "kind": "answer"
+  },
+  {
+   "text": "tell me a joke",
+   "kind": "answer"
+  },
+  {
+   "text": "I feel tired today",
+   "kind": "answer"
+  },
+  {
+   "text": "how many days are there in a leap year",
+   "kind": "answer"
+  }
+ ]
+}

@@ -90,7 +90,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
     # Routes that never require authentication
     # /docs, /redoc, /openapi.json and /metrics are NOT public (audit 2026-09-27:
     # they handed the full 139-route map and per-path traffic to anyone).
-    PUBLIC_ROUTES = {"/", "/chat", "/vibe", "/voice", "/auth", "/health", "/api/health", "/favicon.ico", "/favicon.png", "/manifest.json", "/sw.js"}
+    PUBLIC_ROUTES = {"/", "/chat", "/auto", "/vibe", "/voice", "/auth", "/health", "/api/health", "/favicon.ico", "/favicon.png", "/manifest.json", "/sw.js"}
     # Browser origins allowed to make state-changing requests (plus the
     # request's own host). Blocks drive-by POSTs from other websites to
     # http://127.0.0.1:8090 on the owner's Mac.
@@ -458,6 +458,8 @@ from routes.vibe_chat import router as vibe_chat_router
 from routes.vibe_playbooks import router as vibe_playbooks_router
 # Notes (docs/NOTES-DESIGN.md): the owner's saved notes, Tasks > Notes.
 from routes.notes import router as notes_router
+# Auto mode (docs/AUTO-MODE-DESIGN.md): one chat box, the router picks the tool.
+from routes.auto import router as auto_router
 # D3 / SR-44: schedules endpoints extracted.
 from routes.schedules import router as schedules_router
 # D4 / SR-45: prompt overrides endpoints extracted.
@@ -546,6 +548,7 @@ app.include_router(vibe_agent_router)
 app.include_router(vibe_chat_router)
 app.include_router(vibe_playbooks_router)
 app.include_router(notes_router)
+app.include_router(auto_router)
 app.include_router(schedules_router)
 app.include_router(prompts_router)
 app.include_router(media_router)

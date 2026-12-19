@@ -67,7 +67,8 @@ def test_manifest_has_real_icons_and_three_shortcuts(client):
         assert f"{w}x{h}" == sizes, f"{src} is {w}x{h}, declared {sizes}"
     assert Image.open(REPO / "static/icons/maskable-512.png").getpixel((4, 4))[3] == 255, "maskable needs an opaque background"
     shortcuts = {s["name"]: s["url"] for s in m["shortcuts"]}
-    assert shortcuts == {"New chat": "/chat#new", "Voice": "/voice", "Start my day": "/chat#starter=day"}
+    assert shortcuts == {"New chat": "/chat#new", "Voice": "/voice", "Auto": "/auto",
+                         "Start my day": "/chat#starter=day"}
 
 
 @pytest.mark.parametrize("name", APP_PAGES)
