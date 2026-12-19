@@ -10,8 +10,15 @@ Everything outside ALLOWED_ROOTS is refused: the repo, ~/.claude (hooks),
 Inside the allowed roots, files that something on this Mac runs by itself are
 refused too: the Obsidian vault's _system folder (launchd runs scripts from
 there) and any target ending in .sh, .mjs, .command or .plist.
+
+The owner's projects (config.json `projects.roots`, docs/PROJECT-KNOWLEDGE-DESIGN.md) are
+read by the `projects` skill and never written: a target inside one is refused, except
+CODEC's own workspace (~/codec-workspace), which may sit inside a projects folder.
 """
+import json
 import os
+
+from codec_config_path import config_path
 
 ALLOWED_ROOTS = [
     "~/Documents", "~/Desktop", "~/Downloads", "~/Projects",
@@ -22,6 +29,10 @@ REFUSED_SUFFIXES = (".sh", ".mjs", ".command", ".plist")
 
 ALLOWED_TEXT = "Documents, Desktop, Downloads, Projects, codec-workspace and /tmp"
 
+OWN_WORKSPACE = "~/codec-workspace"
+PROJECT_REFUSAL = ("Blocked path: this is inside your projects folder. "
+                   "CODEC reads your projects but never writes to them.")
+
 
 def _real(p):
     return os.path.realpath(os.path.expanduser(p))
@@ -29,6 +40,32 @@ def _real(p):
 
 def _under(path, root):
     return path == root or path.startswith(root + os.sep)
+
+
+def _projects_setting(key):
+    """Real paths listed in config.json `projects.<key>`; [] when unset or unreadable."""
+    try:
+        with open(config_path()) as f:
+            items = (json.load(f).get("projects") or {}).get(key)
+    except (OSError, ValueError, AttributeError):
+        return []
+    if not isinstance(items, list):
+        return []
+    return [_real(r) for r in items if isinstance(r, str) and r.strip()]
+
+
+def project_roots():
+    """Real paths of config.json `projects.roots`: the owner's project folders."""
+    return _projects_setting("roots")
+
+
+def in_project(path):
+    """True when `path` (symlinks resolved) is inside a project root, and neither CODEC's own workspace
+    nor one of its own output folders (config.json `projects.codec_writes`)."""
+    real = _real(path)
+    if any(_under(real, w) for w in [_real(OWN_WORKSPACE)] + _projects_setting("codec_writes")):
+        return False
+    return any(_under(real, r) for r in project_roots())
 
 
 def check_write(path):
@@ -42,6 +79,8 @@ def check_write(path):
     for r in REFUSED_INSIDE:
         if _under(real, _real(r)):
             return False, f"Blocked path: {_real(r)} holds scripts this Mac runs."
+    if in_project(real):
+        return False, PROJECT_REFUSAL
     if real.lower().endswith(REFUSED_SUFFIXES):
         return False, ("Blocked file type: scripts and launch files "
                        f"({', '.join(REFUSED_SUFFIXES)}) are not written by CODEC.")

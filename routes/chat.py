@@ -514,6 +514,7 @@ CHAT_SKILL_ALLOWLIST = {
     "calculator", "weather", "web_search", "bitcoin_price",
     "system", "network_info", "memory_search", "time",
     "timer", "translate", "file_search", "notes",
+    "projects",  # read-only knowledge of the owner's projects (never MCP)
     "reminders", "clipboard", "password_generator",
     "qr_generator", "json_formatter", "pomodoro",
     # Terminal / shell (goes through is_dangerous safety check)
