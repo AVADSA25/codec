@@ -217,6 +217,10 @@ def run(task, app="", ctx=""):
             return f"Error reading {path}: {e}"
 
     if action in ("write", "append"):
+        import codec_write_policy
+        if codec_write_policy.in_project(target):
+            _emit_blocked(target, path, "inside a project folder")
+            return codec_write_policy.PROJECT_REFUSAL
         content = _extract_content(task)
         if not content:
             return "No content provided. Use: write file '/path' content: your text here"
