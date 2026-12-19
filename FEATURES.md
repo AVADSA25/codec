@@ -1,6 +1,6 @@
 # Sovereign AI Workstation — Full Product Breakdown
 
-> Engine: **CODEC v4.0** — 370 features · 92 skills · 2000+ tests · 52K+ lines of production code · 7 products
+> Engine: **CODEC v4.0** — 370 features · 93 skills · 2000+ tests · 52K+ lines of production code · 7 products
 
 The product name is **Sovereign AI Workstation**. Throughout this document
 and the codebase, **CODEC** refers to the underlying open-source engine /
