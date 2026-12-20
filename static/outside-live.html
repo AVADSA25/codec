@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#121215">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>CODEC: clear a check</title>
+<link rel="stylesheet" href="/static/codec.css">
+<!-- The live view of a paused website (docs/GATE-HANDSHAKE-DESIGN.md section 5), served at /outside/live/{handoff id}.
+     The script sets the theme first, then wires the viewer once the page is read. -->
+<script src="/static/outside-live.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text); }
+.ol-wrap { max-width: 760px; margin: 0 auto; padding: 10px 12px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.ol-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ol-top h1 { flex: 1; margin: 0; font-size: var(--fs-16, 16px); font-weight: 600; overflow-wrap: anywhere; }
+.ol-top a.cs-dbtn { display: inline-flex; align-items: center; text-decoration: none; }
+.ol-hint { margin: 0 0 8px; color: var(--text-muted); font-size: var(--fs-13, 13px); }
+.ol-frame { position: relative; min-height: 120px; border: 1px solid var(--border); border-radius: var(--radius-8, 8px); overflow: hidden; background: var(--surface-2); }
+.ol-frame img { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.ol-frame img:not([src]) { display: none; }
+.ol-wait { margin: 0; padding: 40px 12px; text-align: center; color: var(--text-muted); }
+.ol-wait[hidden] { display: none; }
+.ol-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ol-row .cs-dbtn { flex: 1 1 auto; }
+.ol-row input { flex: 1 1 160px; min-width: 0; height: 44px; padding: 0 12px; border-radius: var(--radius-8, 8px); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: max(16px, var(--fs-15, 15px)); }
+.ol-row input:focus-visible { outline: 2px solid var(--accent-ring, var(--accent)); outline-offset: 1px; }
+.ol-status { min-height: 1.3em; margin: 10px 0 0; font-size: var(--fs-13, 13px); color: var(--text-muted); }
+.ol-status.err { color: var(--danger); }
+.ol-ended { margin-top: 24px; text-align: center; }
+.ol-ended p { margin: 0 0 14px; }
+.ol-ended a.cs-dbtn { display: inline-flex; align-items: center; text-decoration: none; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="ol-wrap">
+  <div class="ol-top">
+    <h1 id="olTitle">A website needs you</h1>
+    <a class="cs-dbtn" href="/">Back to CODEC</a>
+  </div>
+  <div id="olLive">
+    <p class="ol-hint">Tap the picture to click, swipe on it to scroll. Clear the check, then tap Done.</p>
+    <div class="ol-frame">
+      <img id="olImg" alt="The paused website, as it looks on the Mac">
+      <p class="ol-wait" id="olWait">Waiting for the picture...</p>
+    </div>
+    <form class="ol-row" id="olTypeForm" autocomplete="off">
+      <input id="olText" maxlength="500" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Text to type" aria-label="Text to type">
+      <button type="submit" class="cs-dbtn cs-dbtn-primary">Type</button>
+    </form>
+    <div class="ol-row" role="group" aria-label="Keys">
+      <button type="button" class="cs-dbtn" data-key="Enter">Enter</button>
+      <button type="button" class="cs-dbtn" data-key="Backspace">Backspace</button>
+      <button type="button" class="cs-dbtn" data-key="Tab">Tab</button>
+      <button type="button" class="cs-dbtn" data-key="Escape">Escape</button>
+    </div>
+    <div class="ol-row" role="group" aria-label="Scroll">
+      <button type="button" class="cs-dbtn" data-scroll="-600">Scroll up</button>
+      <button type="button" class="cs-dbtn" data-scroll="600">Scroll down</button>
+    </div>
+    <div class="ol-row">
+      <button type="button" class="cs-dbtn cs-dbtn-primary" id="olDone">Done</button>
+      <button type="button" class="cs-dbtn cs-dbtn-danger" id="olQuit">Give up</button>
+    </div>
+    <p class="ol-status" id="olStatus" role="status" aria-live="polite"></p>
+  </div>
+  <section class="ol-ended" id="olEnded" hidden>
+    <p id="olEndedText">This check is over.</p>
+    <a class="cs-dbtn cs-dbtn-primary" href="/">Back to CODEC</a>
+  </section>
+</main>
+</body>
+</html>
