@@ -6,9 +6,10 @@ SKILL_TRIGGERS = [
     "tts", "voice say", "announce", "speak this",
     "tell me out loud", "say it",
 ]
-# Hidden from MCP (2026-09-24): Claude MCP Directory policy bars tools that
-# use AI-generated audio (Kokoro). Still works from voice and chat.
-SKILL_MCP_EXPOSE = False
+# Opened to claude.ai over MCP by the owner on 20 Dec 2026 (it only makes this
+# Mac speak, so no per-call approval). It was hidden on 2026-09-24 because the
+# Claude MCP Directory policy bars AI-generated audio tools: do not submit it there.
+SKILL_MCP_EXPOSE = True
 
 import re
 import json
@@ -58,7 +59,7 @@ def run(task, app="", ctx=""):
         return "What should I say? (e.g. 'say All done captain')"
 
     # Clean for TTS
-    clean = text[:500]
+    clean = text[:400]  # matches tts_clone.max_chars
     clean = re.sub(r'\*+', '', clean)
     clean = re.sub(r'#+\s*', '', clean)
     clean = clean.replace('"', '').strip()
@@ -71,7 +72,7 @@ def run(task, app="", ctx=""):
             cfg=_cfg, timeout=30)
         if spoken.audio is None:
             # Fallback to macOS say
-            subprocess.Popen(["say", clean])
+            subprocess.Popen(["say", "--", clean])
             if spoken.unreachable:
                 return f"🔊 (macOS say fallback — Kokoro offline) {clean}"
             return f"🔊 (fallback) Speaking: {clean}"
@@ -84,7 +85,7 @@ def run(task, app="", ctx=""):
                          stderr=subprocess.DEVNULL)
         return f"🔊 Speaking: {clean}"
     except requests.exceptions.ConnectionError:
-        subprocess.Popen(["say", clean])
+        subprocess.Popen(["say", "--", clean])
         return f"🔊 (macOS say fallback — Kokoro offline) {clean}"
     except Exception as e:
         return f"TTS error: {e}"
