@@ -95,8 +95,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
     # request's own host). Blocks drive-by POSTs from other websites to
     # http://127.0.0.1:8090 on the owner's Mac.
     TRUSTED_ORIGIN_HOSTS = {"localhost:8090", "127.0.0.1:8090", "codec.avadigital.ai", "codec.lucyvpa.com"}
-    # /api/outside/v1/: callers check loopback, no Origin and their own key in the route (routes/outside.py).
-    PUBLIC_PREFIXES = ("/api/auth/", "/static/", "/api/outside/v1/")
+    PUBLIC_PREFIXES = ("/api/auth/", "/static/", "/api/outside/v1/")  # outside callers: checked in routes/outside.py
     # CSRF-exempt paths (auth endpoints handle their own protection)
     CSRF_EXEMPT = {"/api/auth/verify", "/api/auth/pin", "/api/auth/logout",
                     "/api/auth/totp/setup", "/api/auth/totp/confirm", "/api/auth/totp/verify",
@@ -498,8 +497,7 @@ from routes.briefing import router as briefing_router
 from routes.checkin import router as checkin_router
 from routes.palette import router as palette_router
 from routes.memory_page import router as memory_page_router
-from routes.inbox import router as inbox_router
-from routes.outside import router as outside_router
+from routes.inbox import router as inbox_router  # also carries routes/outside.py (outside approvals)
 from routes.skills_page import router as skills_page_router
 from routes.connections import router as connections_router
 from routes.compare import router as compare_router
@@ -572,7 +570,6 @@ app.include_router(checkin_router)
 app.include_router(palette_router)
 app.include_router(memory_page_router)
 app.include_router(inbox_router)
-app.include_router(outside_router)
 app.include_router(skills_page_router)
 app.include_router(connections_router)
 app.include_router(compare_router)

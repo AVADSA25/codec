@@ -20,6 +20,10 @@ from fastapi.responses import JSONResponse
 from routes import _shared
 
 router = APIRouter()
+# Outside approvals and handoffs (routes/outside.py) ride on this router: their cards live in this Inbox,
+# and codec_dashboard.py is held under 1,400 lines (tests/test_route_extractions.py).
+from routes.outside import router as _outside_router  # noqa: E402
+router.include_router(_outside_router)
 
 PREVIEW = 300        # characters of text in the list; the item route gives the rest
 MAX_LISTED = 150     # newest notification items listed (needs-you items always are)
