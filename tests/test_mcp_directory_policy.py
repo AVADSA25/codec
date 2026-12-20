@@ -13,6 +13,13 @@ def _expose(name):
     return None
 
 
-def test_ai_media_and_ai_driver_skills_not_mcp_exposed():
-    assert _expose("tts_say") is False
+def test_tts_say_is_mcp_exposed_but_not_blocked():
+    """Owner decision 20 Dec 2026: tts_say is open to claude.ai over MCP."""
+    from codec_config import _HTTP_BLOCKED, _HTTP_ONLY_BLOCKED, _HTTP_CONSENT_REQUIRED
+    assert _expose("tts_say") is True
+    for blocked in (_HTTP_BLOCKED, _HTTP_ONLY_BLOCKED, _HTTP_CONSENT_REQUIRED):
+        assert "tts_say" not in blocked
+
+
+def test_ai_driver_skills_not_mcp_exposed():
     assert _expose("prompt_feeder") is False

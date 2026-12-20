@@ -516,3 +516,11 @@ def test_the_idle_check_asks_nothing_without_a_clone_and_survives_a_stopped_serv
 
     monkeypatch.setattr("requests.delete", down)
     assert codec_tts.unload_idle(cfg, now=used.stat().st_mtime + 601) == "failed"
+
+
+def test_the_say_skill_caps_text_at_400(server, monkeypatch):
+    mod = _load_skill("tts_say", monkeypatch)
+    monkeypatch.setattr(mod.subprocess, "Popen", lambda args, **k: None)
+    mod._cfg = {}
+    mod.run("say " + "a" * 1000)
+    assert len(_bodies(server)[0]["input"]) == 400
