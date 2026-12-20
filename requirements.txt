@@ -15,7 +15,7 @@ py-key-value-aio[keyring]>=0.5.0
 # TOTP 2FA auth (routes/auth.py: /api/auth/totp/* + skills/qr_generator.py).
 # Previously undeclared runtime deps — the TOTP setup/confirm/verify endpoints
 # import these lazily; without them the 2FA flow 500s in production.
-pyotp>=2.12.4
+pyotp>=2.12.5
 qrcode[pil]>=8.2
 
 # Security floors for transitive / runtime deps (Fix #6, re-audit dependency
@@ -28,7 +28,7 @@ qrcode[pil]>=8.2
 # STALE vs these floors; refresh them (see docs note) at a maintenance window.
 urllib3>=2.8.0          # CVE-2026-44431 / -44432 (transitive via requests)
 pillow>=12.3.0          # CVE-2026-42311 + others (transitive via qrcode[pil])
-cryptography>=50.0.2    # CVE-2026-39892 / -34073 (routes/auth + codec_license)
+cryptography>=51.0.1    # CVE-2026-39892 / -34073 (routes/auth + codec_license)
 
 # B8 / SR-31: argon2id for PIN hashing (replaces SHA-256). Memory-hard,
 # GPU-resistant. Optional dep — codec_pinhash falls back to SHA-256 when
@@ -38,11 +38,12 @@ argon2-cffi>=25.1.0
 
 # Speech (Kokoro 82M on Apple silicon, docs/BUYER-SPEECH-SERVER-DESIGN.md). mlx-audio, the server,
 # comes with mlx-vlm below; these are the packages it needs to start and to read English text.
-# misaki publishes nothing for Python 3.13. num2words stays at 0.5.6: later ones need docopt, which has no wheel.
+# misaki publishes nothing for Python 3.13. num2words declares docopt (no wheel) for its command-line script only;
+# the library never imports it, so the buyer lock leaves docopt out (its header says so).
 # Never add misaki[en], phonemizer-fork or espeakng-loader
 # here: espeak is GPL. scripts/tts_server.py runs the server without it.
 misaki>=0.9.4 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
-num2words==0.5.6 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
+num2words==0.5.14 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
 spacy>=3.8.21 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
 webrtcvad-wheels>=2.0.14.post1 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
 en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
@@ -61,7 +62,7 @@ uvicorn>=0.54.0
 # Apple Silicon, and Linux CI would fail to resolve it. Pulls mlx, mlx-lm,
 # transformers and huggingface_hub (which fetch_models.py also needs).
 # Accepted cost (operator, 2026-09-04): the app grows from ~273 MB to ~1.2 GB.
-mlx-vlm>=0.8.3; sys_platform == "darwin" and platform_machine == "arm64"
+mlx-vlm>=0.8.4; sys_platform == "darwin" and platform_machine == "arm64"
 # transformers' apply_chat_template needs jinja2 and does NOT pull it in. The
 # bundled server started, listened, and then failed every completion with
 # "apply_chat_template requires jinja2" — caught only by the end-to-end gate
@@ -84,7 +85,7 @@ pyperclip>=1.11.0; sys_platform == "darwin"
 # reauth_google.py). Imported lazily, so a missing package showed only when a buyer
 # first asked for a calendar or a doc.
 google-api-python-client>=2.203.0
-google-auth>=2.63.3
+google-auth>=2.63.5
 google-auth-oauthlib>=1.5.0
 
 # macOS-only helpers imported at runtime: request_mic.py (microphone permission),

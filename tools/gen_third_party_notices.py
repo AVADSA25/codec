@@ -72,7 +72,6 @@ SAME_TEXT_AS = {
     "sentencepiece": ("fastmcp", "standard Apache-2.0 text; its wheel ships no licence file"),
     "tokenizers": ("fastmcp", "standard Apache-2.0 text; its wheel ships no licence file"),
     "mlx-whisper": ("mlx", "MIT text of the mlx project from the same ml-explore organisation; its wheel ships no licence file"),
-    "num2words": ("zeroconf", "standard LGPL-2.1 text; its wheel ships no licence file"),
     "dnspython": ("@ISC", "standard ISC text; its wheel ships no licence file"),
 }
 ISC_TEXT = """ISC License
