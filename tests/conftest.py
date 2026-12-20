@@ -96,6 +96,9 @@ if os.environ.get("CODEC_TESTS_LIVE") != "1":
 # owner's approved skills (tests that need user skills use their own tmp dirs).
 os.environ.setdefault("CODEC_USER_SKILLS_DIR", tempfile.mkdtemp(prefix="codec-test-user-skills-"))
 os.environ.setdefault("CODEC_NOTES_DIR", tempfile.mkdtemp(prefix="codec-test-notes-"))
+# The project index (codec_project_index) is rebuilt on use; keep it off ~/.codec.
+os.environ.setdefault("CODEC_PROJECT_INDEX",
+                      os.path.join(tempfile.mkdtemp(prefix="codec-test-project-index-"), "project_index.db"))
 # P-017: the bridges' main() loops write a health beat a round (codec_health); keep them off ~/.codec/health.
 os.environ.setdefault("CODEC_HEALTH_DIR", tempfile.mkdtemp(prefix="codec-test-health-"))
 # Every voice clone request touches a "last used" file (codec_tts.used_path); keep it off ~/.codec.

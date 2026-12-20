@@ -337,6 +337,15 @@ Emitted by `codec_backup` (source `codec-backup`) and `tools/codec_restore.py` (
 | `retention_cleanup` | info | `kind` (`chats` \| `clipboard` \| `photos`), `deleted`, `days` (only when something was deleted) |
 | `backup_restored` | info | `backup` (file name), `mode` (`folder` \| `live`), `items`, `files`, `ok`, or `decision: refused` when the owner did not answer 'restore' |
 
+### Project search events (2026-12, docs/PROJECT-SEARCH-DESIGN.md)
+
+Emitted by `codec_project_index.audit_line` (source `codec-project-index`). Never a question, a path, a project name or any file text.
+
+| Event | Level | Fields |
+|---|---|---|
+| `project_search` | info | `duration_ms`; extra `kind` (`search` \| `ask` \| `read` \| `tell` \| `list` \| `none`), `hits`, `chunks` (excerpts sent to the local model), `answered_locally` |
+| `project_index_refreshed` | info | `duration_ms`; extra `files_seen`, `files_read`, `files_removed` |
+
 ### Skill time limit events (2026-11, P-087)
 
 Emitted by `codec_dispatch.note_timeout` (source `codec-dispatch`, outcome `timeout`, `error_type` `SkillTimeout`); docs/SKILL-TIMEOUTS-DESIGN.md. Never the request text.
