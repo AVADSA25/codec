@@ -183,7 +183,7 @@ Fields in docs/codec-architecture.md.
 
 ## Kill switches and rollback
 
-- `OUTSIDE_APPROVALS_ENABLED=false`: every `/api/outside/...` route answers 503 `unavailable`; Gate refuses writes
+- `OUTSIDE_APPROVALS_ENABLED=false`: every caller route answers 503 `unavailable` and every owner route 404; Gate refuses writes
   (as with the broker down) until its setting points back at the broker.
 - Gate back to the broker: delete `broker_url` in `~/.gate/config.json`. The broker is not touched by this work.
 - Code: revert the PR, fast-forward, restart codec-dashboard (the owner's action).
@@ -244,10 +244,15 @@ subject 200 and text 20,000 characters, sent through the existing Gmail skill he
 | `DELETE /api/outside/callers/{name}` | | `{ok: true}` |
 
 The rp id is the request's host name (`localhost` at the Mac; an IP address cannot hold a passkey, so the page at
-127.0.0.1 says to open it at localhost). Registration on a device with no PIN set falls back to the Touch ID helper
-at the Mac. Sign counts: a stored count above 0 must grow; two zeros are accepted (synced passkeys report 0).
+127.0.0.1 says to open it at localhost). Registration needs a PIN set: with none, it is refused with code `no_pin` ("Set a PIN in Settings > Security first"). Sign counts: a stored count above 0 must grow; two zeros are accepted (synced passkeys report 0).
 
 **Pages.** The shell's Inbox draws the two new cards. Approve asks `/challenge`, calls
 `navigator.credentials.get({publicKey})`, posts `/approve`. On my phone opens `/outside/live/{id}`; At the Mac posts
 `/mac`. Settings: Security > Passkeys (add, list, remove) and Connectors > Outside callers (add gate, list, remove).
 Text goes in with `textContent`. No emoji. Tested with Node like the other shell scripts.
+
+**Build notes (20 Dec 2026).** `/use` answers `{ok, site, action}` as the broker does. `/v1/mail` answers 400
+`invalid` for a bad body (as Gate's test broker) and sends through the Gmail skill's service only while that skill
+is on; one more audit event, `outside_mail_sent` (character counts only). The outside router is registered through
+`routes/inbox.py` to keep `codec_dashboard.py` under its line cap. Kept in memory only: a pending `web_sites` write and
+the live view's cookie; a dashboard restart drops both (the handoff then needs the Mac link or a new notice).
