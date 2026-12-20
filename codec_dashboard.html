@@ -694,7 +694,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 </style>
 </head>
 <body>
-<script src="/static/codec-shell.js?v=b1006ea9" data-page="home" data-title="Today" data-status></script>
+<script src="/static/codec-shell.js?v=eb847324" data-page="home" data-title="Today" data-status></script>
 
 <!-- ── Connect your AI (first run) ─────────────────────────────────────────
      Shown until CODEC has a VERIFIED brain. A fresh paid install had no way
@@ -786,6 +786,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
     <button type="button" role="tab" aria-selected="false" data-sub="memory" id="subnav-memory" onclick="showTab('memory')">Memory</button>
     <button type="button" role="tab" aria-selected="false" data-sub="learning" id="subnav-learning" onclick="showTab('learning')">Learning</button>
     <button type="button" role="tab" aria-selected="false" data-sub="connector" id="subnav-connector" onclick="showTab('connector')">Connectors</button>
+    <button type="button" role="tab" aria-selected="false" data-sub="security" id="subnav-security" onclick="showTab('security')">Security</button>
     <button type="button" role="tab" aria-selected="false" data-sub="audit" id="subnav-audit" onclick="showTab('audit')">Audit</button>
     <a href="/cortex">Cortex</a>
   </div>
@@ -892,6 +893,12 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
         <p class="mcp-intro-sub">Apps that signed in to CODEC's MCP server with your PIN, such as Claude on the web. Revoke signs one out; the others stay signed in.</p>
         <div id="connApps" class="mcp-list"><div class="refreshing">Loading...</div></div>
       </section>
+      <!-- Outside callers (docs/GATE-HANDSHAKE-DESIGN.md section 1): static/outside-settings.js -->
+      <section class="conn-sec" aria-labelledby="connOutsideH">
+        <h2 class="mcp-intro-title" id="connOutsideH">Outside callers</h2>
+        <p class="mcp-intro-sub">Programs on this Mac that may ask you to approve a website action or to clear a check, such as Gate. Add writes the program a key of its own; Remove takes it away. A key only lets the program ask: you still approve each action with your passkey.</p>
+        <div id="connOutside" class="mcp-list"><div class="refreshing">Loading...</div></div>
+      </section>
       <section class="conn-sec" aria-labelledby="connBridgesH">
         <h2 class="mcp-intro-title" id="connBridgesH">Bridges</h2>
         <div id="connBridges" class="mcp-list"><div class="refreshing">Loading...</div></div>
@@ -912,6 +919,18 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
       <div id="connectorList" class="mcp-list">
         <div class="refreshing">Loading connectors...</div>
       </div>
+    </div>
+
+    <!-- Security (docs/GATE-HANDSHAKE-DESIGN.md section 3): the passkeys that approve website actions; static/outside-settings.js -->
+    <div class="panel" id="panel-security">
+      <section class="conn-sec" aria-labelledby="pkH">
+        <h2 class="mcp-intro-title" id="pkH">Passkeys</h2>
+        <p class="mcp-intro-sub">When a program such as Gate asks to post, comment or send on a website, you approve it with a passkey: the fingerprint on your phone, or Touch ID in Chrome at the Mac. Each address has its own passkeys, so add one on the phone and one at localhost on the Mac. Adding or removing one sends a notice to your devices.</p>
+        <p class="mcp-intro-sub" id="pkWhere"></p>
+        <div id="pkList" class="mcp-list"><div class="refreshing">Loading...</div></div>
+        <div class="mcp-state"><button type="button" class="mcp-btn mcp-btn-primary" id="pkAdd">Add a passkey on this device</button></div>
+        <p class="mcp-err" id="pkMsg" role="status" aria-live="polite" hidden></p>
+      </section>
     </div>
     <style>
     .mcp-intro{margin-bottom:16px}
@@ -1287,6 +1306,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 <script src="/static/vendor/purify.min.js"></script>
 <script src="/static/vendor/highlight.min.js"></script>
 <script src="/static/codec-md.js?v=44d1a451"></script>
+<script src="/static/outside-settings.js?v=7e8c9079"></script>
 <script>
 /* Safe storage accessors — use these, never localStorage/sessionStorage directly.
 
@@ -1425,7 +1445,7 @@ function copyText(text, btn) {
 
 // ── Tabs ──
 // Audit and Connectors live under Settings (P2.1); Cortex is its own page.
-var _SETTINGS_GROUP = { settings: 1, memory: 1, learning: 1, connector: 1, audit: 1 };
+var _SETTINGS_GROUP = { settings: 1, memory: 1, learning: 1, connector: 1, audit: 1, security: 1 };
 function showTab(id) {
   if (id === 'cortex') { window.location.href = '/cortex'; return; }
   if (!document.getElementById('panel-' + id)) id = 'chat';
@@ -1453,6 +1473,8 @@ function showTab(id) {
   if (id === 'audit') loadAudit();
   if (id === 'skills') { loadSkillReviews(); loadSkillsCatalog(); }
   if (id === 'connector') { renderConnections(); renderConnectors(); }
+  if (id === 'connector' && window.OutsideSettings) OutsideSettings.callers();
+  if (id === 'security' && window.OutsideSettings) OutsideSettings.passkeys();
   if (id === 'memory') loadMemoryPage();
   if (id === 'learning') loadLearning();
   if (id === 'settings') { loadSettings(); renderUIToggles(); loadPrompts(); loadPush(); loadVoice(); loadBriefing(); loadVersionInfo(); loadCheckin(); loadUsage(); }

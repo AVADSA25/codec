@@ -13,8 +13,126 @@
    the wake-word toggle and the notification count. The old global names stay
    (openSidePanel, applyTheme, setThemePref, setTextSize, lockSession, ...), so
    page code that calls them keeps working. Styles live in static/codec.css. */
+
+/* Outside approvals and handoffs (docs/GATE-HANDSHAKE-DESIGN.md): a program on this Mac (Gate) asks the owner
+   to approve a website action, or to clear a captcha, bot check or sign-in. These are the plain functions the
+   Inbox cards below and Settings (static/outside-settings.js) share: base64url, the WebAuthn options built from
+   the server's answers, the bodies sent back, and what each card shows. window.CodecOutside in the browser; the
+   module in Node, where the shell itself does not run (tests/test_outside_pages.py). */
+(function (root) {
+  'use strict';
+
+  // Every WebAuthn field travels as base64url without padding.
+  function b64uToBytes(s) {
+    s = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
+    s += '==='.slice(0, (4 - s.length % 4) % 4);
+    var raw = atob(s), out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function bytesToB64u(buf) {
+    var u8 = ArrayBuffer.isView(buf) ? new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength) : new Uint8Array(buf);
+    var s = '';
+    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function credList(list) {
+    return (list || []).map(function (c) { return { type: c.type || 'public-key', id: b64uToBytes(c.id) }; });
+  }
+  // navigator.credentials.get from POST /api/outside/approvals/{id}/challenge.
+  function getOptions(a) {
+    return { challenge: b64uToBytes(a.challenge), rpId: a.rp_id, allowCredentials: credList(a.allow_credentials),
+             userVerification: 'required', timeout: a.timeout_ms || 120000 };
+  }
+  // navigator.credentials.create from POST /api/passkeys/register/begin.
+  function createOptions(a) {
+    var rp = a.rp || {}, u = a.user || {};
+    return { challenge: b64uToBytes(a.challenge), rp: { id: rp.id, name: rp.name || 'CODEC' },
+             user: { id: b64uToBytes(u.id), name: u.name || 'owner', displayName: u.displayName || u.name || 'owner' },
+             pubKeyCredParams: (a.pub_key_cred_params || []).map(function (p) { return { type: p.type || 'public-key', alg: p.alg }; }),
+             excludeCredentials: credList(a.exclude_credentials),
+             authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
+             timeout: a.timeout_ms || 120000 };
+  }
+  function assertionBody(c) {
+    var r = c.response;
+    return { credential_id: bytesToB64u(c.rawId), client_data_json: bytesToB64u(r.clientDataJSON),
+             authenticator_data: bytesToB64u(r.authenticatorData), signature: bytesToB64u(r.signature) };
+  }
+  function registrationBody(c) {
+    var r = c.response, key = typeof r.getPublicKey === 'function' ? r.getPublicKey() : null;
+    if (!key) throw new Error('This browser did not hand over the passkey\'s public key. Use Chrome or Safari.');
+    return { credential_id: bytesToB64u(c.rawId), client_data_json: bytesToB64u(r.clientDataJSON),
+             authenticator_data: bytesToB64u(r.getAuthenticatorData()), public_key: bytesToB64u(key),
+             public_key_algorithm: r.getPublicKeyAlgorithm() };
+  }
+  // A passkey needs a host name. At 127.0.0.1 the same page at localhost works; another address has no fix here.
+  function hostProblem(loc, path) {
+    var h = String(loc.hostname || '');
+    if (/^127\./.test(h) || h === '[::1]' || h === '::1') {
+      return { text: 'Passkeys need the name localhost, not 127.0.0.1. Open CODEC at localhost on this Mac and try again.',
+               link: { href: loc.protocol + '//localhost' + (loc.port ? ':' + loc.port : '') + (path || '/'), label: 'Open at localhost' } };
+    }
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(h) || h.charAt(0) === '[') {
+      return { text: 'Passkeys need a name, not a number. Open CODEC at localhost on the Mac, or at its usual address on the phone.' };
+    }
+    return null;
+  }
+  // What the browser's refusal means. what: 'approve' or 'add'.
+  function passkeyError(e, what) {
+    var none = what === 'add' ? ' No passkey was added.' : ' Nothing was approved.';
+    var n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'AbortError') return 'Cancelled, or the passkey prompt timed out.' + none;
+    if (n === 'InvalidStateError') return 'This device already has a CODEC passkey for this address.' + none;
+    if (n === 'SecurityError') return 'This address cannot use passkeys. Open CODEC at localhost on the Mac, or at its usual address on the phone.' + none;
+    if (n === 'NotSupportedError') return 'This browser cannot make that kind of passkey.' + none;
+    return ((e && e.message) || 'The passkey did not answer.') + none;
+  }
+  var NO_PASSKEY = { text: 'No passkey yet. Add one in Settings > Security > Passkeys, then approve again.',
+                     link: { href: '/#security', label: 'Open Settings' } };
+  // A refusal from CODEC's own routes ({error, code}), in plain words.
+  function refusal(e) {
+    var c = e && e.code, m = String((e && e.message) || '');
+    if (c === 'no_passkey' || /add a passkey/i.test(m)) return NO_PASSKEY;
+    if (c === 'expired' || (e && e.status === 410)) return { text: 'Time is up: this request has expired.' };
+    if (c === 'denied') return { text: 'This request was declined.' };
+    if (c === 'used') return { text: 'This request was already used.' };
+    if (c === 'unknown') return { text: 'CODEC no longer knows this request.' };
+    return { text: m || 'Something went wrong. Try again.' };
+  }
+
+  var WALLS = { captcha: 'a captcha', challenge: 'a bot check', login: 'a sign-in' };
+  // What an outside_approval or outside_handoff card shows: title, text, meta lines and buttons (act, label).
+  function cardParts(it) {
+    if (it.kind === 'outside_approval') {
+      var title = it.title || (it.caller || 'A program') + ' wants your approval';
+      var meta = ['Site: ' + (it.site || 'not given'), 'Action: ' + (it.action || 'not given')];
+      if (it.asked_by) meta.push('Asked by: ' + it.asked_by + ' (as the program says; not checked)');
+      return { title: title, text: it.body && title.indexOf(it.body) < 0 ? it.body : '', meta: meta,
+               acts: [{ act: 'outside_approve', label: 'Approve', primary: true }, { act: 'outside_decline', label: 'Decline' }] };
+    }
+    var wall = WALLS[it.wall] || 'a check', acts = [];
+    if (it.live !== false) acts.push({ act: 'link', label: 'On my phone', primary: true, href: '/outside/live/' + encodeURIComponent(it.handoff_id || '') });
+    acts.push({ act: 'outside_mac', label: 'At the Mac', primary: !acts.length });
+    return { title: it.title || (it.site || 'A website') + ' needs you: ' + wall,
+             text: 'Clear ' + wall + ' so the run can go on, on your phone or in a window on the Mac.',
+             meta: it.site ? ['Site: ' + it.site] : [], acts: acts };
+  }
+  // The ISO time the card counts down to, from expires_in (seconds) at the poll.
+  function deadline(it, now) {
+    return it.expires_in == null ? '' : new Date(now + Math.max(0, +it.expires_in || 0) * 1000).toISOString();
+  }
+
+  var api = { b64uToBytes: b64uToBytes, bytesToB64u: bytesToB64u, getOptions: getOptions, createOptions: createOptions,
+              assertionBody: assertionBody, registrationBody: registrationBody, hostProblem: hostProblem,
+              passkeyError: passkeyError, refusal: refusal, cardParts: cardParts, deadline: deadline };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.CodecOutside = api;
+})(this);
+
 (function () {
   'use strict';
+  if (typeof document === 'undefined') return;  // Node loads this file for CodecOutside only
 
   var script = document.currentScript;
   var ds = (script && script.dataset) || {};
@@ -1076,6 +1194,7 @@
   }
   function inboxCard(it) {
     if (it.kind === 'question') return questionCard(it);
+    if (it.kind === 'outside_approval' || it.kind === 'outside_handoff') return outsideCard(it);
     var el = document.createElement('article');
     el.className = 'cs-ib cs-ib-' + it.kind + (it.read ? '' : ' cs-ib-unread') + (it.dangerous ? ' cs-ib-danger' : '');
     el.setAttribute('data-id', it.id);
@@ -1165,6 +1284,8 @@
         inboxRender();
       }).catch(function () { b.disabled = false; });
       if (!it.read) inboxMarkRead([it.id]);
+    } else if (/^outside_/.test(act)) {
+      outsideAct(act, it, b);
     } else if (act === 'run') {
       var a = (it.actions || [])[+b.getAttribute('data-i')];
       if (!a) return;
@@ -1180,6 +1301,96 @@
       ask({ title: 'Grant this permission?', message: 'Agent ' + (it.agent_id || '') + ' may then use: ' + what +
             '. It applies to this agent only.', confirm: 'Grant' }).then(function (ok) { if (ok) go(); });
     }
+  }
+
+  // ── Outside approvals and handoffs (docs/GATE-HANDSHAKE-DESIGN.md) ─────────
+  // Approve asks the server for a challenge, the browser for the passkey, then posts the assertion.
+  // A card's last message is kept by item id, so the 5-second redraw does not wipe it.
+  var OUT = window.CodecOutside, OUTSIDE_MSG = {};
+  function mk(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function outsideStatus(st, m) {
+    st.className = 'cs-q-status' + (m && m.err ? ' err' : '');
+    st.textContent = m ? m.text : '';
+    if (m && m.link) {
+      var a = mk('a', '', m.link.label);
+      a.href = m.link.href;
+      a.addEventListener('click', inboxClose);
+      st.appendChild(document.createTextNode(' '));
+      st.appendChild(a);
+    }
+  }
+  function outsideCard(it) {
+    var p = OUT.cardParts(it), el = mk('article', 'cs-ib cs-ib-' + it.kind), head = mk('div', 'cs-ib-head');
+    el.setAttribute('data-id', it.id);
+    head.appendChild(mk('span', 'cs-ib-title', p.title));
+    if (it.expires_in != null) {
+      var left = mk('span', 'cs-ib-when cs-q-left');
+      left.setAttribute('data-deadline', OUT.deadline(it, Date.now()));
+      head.appendChild(left);
+    }
+    el.appendChild(head);
+    if (p.text) el.appendChild(mk('p', 'cs-ib-text', p.text));
+    p.meta.forEach(function (m) { el.appendChild(mk('p', 'cs-ib-meta', m)); });
+    var acts = mk('div', 'cs-ib-acts');
+    p.acts.forEach(function (a) {
+      var b = mk(a.href ? 'a' : 'button', 'cs-dbtn' + (a.primary ? ' cs-dbtn-primary' : ''), a.label);
+      if (a.href) b.href = a.href; else b.type = 'button';
+      b.setAttribute('data-act', a.act);
+      acts.appendChild(b);
+    });
+    el.appendChild(acts);
+    var st = mk('p', 'cs-q-status');
+    st.setAttribute('role', 'status');
+    st.setAttribute('aria-live', 'polite');
+    outsideStatus(st, OUTSIDE_MSG[it.id]);
+    el.appendChild(st);
+    setTimeout(qTick, 0);  // the time left counts down with the question cards'
+    return el;
+  }
+  function outsideAct(act, it, b) {
+    var say = function (m) {  // every copy of the card: the drawer and Today's Needs you
+      OUTSIDE_MSG[it.id] = m;
+      document.querySelectorAll('.cs-ib').forEach(function (c) {
+        var st = c.getAttribute('data-id') === it.id && c.querySelector('.cs-q-status');
+        if (st) outsideStatus(st, m);
+      });
+    };
+    var fail = function (e) { var r = OUT.refusal(e); say({ text: r.text, link: r.link, err: true }); };
+    var run;
+    b.disabled = true;
+    if (act === 'outside_decline') {
+      run = postJSON('/api/outside/approvals/' + encodeURIComponent(it.approval_id) + '/decline', {})
+        .then(function () { say({ text: 'Declined.' }); toast('Declined.'); }, fail);
+    } else if (act === 'outside_mac') {
+      run = postJSON('/api/outside/handoffs/' + encodeURIComponent(it.handoff_id) + '/mac', {})
+        .then(function () { say({ text: 'A window is opening on the Mac. Clear the check there.' }); }, fail);
+    } else {
+      run = outsideApprove(it, say, fail);
+    }
+    run.then(function () { b.disabled = false; pollInbox(); });
+  }
+  function outsideApprove(it, say, fail) {
+    var bad = OUT.hostProblem(location, '/#inbox=needs_you');
+    if (bad) { say({ text: bad.text, link: bad.link, err: true }); return Promise.resolve(); }
+    if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) {
+      say({ text: 'This browser cannot use passkeys here. Use Chrome on the phone, or Chrome at localhost on the Mac.', err: true });
+      return Promise.resolve();
+    }
+    var base = '/api/outside/approvals/' + encodeURIComponent(it.approval_id);
+    say({ text: 'Confirm with your passkey...' });
+    return postJSON(base + '/challenge', {}).then(function (a) {
+      if (!a || !a.allow_credentials || !a.allow_credentials.length) throw { code: 'no_passkey' };
+      return navigator.credentials.get({ publicKey: OUT.getOptions(a) }).then(null, function (e) {
+        throw new Error(OUT.passkeyError(e, 'approve'));
+      });
+    }).then(function (cred) {
+      return postJSON(base + '/approve', OUT.assertionBody(cred));
+    }).then(function () { say({ text: 'Approved, for this one action.' }); toast('Approved.'); }, fail);
   }
 
   // ── One card for an ask_user question (P3.2): the Inbox and Home's Flash panel both use it ──
@@ -1299,7 +1510,12 @@
     var h = csrf({ 'Content-Type': 'application/json' });
     return fetch(url, { method: 'POST', headers: h, body: JSON.stringify(data || {}) }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
-        if (!r.ok) throw new Error(errText(d, r.status));
+        if (!r.ok) {
+          var e = new Error(errText(d, r.status));
+          e.status = r.status;
+          e.code = d && d.code;  // {error, code} from the outside-approval routes
+          throw e;
+        }
         return d;
       });
     });

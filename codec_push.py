@@ -72,6 +72,12 @@ KINDS: Dict[str, Tuple[Optional[str], str, str, str, int, str]] = {
     "vibe_question": ("questions", "Vibe has a question for you", "Tap to answer it.", "/vibe", 600, "high"),
     "vibe_done": ("agents", "A Vibe run has ended", "Open its project in Vibe to see the report.", "/vibe",
                   86400, "normal"),
+    # Outside approvals and handoffs (docs/GATE-HANDSHAKE-DESIGN.md): never a site or a sentence.
+    "outside_approval": ("approvals", "A website action needs your approval", "Tap to see it.", "/#inbox",
+                         600, "high"),
+    "outside_handoff": ("approvals", "A website needs you", "Tap to clear it.", "/#inbox", 600, "high"),
+    "passkey_changed": (None, "A passkey was added or removed", "Check Settings > Security if it was not you.",
+                        "/#settings", 86400, "high"),
     "test": (None, "Notifications are on", "CODEC can reach this device.", "/", 300, "normal"),
 }
 

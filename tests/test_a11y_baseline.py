@@ -105,7 +105,7 @@ def test_tabs_and_pressed_states():
     # Schedules, Activity, Heartbeat, History (P3.2 moved Reports to the Inbox) and Notes (2026-10)
     assert '<div class="tabs" role="tablist"' in tasks and tasks.count('role="tab" aria-selected=') == 5
     assert tasks.count('role="tabpanel"') == 5 and "setAttribute('aria-selected', 'true');" in tasks
-    assert PAGES["codec_dashboard.html"].count('role="tab" aria-selected="false" data-sub=') == 5
+    assert PAGES["codec_dashboard.html"].count('role="tab" aria-selected="false" data-sub=') == 6
     assert "b.setAttribute('aria-pressed', String(!!on));  // P2.13" in SHELL
     assert "b.setAttribute('aria-pressed', String(st.textContent.trim() === 'ON'));" in SHELL
 

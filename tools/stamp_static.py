@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-STAMPED = ("codec.css", "codec-md.js", "codec-shell.js", "vibe-files.js", "vibe-projects.js", "vibe-agent.js", "vibe-chat.js", "vibe-panes.js", "notes.js", "voice-audio.js", "auto.js")
+STAMPED = ("codec.css", "codec-md.js", "codec-shell.js", "vibe-files.js", "vibe-projects.js", "vibe-agent.js", "vibe-chat.js", "vibe-panes.js", "notes.js", "voice-audio.js", "auto.js", "outside-settings.js", "outside-live.js")
 
 
 def versions() -> dict:
@@ -35,7 +35,8 @@ def stamp(text: str, vers: dict) -> str:
 def main(check: bool) -> int:
     vers = versions()
     stale = []
-    for page in sorted(REPO.glob("codec_*.html")):
+    # The root pages, plus the outside live view page that /outside/live/{id} sends as it is.
+    for page in sorted(REPO.glob("codec_*.html")) + [REPO / "static" / "outside-live.html"]:
         old = page.read_text()
         new = stamp(old, vers)
         if new != old:

@@ -515,6 +515,7 @@ CHAT_SKILL_ALLOWLIST = {
     "system", "network_info", "memory_search", "time",
     "timer", "translate", "file_search", "notes",
     "projects",  # read-only knowledge of the owner's projects (never MCP)
+    "web_sites",  # Gate's sites; a write waits for the owner's passkey in the Inbox (never MCP or bridges)
     "reminders", "clipboard", "password_generator",
     "qr_generator", "json_formatter", "pomodoro",
     # Terminal / shell (goes through is_dangerous safety check)

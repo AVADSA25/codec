@@ -20,6 +20,10 @@ from fastapi.responses import JSONResponse
 from routes import _shared
 
 router = APIRouter()
+# Outside approvals and handoffs (routes/outside.py) ride on this router: their cards live in this Inbox,
+# and codec_dashboard.py is held under 1,400 lines (tests/test_route_extractions.py).
+from routes.outside import router as _outside_router  # noqa: E402
+router.include_router(_outside_router)
 
 PREVIEW = 300        # characters of text in the list; the item route gives the rest
 MAX_LISTED = 150     # newest notification items listed (needs-you items always are)
@@ -207,13 +211,22 @@ def _notification_items(notifs: list) -> list:
     return out
 
 
+def _outside() -> list:
+    """Outside approvals and handoffs (docs/GATE-HANDSHAKE-DESIGN.md); a broken store never breaks the Inbox."""
+    try:
+        import codec_outside
+        return codec_outside.inbox_items()
+    except Exception:
+        return []
+
+
 @router.get("/api/inbox")
 async def inbox():
     """Every item, newest first, with counts for the badge and the filters."""
     notif_items = _notification_items(_shared._load_notifications())
     needs = [i for i in notif_items if i["group"] == "needs_you"]
     rest = [i for i in notif_items if i["group"] != "needs_you"][:MAX_LISTED]
-    items = sorted(_approvals() + _questions() + needs, key=lambda i: i["at"], reverse=True) + rest
+    items = sorted(_approvals() + _questions() + _outside() + needs, key=lambda i: i["at"], reverse=True) + rest
     counts = {"needs_you": sum(1 for i in items if i["group"] == "needs_you")}
     for g in ("reports", "agents", "suggestions"):
         counts[g] = sum(1 for i in notif_items if i["group"] == g and not i["read"])

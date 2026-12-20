@@ -334,6 +334,29 @@ def _isolate_usage_stores() -> None:
 _isolate_usage_stores()
 
 
+def _isolate_outside() -> None:
+    """Keep the suite off the owner's outside approvals, handoffs, callers and passkeys
+    (docs/GATE-HANDSHAKE-DESIGN.md). GET /api/inbox lists the approvals and handoffs, so
+    every inbox test would read ~/.codec/outside_*.json. Tests that need a store point it
+    at their own tmp path. Done at conftest import time, like `_isolate_audit_log`."""
+    tmp = Path(tempfile.mkdtemp(prefix="codec-test-outside-"))
+    try:
+        import codec_outside
+        codec_outside.CALLERS_PATH = str(tmp / "outside_callers.json")
+        codec_outside.APPROVALS_PATH = str(tmp / "outside_approvals.json")
+        codec_outside.HANDOFFS_PATH = str(tmp / "outside_handoffs.json")
+    except Exception:
+        pass
+    try:
+        import codec_passkeys
+        codec_passkeys.STORE_PATH = str(tmp / "passkeys.json")
+    except Exception:
+        pass
+
+
+_isolate_outside()
+
+
 def _isolate_backups() -> None:
     """Keep the suite away from the owner's backups and retention (D-38, docs/BACKUP-RETENTION-DESIGN.md).
 
