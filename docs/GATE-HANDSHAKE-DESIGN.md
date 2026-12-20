@@ -200,3 +200,54 @@ Fields in docs/codec-architecture.md.
 - Inbox items and pushes: the push carries no site or sentence.
 - Live view proxy: only the set origin, only an open handoff, closes with it, frames never written.
 - `web_sites`: fixed argv, `--as codec`, unknown sites refused, time limit.
+
+## Appendix: interfaces for the build (20 Dec 2026)
+
+Fixed so the server, the pages and Gate can be built at the same time. Paths are on the dashboard (127.0.0.1:8090).
+
+**Modules (server).** `codec_outside.py` (callers, approvals, handoffs, digest, limits, stores, mail),
+`codec_passkeys.py` (challenges, register, verify), `codec_outside_live.py` (live-view proxy client),
+`routes/outside.py` (every route below), `skills/web_sites.py`. Inbox items in `routes/inbox.py`, push kinds in
+`codec_push.KINDS`. `/api/outside/v1/` is a public prefix in the auth middleware; each of its routes checks loopback,
+no `Origin`, and the caller key itself.
+
+**Caller routes** (section 2) plus `POST /api/outside/v1/mail` `{subject, text}` -> `{ok: true}`: plain text only,
+subject 200 and text 20,000 characters, sent through the existing Gmail skill helpers to the one address in
+`config.json:outside.callers.<name>.mail_to` (none set: 403 `refused`), 5 a day per caller.
+
+**Inbox items** (`GET /api/inbox`, group `needs_you`):
+
+```
+{id: "outside_approval_<id>", kind: "outside_approval", approval_id, caller, site, action, asked_by,
+ title, body (the sentence), created, at, expires_in}
+{id: "outside_handoff_<id>", kind: "outside_handoff", handoff_id, caller, site, wall, title, created, at,
+ expires_in, live: true|false}
+```
+
+**Owner routes** (session cookie checked in the route; internal token and Bearer refused with 403):
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/outside/approvals/{id}/challenge` | `{}` | `{challenge, rp_id, allow_credentials: [{id, type: "public-key"}], timeout_ms, user_verification: "required"}` (base64url) |
+| `POST /api/outside/approvals/{id}/approve` | `{credential_id, client_data_json, authenticator_data, signature}` (base64url) | `{status: "approved"}`; 400/403 `{error, code}` |
+| `POST /api/outside/approvals/{id}/decline` | `{}` | `{status: "declined"}` |
+| `POST /api/outside/handoffs/{id}/mac` | `{}` | `{ok: true}` |
+| `GET /outside/live/{id}` | | the viewer page (`static/outside-live.html` + `static/outside-live.js`) |
+| `GET /api/outside/live/{id}/frames` | | `text/event-stream`, the live view's frames passed through |
+| `POST /api/outside/live/{id}/{tap,type,key,scroll,done,abandon}` | the live view's own bodies | the live view's answer |
+| `GET /api/passkeys` | | `{passkeys: [{id, name, origin, added_at, last_used}], rp_id}` |
+| `POST /api/passkeys/register/begin` | `{name, pin}` | `{challenge, rp: {id, name}, user: {id, name, displayName}, pub_key_cred_params: [{type, alg: -7}, {type, alg: -257}], exclude_credentials, timeout_ms}` |
+| `POST /api/passkeys/register/finish` | `{credential_id, client_data_json, authenticator_data, public_key (SPKI), public_key_algorithm}` | `{ok: true, id}` |
+| `DELETE /api/passkeys/{id}` | | `{ok: true}` |
+| `GET /api/outside/callers` | | `{callers: [{name, added_at, key_file}], known: ["gate"]}` |
+| `POST /api/outside/callers` | `{name}` | `{ok: true, key_file}` (known names only; writes the key file 0600, keeps the hash) |
+| `DELETE /api/outside/callers/{name}` | | `{ok: true}` |
+
+The rp id is the request's host name (`localhost` at the Mac; an IP address cannot hold a passkey, so the page at
+127.0.0.1 says to open it at localhost). Registration on a device with no PIN set falls back to the Touch ID helper
+at the Mac. Sign counts: a stored count above 0 must grow; two zeros are accepted (synced passkeys report 0).
+
+**Pages.** The shell's Inbox draws the two new cards. Approve asks `/challenge`, calls
+`navigator.credentials.get({publicKey})`, posts `/approve`. On my phone opens `/outside/live/{id}`; At the Mac posts
+`/mac`. Settings: Security > Passkeys (add, list, remove) and Connectors > Outside callers (add gate, list, remove).
+Text goes in with `textContent`. No emoji. Tested with Node like the other shell scripts.
