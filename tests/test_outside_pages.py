@@ -220,7 +220,7 @@ def test_settings_plain_functions():
 
 def test_settings_wiring():
     for needle in ('data-sub="security"', 'id="panel-security"', 'id="pkList"', 'id="pkAdd"', 'id="connOutside"',
-                   '<script src="/static/outside-settings.js"></script>', "security: 1 }",
+                   '<script src="/static/outside-settings.js?v=', "security: 1 }",
                    "if (id === 'security' && window.OutsideSettings) OutsideSettings.passkeys();",
                    "if (id === 'connector' && window.OutsideSettings) OutsideSettings.callers();"):
         assert needle in DASH, needle
