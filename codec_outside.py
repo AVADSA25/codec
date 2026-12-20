@@ -504,8 +504,8 @@ def send_mail(caller: str, body: dict) -> dict:
     subject, text = body.get("subject"), body.get("text")
     if not isinstance(subject, str) or not subject.strip() or len(subject) > MAX_SUBJECT or _ONE_LINE_BAD.search(subject):
         raise Refused("invalid", f"the subject must be one line of 1 to {MAX_SUBJECT} characters")
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
-        raise Refused("invalid", f"the text must be 1 to {MAX_TEXT} characters")
+    if not isinstance(text, str) or len(text) > MAX_TEXT:      # empty is fine, as Gate's fake broker takes it
+        raise Refused("invalid", f"the text must be at most {MAX_TEXT} characters")
     to = caller_settings(caller).get("mail_to", "").strip()
     if not _EMAIL.fullmatch(to):
         raise Refused("refused", "no mail address is set for this caller")

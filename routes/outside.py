@@ -153,8 +153,8 @@ async def caller_mail(request: Request):
     try:
         body = await _caller_body(request)
         return await asyncio.to_thread(codec_outside.send_mail, caller, body)
-    except Refused as exc:
-        return _refusal(exc.code, str(exc))
+    except Refused as exc:      # a bad body is 400 here, as Gate's fake broker answers it; the code is what Gate reads
+        return _refusal(exc.code, str(exc), 400 if exc.code == "invalid" else 403)
 
 
 # ── owner routes ────────────────────────────────────────────────────────────

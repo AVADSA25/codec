@@ -310,7 +310,8 @@ def test_mail_goes_only_to_the_set_address_five_a_day(outside, tmp_path, monkeyp
     assert r.json()["code"] == "rate"
     for bad in ({"subject": "", "text": "x"}, {"subject": "a\nb", "text": "x"}, {"subject": "s" * 201, "text": "x"},
                 {"subject": "s", "text": "x" * 20001}, {"subject": "s"}):
-        assert outside.client.post("/api/outside/v1/mail", json=bad, headers=outside.headers).json()["code"] == "invalid"
+        r = outside.client.post("/api/outside/v1/mail", json=bad, headers=outside.headers)
+        assert r.status_code == 400 and r.json()["code"] == "invalid"      # as Gate's fake broker answers it
 
 
 def test_mail_refused_when_the_gmail_skill_is_off(monkeypatch):
