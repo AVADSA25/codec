@@ -95,7 +95,7 @@ def sent(phone):
 def test_three_vibe_kinds_with_fixed_short_lines_on_the_existing_switches():
     assert {k: v for k, v in codec_push.KINDS.items() if k.startswith("vibe")} == VIBE
     assert set(codec_push.KINDS) == {"approval", "question", "briefing", "agent_done", "agent_blocked", "agent_stopped",
-                                     "test", *VIBE}
+                                     "outside_approval", "outside_handoff", "passkey_changed", "test", *VIBE}
     assert codec_push.SWITCHES == ("approvals", "questions", "briefing", "agents")      # no new switch
     for kind, (switch, title, body, url, ttl, urgency) in VIBE.items():
         assert switch in codec_push.SWITCHES and url == "/vibe"
