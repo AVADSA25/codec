@@ -271,6 +271,26 @@ Emitted by `codec_session` (docs/SESSION-PHONE-APPROVALS-DESIGN.md), source `cod
 |---|---|
 | `session_approval_decision` | `decision` (`allowed`\|`denied`), `decided_by` (`phone`\|`mac`\|`both`\|`none`), `reason` (`allow`\|`deny`\|`reply`\|`closed`\|`timeout`), `phone` (`asked`\|`disabled`\|`error`), `dangerous`, `cmd_hash`, `pending_question_id` |
 
+### Outside approvals, handoffs and passkeys (2026-12, docs/GATE-HANDSHAKE-DESIGN.md)
+
+Emitted by `codec_outside` and `codec_outside_live` (source `codec-outside`) and `codec_passkeys` (source `codec-passkeys`, level warning). Ids are cut to their first 8 hex (`approval`, `handoff`) or 16 characters (`credential`). Never the sentence, the params, a link, a token, a key, a frame, a mail subject or text.
+
+| Event | extra fields |
+|---|---|
+| `outside_caller_added` | `caller` |
+| `outside_caller_removed` | `caller` |
+| `outside_approval_requested` | `caller`, `approval`, `check` (first 8 hex of the digest), `site`, `action` |
+| `outside_approval_approved` | `approval`, `credential` (the passkey that signed) |
+| `outside_approval_declined` | `approval` |
+| `outside_approval_used` | `caller`, `approval` |
+| `outside_approval_refused` | `caller` (none for the owner's tap), `approval`, `step` (`request`\|`use`\|`approve`\|`passkey`), `code` (`pending`\|`denied`\|`expired`\|`used`\|`mismatch`\|`unknown`\|`rate`\|`refused`\|`invalid`\|`unavailable`, or a passkey code: `no_passkey`\|`unknown_key`\|`challenge`\|`origin`\|`rp_id`\|`uv`\|`signature`\|`sign_count`); level warning, outcome denied |
+| `outside_handoff_opened` | `caller`, `handoff`, `site`, `wall` (`captcha`\|`challenge`\|`login`), `live` (bool: the notice carried live-view links) |
+| `outside_handoff_closed` | `handoff`, `how` (`mac`\|`done`\|`abandon`\|`gone`) |
+| `outside_live_opened` | `handoff` (the phone link was traded for the live view's cookie) |
+| `outside_mail_sent` | `caller`, `subject_chars`, `text_chars` |
+| `passkey_added` | `credential`, `rp_id`, `alg` (-7 or -257) |
+| `passkey_removed` | `credential` |
+
 ### Crew shell and custom-agent tool events (2026-10, P-030 parts 2-4)
 
 Emitted by `codec_agents` (docs/CREW-SHELL-SANDBOX-DESIGN.md), source `codec-agents`, transport `crew`. Lengths, counts and reasons only: never the command text or a dropped tool name. An owner approval or refusal of a flagged command is the `local_consent_decision` line above; a refusal by the tool itself is `shell_blocked`. A command that runs gets no extra line: the agent's existing `tool_call` / `tool_result` lines cover it (`tool_call` still keeps the first 200 characters of every tool's input, the shell command included: an open follow-up, see the design doc).
