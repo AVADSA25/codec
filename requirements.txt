@@ -16,7 +16,7 @@ py-key-value-aio[keyring]>=0.5.0
 # Previously undeclared runtime deps — the TOTP setup/confirm/verify endpoints
 # import these lazily; without them the 2FA flow 500s in production.
 pyotp>=2.12.5
-qrcode[pil]>=8.2
+qrcode[pil]>=8.3.1
 
 # Security floors for transitive / runtime deps (Fix #6, re-audit dependency
 # pass). These pin the advisory-safe minor so a fresh `pip install -r` is
