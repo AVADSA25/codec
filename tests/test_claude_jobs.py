@@ -215,6 +215,16 @@ def test_vibe_busy_starts_nothing(jobs, monkeypatch):
     assert job["state"] == "failed" and "busy" in job["last"] and jobs.started == []
 
 
+def test_a_build_the_owner_deleted_since_is_said_plainly(jobs, monkeypatch):
+    job = ended(jobs, start(jobs, action="vibe", request="a tip calculator"))
+
+    def gone(pid, run):
+        raise vp.VibeError(404, "No such project")
+    monkeypatch.setattr(va, "get_run", gone)
+    r = jobs.client.get("/api/claude/jobs/" + job["id"])
+    assert r.status_code == 200 and "cannot find it" in r.json()["job"]["last"]
+
+
 def test_an_image_is_a_link_not_a_picture(jobs):
     job = ended(jobs, start(jobs, action="image", request="a red boat"))
     assert jobs.started == [("image", {"prompt": "a red boat", "count": 1})]

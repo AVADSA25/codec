@@ -272,7 +272,10 @@ def view(job_id) -> dict:
     elif job["state"] in ("declined", "expired"):
         out["last"] = "The owner did not allow it. Nothing was started. Do not ask again unless the owner tells you to."
     elif job["ref"] and not job["error"]:
-        out.update(_look(job))
+        try:
+            out.update(_look(job))
+        except Exception:                       # the owner deleted it since, for example a Vibe project
+            out["last"] = "CODEC cannot find it any more."
     return out
 
 
