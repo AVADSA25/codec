@@ -1091,3 +1091,10 @@ def dismiss_proactive(body: ProactiveDismissBody):
         return {"pattern_id": body.pattern_id, "dismissed_scope": body.scope}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# Long jobs Claude asks for over MCP (docs/AUTO-EVERYTHING-DESIGN.md, part 2). Mounted here, because
+# codec_dashboard.py is at its line limit (tests/test_route_extractions.py).
+from routes.claude_jobs import router as _claude_jobs_router  # noqa: E402
+
+router.include_router(_claude_jobs_router)
