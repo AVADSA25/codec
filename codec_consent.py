@@ -107,6 +107,16 @@ def is_destructive_skill(tool_name, registry=None) -> bool:
     return tool_name in _DESTRUCTIVE_BUILTINS
 
 
+CONSENT_SHOWN_CHARS = 1500
+
+
+def _shown(text) -> str:
+    """What the owner sees of a request: up to CONSENT_SHOWN_CHARS, and how much more there is."""
+    text = str(text or "")
+    more = len(text) - CONSENT_SHOWN_CHARS
+    return text if more <= 0 else f"{text[:CONSENT_SHOWN_CHARS]} [... {more} more characters not shown]"
+
+
 def chat_consent_ok(tool_name, query, *, registry=None) -> bool:
     """Chat path (A2): a destructive skill requires explicit consent via the
     existing AskUserQuestion PWA panel (Phase 1 Step 3 §1.7 — literal verb-match;
@@ -123,7 +133,7 @@ def chat_consent_ok(tool_name, query, *, registry=None) -> bool:
         import codec_ask_user
         answer = codec_ask_user.ask(
             f"CODEC wants to run the '{tool_name}' skill — a destructive / "
-            f"high-power operation — for: {(query or '')[:200]}",
+            f"high-power operation — for: {_shown(query)}",
             destructive=True,
             asked_from="chat",
             tool_name=tool_name,

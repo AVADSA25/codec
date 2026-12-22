@@ -1,5 +1,5 @@
 {
- "_note": "Made-up requests for tools/auto_route_eval.py (docs/AUTO-MODE-DESIGN.md). No personal data.",
+ "_note": "Made-up requests for tools/auto_route_eval.py (docs/AUTO-MODE-DESIGN.md, docs/AUTO-EVERYTHING-DESIGN.md from the 61st on). No personal data.",
  "cases": [
   {
    "text": "what's the weather in Chiang Mai tomorrow",
@@ -372,6 +372,199 @@
   {
    "text": "how many days are there in a leap year",
    "kind": "answer"
+  },
+  {
+   "text": "draw a red fox in watercolour style",
+   "kind": "image"
+  },
+  {
+   "text": "create an image of a long wooden table on a beach at sunset",
+   "kind": "image"
+  },
+  {
+   "text": "make this photo look like an oil painting",
+   "kind": "image",
+   "files": [
+    "terrace.jpg"
+   ]
+  },
+  {
+   "text": "how do I take better photos of food",
+   "kind": "answer"
+  },
+  {
+   "text": "build me a small web page with a tip calculator",
+   "kind": "vibe"
+  },
+  {
+   "text": "write a python script that renames the photos in a folder by date",
+   "kind": "vibe"
+  },
+  {
+   "text": "make a snake game I can play in the browser",
+   "kind": "vibe"
+  },
+  {
+   "text": "change the title of this page to Summer Menu and make the buttons green",
+   "kind": "vibe",
+   "files": [
+    "index.html"
+   ]
+  },
+  {
+   "text": "what does a try except block do in python",
+   "kind": "answer"
+  },
+  {
+   "text": "what are the three cheapest dishes",
+   "kind": "answer",
+   "files": [
+    "menu.pdf"
+   ]
+  },
+  {
+   "text": "sum this up in five lines",
+   "kind": "answer",
+   "files": [
+    "contract.docx"
+   ]
+  },
+  {
+   "text": "what does it say on this label",
+   "kind": "answer",
+   "files": [
+    "label.jpg"
+   ]
+  },
+  {
+   "text": "translate this to french",
+   "kind": "answer",
+   "files": [
+    "notes.txt"
+   ]
+  },
+  {
+   "text": "research these suppliers on the web and write a full report",
+   "kind": "crew",
+   "files": [
+    "suppliers.csv"
+   ],
+   "names": [
+    "deep_research",
+    "competitor_analysis"
+   ]
+  },
+  {
+   "text": "which window is in front right now",
+   "kind": "skill",
+   "names": [
+    "active_window"
+   ]
+  },
+  {
+   "text": "verify the audit log",
+   "kind": "skill",
+   "names": [
+    "audit_verify"
+   ]
+  },
+  {
+   "text": "how many unread notifications do I have",
+   "kind": "skill",
+   "names": [
+    "notification_reader"
+   ]
+  },
+  {
+   "text": "open https://example.com and tell me what it says",
+   "kind": "skill",
+   "names": [
+    "web_fetch"
+   ],
+   "web": true
+  },
+  {
+   "text": "sort my unread emails by importance",
+   "kind": "skill",
+   "names": [
+    "email_triage"
+   ]
+  },
+  {
+   "text": "remember that my coffee machine is a two group model",
+   "kind": "skill",
+   "names": [
+    "memory_save"
+   ]
+  },
+  {
+   "text": "add entity HQ = head office",
+   "kind": "skill",
+   "names": [
+    "memory_entities"
+   ]
+  },
+  {
+   "text": "say good morning everyone out loud",
+   "kind": "skill",
+   "names": [
+    "tts_say"
+   ]
+  },
+  {
+   "text": "write a file ~/Desktop/shopping.txt with limes, rice and eggs",
+   "kind": "skill",
+   "names": [
+    "file_write"
+   ]
+  },
+  {
+   "text": "send an imessage to +1 555 0100: I will be ten minutes late",
+   "kind": "skill",
+   "names": [
+    "imessage_send"
+   ]
+  },
+  {
+   "text": "switch CODEC to a smaller AI model",
+   "kind": "page",
+   "names": [
+    "models"
+   ]
+  },
+  {
+   "text": "compare the answers of two AI models on the same question",
+   "kind": "page",
+   "names": [
+    "compare"
+   ]
+  },
+  {
+   "text": "what's the weather tomorrow in Lisbon",
+   "kind": "skill",
+   "names": [
+    "weather"
+   ],
+   "files": [
+    "menu.pdf"
+   ],
+   "asked": true
+  },
+  {
+   "text": "now translate it to spanish",
+   "kind": "answer",
+   "files": [
+    "menu.pdf"
+   ],
+   "asked": true
+  },
+  {
+   "text": "and which one is the most expensive",
+   "kind": "answer",
+   "files": [
+    "prices.csv"
+   ],
+   "asked": true
   }
  ]
 }

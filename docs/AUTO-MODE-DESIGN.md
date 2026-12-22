@@ -1,5 +1,7 @@
 # Auto mode: one chat box, CODEC picks the tool
 
+Images, Vibe, files, photos and ten more skills: docs/AUTO-EVERYTHING-DESIGN.md (22 Dec 2026).
+
 Owner request, 19 Dec 2026: the phone web app (installed from Chrome, no App Store, no Telegram) gets two
 modes. **Menu** is the current UI (Today, Chat, Voice, Vibe, Tasks: skills, crews, Projects). **Auto** is
 one chat box: the owner just talks to CODEC, and a router picks a skill, a crew, a Project or a plain answer,

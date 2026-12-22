@@ -1,6 +1,6 @@
 # Auto reaches everything, and Claude can start CODEC's long jobs
 
-Status: design, 22 Dec 2026. Nothing is built. Waits for the owner's approval.
+Status: approved by the owner on 22 Dec 2026. Part 1 is built (see 1.5 for what differs). Part 2 comes as its own PR.
 
 Owner's question (22 Dec 2026): where do we stand with one mode where every CODEC function is reachable, and with
 giving Claude full access to what CODEC can do? Two parts, two PRs. Part 1 stands on its own.
@@ -76,6 +76,22 @@ one gets "that is under Settings > Models" instead of silence.
 
 After part 1, Auto reaches 75 of 94 skills, all 12 crews, Projects, Vibe, images, files, photos and the live call.
 What is left out is left out on purpose.
+
+### 1.5 As built
+
+- The page for a closed function is a third new tool, `show_page {page}` (Settings > Language model, Compare models,
+  Skills, '@' in Chat): the model names one of four pages, the code holds the addresses. Decision `kind: "page"`.
+- Attached files go into a Vibe project as its files, not into the goal, which holds at most 4,000 characters.
+- A photo is read by the vision model at the first question that needs its text; an image job gets the photo only.
+- File limit 36 MB: `/api/upload` takes 50 MB of base64, which is 37 MB of file.
+- A file that already went with a message no longer keeps the skills away (`asked: true`), or the weather would stop
+  working until the owner removes the file. Skills that work on a text (`translate`, `json_formatter`) still stay out.
+- A path inside an attached file is not a path the owner typed: `codec_agent_plan.extract_user_paths` skips the file
+  blocks, so a document cannot add a folder to a Project's permissions. The plan card lists every permission (it
+  stopped at 12 before).
+- `web_fetch` is offered only when the message or the conversation holds an http(s) address.
+- When the model promises something in words but calls no tool, the router asks it once more; after 400 characters of
+  text it stops reading, because that is an answer.
 
 ## Part 2: Claude (PR 2)
 

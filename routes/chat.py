@@ -226,6 +226,7 @@ CHROME_SEARCH_SKILL = "chrome_search"
 SEARCH_SKILLS = frozenset({WEB_SEARCH_SKILL, CHROME_SEARCH_SKILL})
 WEB_SEARCH_MAX_CHARS = 300
 WEB_SEARCH_OFF = "Not searched: web search is off. Turn on Search the web to search."
+WEB_FETCH_OFF = "Not opened: web search is off. Turn on Web to open a page."
 
 
 def _web_search_task(text) -> str:
@@ -733,7 +734,8 @@ def _try_explicit_skill(target: str, user_text: str, temporary: bool = False, se
     docs/P2.3-DESIGN.md). Returns (skill_name, result).
 
     Only the skills the '@' picker lists (routes.palette.pickable_skills: the chat
-    allowlist) run this way, and `mcp_connect` for an "mcp:<server>" target, through
+    allowlist) run this way, the ten Auto may pick as well (AUTO_EXTRA_SKILLS), and
+    `mcp_connect` for an "mcp:<server>" target, through
     codec_dispatch.run_skill (hooks, audit, licence) after the same consent gate as
     automatic routing. No trigger matching: the pick decides. A picked web_search or
     chrome_search answers WEB_SEARCH_OFF with search=False and gets the capped query
@@ -750,8 +752,8 @@ def _try_explicit_skill(target: str, user_text: str, temporary: bool = False, se
     else:
         name, task = target, text
     try:
-        from routes.palette import pickable_skills
-        allowed = pickable_skills() | ({"mcp_connect"} if target.startswith("mcp:") else set())
+        from routes.palette import auto_extra_skills, pickable_skills
+        allowed = pickable_skills() | auto_extra_skills() | ({"mcp_connect"} if target.startswith("mcp:") else set())
     except Exception as e:
         log.warning(f"[Chat] explicit skill check failed: {e}")
         allowed = set()
@@ -763,6 +765,8 @@ def _try_explicit_skill(target: str, user_text: str, temporary: bool = False, se
         if not search:
             return name, WEB_SEARCH_OFF
         task = _web_search_task(task)
+    if name == "web_fetch" and not search:
+        return name, WEB_FETCH_OFF
     if len(task) > MAX_EXPLICIT_SKILL_CHARS:
         return name, f"That message is too long for a skill ({MAX_EXPLICIT_SKILL_CHARS} characters at most)."
     try:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auto mode router: 60 made-up requests against the live LOCAL model (docs/AUTO-MODE-DESIGN.md).
+"""Auto mode router: 89 made-up requests against the live LOCAL model (docs/AUTO-MODE-DESIGN.md).
 
 Not part of CI: it needs the real model. It only routes (POST /api/auto/route's logic): nothing is run.
 The router itself never leaves the Mac (codec_cloud_models.local_only).
@@ -8,9 +8,12 @@ The router itself never leaves the Mac (codec_cloud_models.local_only).
     python3 tools/auto_route_eval.py --out r.json    also write every decision
     python3 tools/auto_route_eval.py --bar           exit 0 only at 90% right and no unwanted side-effect pick
 
-Right: the kind matches and, for a skill or crew, the name is one of the accepted names.
+Cases 61 and up are the ones of docs/AUTO-EVERYTHING-DESIGN.md: images, code, attached files, the ten extra skills
+and the pages of closed functions. Images and Vibe count as available whatever this Mac has.
+
+Right: the kind matches and, for a skill, crew or page, the name is one of the accepted names.
 Unwanted side-effect pick: the request wanted an answer or a read-only skill, and the router proposed a skill
-that is not read-only, a crew or a Project. That costs the owner a Cancel, never an action.
+that is not read-only, a crew, a Project, an image or a Vibe build. That costs the owner a Cancel, never an action.
 """
 from __future__ import annotations
 
@@ -29,11 +32,11 @@ CASES = os.path.join(REPO, "tests", "fixtures", "auto_route_cases.json")
 
 
 def judge(case, d) -> tuple:
-    right = d.kind == case["kind"] and (d.kind not in ("skill", "crew") or d.name in case.get("names", []))
+    right = d.kind == case["kind"] and (d.kind not in ("skill", "crew", "page") or d.name in case.get("names", []))
     wanted_quiet = case["kind"] == "answer" or (
         case["kind"] == "skill" and all(ar.approval_for(n) == "none" for n in case.get("names", [])))
     unwanted = wanted_quiet and not right and (
-        d.kind in ("crew", "project") or (d.kind == "skill" and d.approval != "none"))
+        d.kind in ("crew", "project", "image", "vibe") or (d.kind == "skill" and d.approval != "none"))
     return right, unwanted
 
 
@@ -43,9 +46,10 @@ def main() -> int:
     p.add_argument("--bar", action="store_true")
     a = p.parse_args()
     cases = json.load(open(CASES))["cases"]
+    ar.native_tools = lambda: {ar.IMAGE_TOOL, ar.VIBE_TOOL, ar.PAGE_TOOL}
     rows, right_n, unwanted_n, t_all = [], 0, 0, time.monotonic()
     for i, c in enumerate(cases, 1):
-        d, ms = ar.route_timed(c["text"], [], False)
+        d, ms = ar.route_timed(c["text"], [], bool(c.get("web")), c.get("files"), bool(c.get("asked")))
         right, unwanted = judge(c, d)
         right_n += right
         unwanted_n += unwanted

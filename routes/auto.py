@@ -1,4 +1,6 @@
-"""Auto mode routes (docs/AUTO-MODE-DESIGN.md): the /auto page and POST /api/auto/route.
+"""Auto mode routes (docs/AUTO-MODE-DESIGN.md, docs/AUTO-EVERYTHING-DESIGN.md): the /auto page and
+POST /api/auto/route {text, history, web, files, asked}. `files` holds names only: the page never sends their text
+here. `asked`: they all went with an earlier message already.
 
 The route only decides (codec_auto_router); it runs nothing. The page runs the decision through the
 existing endpoints, and asks the owner first for anything with a side effect. AUTO_MODE_ENABLED=false or
@@ -62,14 +64,16 @@ async def auto_route(request: Request):
         return JSONResponse({"error": "Type a message first"}, status_code=400)
     web = body.get("web") is True
     import codec_auto_router as router_mod
-    decision, ms = await asyncio.to_thread(router_mod.route_timed, text, body.get("history"), web)
+    files = body.get("files")
+    decision, ms = await asyncio.to_thread(router_mod.route_timed, text, body.get("history"), web, files,
+                                           body.get("asked") is True)
     try:
         from codec_audit import audit
-        # Metadata only: never the message or the task.
+        # Metadata only: never the message, the task or a file name.
         audit(decision.name or decision.kind, event="auto_routed", source="codec-auto", duration_ms=ms,
               task_len=len(text), transport="chat",
               extra={"kind": decision.kind, "approval": decision.approval, "route_source": decision.source,
-                     "shortlist": len(decision.shortlist), "web": web})
+                     "shortlist": len(decision.shortlist), "web": web, "files": len(router_mod.file_names(files))})
     except Exception:
         pass
     out = decision.to_dict()

@@ -111,3 +111,13 @@ def test_mcp_allows_nondestructive_skills():
 
 def test_mcp_allowed_fails_closed_on_bad_input():
     assert codec_consent.mcp_allowed(None) in (False, True)  # never raises
+
+
+def test_the_question_shows_the_whole_request_or_says_how_much_is_left_out(monkeypatch):
+    seen = []
+    monkeypatch.setattr("codec_ask_user.ask", lambda q=None, **kw: seen.append(q or kw.get("question")) or "no")
+    codec_consent.chat_consent_ok("file_ops", "a" * 1500, registry=_FakeReg(set()))
+    codec_consent.chat_consent_ok("file_ops", "b" * 1700, registry=_FakeReg(set()))
+    assert "a" * 1500 in seen[0] and "not shown" not in seen[0]
+    assert seen[1].count("b" * 1500) == 1 and "200 more characters not shown" in seen[1]
+    assert len(seen[1]) < 2000      # the Inbox shows 2,000 characters of a question
