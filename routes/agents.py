@@ -100,27 +100,35 @@ async def list_agent_crews():
     return {"crews": list_crews()}
 
 
-@router.post("/api/agents/run")
-async def run_agent_crew(request: Request):
-    """Start an agent crew in background -- returns job_id immediately to avoid proxy timeouts."""
-    # License gate (paid edition only — inert for OSS/dev). Fail-open on fault.
+def crews_blocked() -> str:
+    """License gate (paid edition only — inert for OSS/dev): why crews may not run, or "". Fail-open on fault."""
     try:
         import codec_license
         if not codec_license.feature_allowed("agents"):
             _st = codec_license.license_state()
-            return JSONResponse(
-                {"error": "license_required",
-                 "detail": f"Agent crews require an active CODEC license — {_st.reason}. "
-                           f"Activate in Settings to unlock."},
-                status_code=402)
+            return (f"Agent crews require an active CODEC license — {_st.reason}. "
+                    f"Activate in Settings to unlock.")
     except Exception:
         pass
+    return ""
+
+
+@router.post("/api/agents/run")
+async def run_agent_crew(request: Request):
+    """Start an agent crew in background -- returns job_id immediately to avoid proxy timeouts."""
+    blocked = crews_blocked()
+    if blocked:
+        return JSONResponse({"error": "license_required", "detail": blocked}, status_code=402)
 
     body = await request.json()
     crew_name = body.pop("crew", "")
     if not crew_name:
         return JSONResponse({"error": "Missing 'crew' field"}, status_code=400)
+    return {"job_id": start_crew(crew_name, body), "status": "running", "crew": crew_name}
 
+
+def start_crew(crew_name: str, body: dict) -> str:
+    """Run a crew in its own thread; its job id. Also used by routes/claude_jobs.py."""
     # H-4: sweep terminal jobs older than 24h before adding a new one, and add
     # the new key under the lock (structural mutation) so the eviction sweep
     # can't race it into a 'dict changed size during iteration'.
@@ -177,7 +185,7 @@ async def run_agent_crew(request: Request):
             _save_agent_jobs()
 
     threading.Thread(target=_run, daemon=True).start()
-    return {"job_id": job_id, "status": "running", "crew": crew_name}
+    return job_id
 
 
 @router.get("/api/agents/status/{job_id}")
@@ -1083,3 +1091,10 @@ def dismiss_proactive(body: ProactiveDismissBody):
         return {"pattern_id": body.pattern_id, "dismissed_scope": body.scope}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# Long jobs Claude asks for over MCP (docs/AUTO-EVERYTHING-DESIGN.md, part 2). Mounted here, because
+# codec_dashboard.py is at its line limit (tests/test_route_extractions.py).
+from routes.claude_jobs import router as _claude_jobs_router  # noqa: E402
+
+router.include_router(_claude_jobs_router)

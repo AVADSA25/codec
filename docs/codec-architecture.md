@@ -346,6 +346,11 @@ Emitted by `codec_project_index.audit_line` (source `codec-project-index`). Neve
 | `project_search` | info | `duration_ms`; extra `kind` (`search` \| `ask` \| `read` \| `tell` \| `list` \| `none`), `hits`, `chunks` (excerpts sent to the local model), `answered_locally` |
 | `project_index_refreshed` | info | `duration_ms`; extra `files_seen`, `files_read`, `files_removed` |
 
+### Claude's long jobs (2026-12, docs/AUTO-EVERYTHING-DESIGN.md part 2)
+| Event | Level | Fields |
+|---|---|---|
+| `claude_job` | info; warning when `declined`, `expired`, or ended without a result | one line per state of a job Claude asked for with the MCP tool `codec_job` (source `codec-claude-jobs`): `state` (`asked` \| `allowed` \| `declined` \| `expired` \| `started` \| `ended`), `action` (`crew` \| `image` \| `vibe` \| `project`), `name` (the crew), `job`, `chars` (the request's length), `end` (`done` \| `failed` \| `stopped`, on `ended` only). Never the request, the result or an error's text. The tool call itself is one `tool_result` line like every MCP tool |
+
 ### Skill time limit events (2026-11, P-087)
 
 Emitted by `codec_dispatch.note_timeout` (source `codec-dispatch`, outcome `timeout`, `error_type` `SkillTimeout`); docs/SKILL-TIMEOUTS-DESIGN.md. Never the request text.
