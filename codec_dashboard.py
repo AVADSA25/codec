@@ -460,6 +460,7 @@ from routes.vibe_playbooks import router as vibe_playbooks_router
 from routes.notes import router as notes_router
 # Auto mode (docs/AUTO-MODE-DESIGN.md): one chat box, the router picks the tool.
 from routes.auto import router as auto_router
+from routes.claude_jobs import router as claude_jobs_router
 # D3 / SR-44: schedules endpoints extracted.
 from routes.schedules import router as schedules_router
 # D4 / SR-45: prompt overrides endpoints extracted.
@@ -549,6 +550,7 @@ app.include_router(vibe_chat_router)
 app.include_router(vibe_playbooks_router)
 app.include_router(notes_router)
 app.include_router(auto_router)
+app.include_router(claude_jobs_router)
 app.include_router(schedules_router)
 app.include_router(prompts_router)
 app.include_router(media_router)

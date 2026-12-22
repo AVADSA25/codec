@@ -117,6 +117,8 @@ os.environ.setdefault("CODEC_SERVICE_WATCHDOG_DIR", tempfile.mkdtemp(prefix="cod
 os.environ["IMAGE_PAUSE_ENABLED"] = "false"
 os.environ["CODEC_MODEL_PAUSE_PATH"] = os.path.join(
     tempfile.mkdtemp(prefix="codec-test-model-pause-"), "model_paused.json")
+# Claude's long jobs (routes/claude_jobs.py) stay off; tests/test_claude_jobs.py turns them on with fakes only.
+os.environ["CLAUDE_JOBS_ENABLED"] = "false"
 # R-03: a licence key read from config.json moves to the Keychain and the field is blanked.
 # Some tests (/version, licence checks) read the owner's live config.json; with the move on, one would
 # copy the live key into the test Keychain and blank the live file. Off for the suite;

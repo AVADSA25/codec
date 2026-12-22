@@ -99,6 +99,7 @@ def build_mcp(auth=None):
     m._tools = _ToolsProxy(m)
     _load_skill_tools_into(m)
     _register_memory_tools(m)
+    _register_job_tool(m)
     return m
 
 
@@ -383,6 +384,60 @@ def _register_memory_tools(mcp):
                    outcome="error", error_type=type(e).__name__,
                    correlation_id=cid)
             return f"get_recent_memory failed: {type(e).__name__}: {e}"
+
+
+def _register_job_tool(mcp):
+    """`codec_job`: ask CODEC for a crew, an image, a Vibe build or a Project (docs/AUTO-EVERYTHING-DESIGN.md, part 2).
+    Not registered unless the owner switched it on. This tool only passes the request to the dashboard
+    (routes/claude_jobs.py), which asks the owner and holds every rule."""
+    from codec_config import claude_jobs_enabled
+    if not claude_jobs_enabled():
+        return
+
+    @mcp.tool()
+    def codec_job(action: str, request: str = "", name: str = "", job: str = "") -> str:
+        """Start a long job on the owner's Mac, or look at one you started.
+
+        action: "crew" (a team of agents; name = one of deep_research, daily_briefing, trip_planner,
+        competitor_analysis, email_handler, social_media, code_review, data_analysis, content_writer,
+        meeting_summarizer, invoice_generator, project_manager), "image" (one picture from request), "vibe" (a small
+        app or page built in a new project), "project" (a plan of many steps the owner approves), or "status"
+        (job = the id you got).
+        request: what to do, at most 1,500 characters. The owner sees all of it.
+
+        A start answers at once: the owner must press Allow in CODEC first, within 10 minutes. Ask again with
+        "status" after a minute or more. Start a job only when the owner asked for it."""
+        t0, cid = time.time(), _new_correlation_id()
+
+        def done(outcome, text, error_type=None):
+            _audit("codec_job", event="tool_result", task_len=len(request or ""), duration_ms=(time.time()-t0)*1000,
+                   outcome=outcome, correlation_id=cid, **({"error_type": error_type} if error_type else {}))
+            return text
+        try:
+            import requests
+            from urllib.parse import quote
+            from codec_keychain import get_internal_token
+            url, headers = "http://127.0.0.1:8090/api/claude/jobs", {"x-internal-token": get_internal_token() or ""}
+            if action == "status":
+                r = requests.get(f"{url}/{quote(str(job), safe='')}", headers=headers, timeout=20)
+            else:
+                r = requests.post(url, json={"action": action, "request": request, "name": name},
+                                  headers=headers, timeout=20)
+            body = r.json()
+        except Exception as e:
+            return done("error", "CODEC's dashboard did not answer. Tell the owner.", type(e).__name__)
+        got = body.get("job")
+        if r.status_code != 200 or not isinstance(got, dict):
+            return done("error", str(body.get("error") or f"CODEC refused ({r.status_code})."), "Refused")
+        lines = [f"Job {got['id']} ({got['action']}{' ' + got['name'] if got['name'] else ''}): {got['state']}"]
+        if got.get("last"):
+            lines.append(got["last"])
+        if got.get("link"):
+            lines.append(f"In CODEC: {got['link']}")
+        if got.get("result"):
+            from codec_fence import fence
+            lines.append(fence(got["result"], "What the crew wrote"))
+        return done("ok", "\n".join(lines))
 
 
 # Default instance for stdio transport (no auth — client-side trust via approval UI)

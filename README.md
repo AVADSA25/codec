@@ -466,6 +466,8 @@ CODEC defaults to **opt-in**: a skill reaches the MCP surface only if it opts in
 
 Over HTTP, tools with side effects wait for the owner to tap **Allow** in the PWA on every call: `delegate`, `scheduler`, `mouse_control`, `clipboard`, `screenshot_text`, and every `chrome_*` tool except `chrome_scroll`.
 
+Long jobs are off by default. With `"claude_jobs": {"enabled": true}` the client also gets one tool, `codec_job`, to ask for a crew, an image, a Vibe build or a Project. Each one waits for the owner's **Allow** (a Project: for the approval of its plan). Restart the dashboard and the MCP server after a change.
+
 Example config snippet:
 
 ```jsonc

@@ -120,6 +120,15 @@ def update_config(mutate_fn, path=None):
     return box.get("result")
 
 
+def claude_jobs_enabled() -> bool:
+    """May Claude ask for long jobs over MCP (`codec_job`, routes/claude_jobs.py)? Off unless the owner set
+    config.json claude_jobs.enabled to true; CLAUDE_JOBS_ENABLED=false wins over it."""
+    if os.environ.get("CLAUDE_JOBS_ENABLED", "true").strip().lower() in ("false", "0", "no", "off"):
+        return False
+    block = load_config().get("claude_jobs")
+    return isinstance(block, dict) and block.get("enabled") is True
+
+
 def load_config():
     """Load config from ~/.codec/config.json, return dict.
 
