@@ -50,6 +50,12 @@ refuses any path whose real path is inside a project root, with two exceptions: 
 had its own list and did not use `check_write`, now asks the same project check before a write or an append
 (its reads are unchanged). Narrowing only: nothing that was refused before is allowed now.
 
+Added 22 Dec 2026: the folder CODEC runs from is refused always, before any setting is read. Until then it was
+protected only when `projects.roots` covered it, so an install in Documents without that setting could have
+overwritten its own code. The refusals (project roots, the vault's `_system`, CODEC's own folder, and the blocked
+folders of `file_ops`) also ignore letter case now: a Mac opens `~/documents/claude/x` and `~/Documents/Claude/x`
+as the same file, and the comparison did not.
+
 What this does not cover, and why:
 - The `terminal` skill runs any command after the owner types the literal confirmation word (strict consent);
   that is the owner's own act, as today.

@@ -37,6 +37,8 @@ _CODEC_SENSITIVE = [
     "~/.codec/plugins.allowlist",
     "~/.codec/agent_global_grants.json",
     "~/.codec/agents/x/plan.json",
+    "~/.CODEC/config.json",
+    "~/.Codec/skills/evil.py",
 ]
 
 
