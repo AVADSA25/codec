@@ -1010,7 +1010,7 @@
   // suggestions. The server picks each item's actions; this only posts what it
   // was given. Pages that show the same data (Home's question panel) subscribe.
   var INBOX = { el: null, items: [], counts: {}, filter: '', open: false, seen: null, subs: [], timer: null,
-                loaded: false, full: {}, sig: '' };
+                loaded: false, full: {}, sig: '', pick: false };
   var INBOX_GROUPS = [['needs_you', 'Needs you'], ['reports', 'Reports'], ['agents', 'Agents'], ['suggestions', 'Suggestions']];
 
   function pollInbox() {
@@ -1020,6 +1020,7 @@
       INBOX.items = d.items;
       INBOX.counts = d.counts || {};
       INBOX.loaded = true;
+      if (INBOX.pick) { INBOX.pick = false; INBOX.filter = inboxPick(); }  // opened before this answer came
       inboxBadges();
       inboxNotifyNew();
       if (INBOX.open) inboxRender();
@@ -1126,7 +1127,7 @@
     var tabs = w.querySelector('.cs-inbox-tabs');
     tabs.addEventListener('click', function (e) {
       var b = e.target.closest('.cs-inbox-tab');
-      if (b) { INBOX.filter = b.getAttribute('data-g'); INBOX.sig = ''; inboxRender(); }
+      if (b) { INBOX.pick = false; INBOX.filter = b.getAttribute('data-g'); INBOX.sig = ''; inboxRender(); }
     });
     tabs.addEventListener('keydown', function (e) {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
@@ -1149,7 +1150,9 @@
   }
   function inboxOpen(filter) {
     var w = inboxEl();
-    INBOX.filter = /^(needs_you|reports|agents|suggestions)$/.test(filter || '') ? filter : inboxPick();
+    // A phone notification opens /#inbox on a fresh page: the counts come with the first poll, so pick again then.
+    INBOX.pick = !/^(needs_you|reports|agents|suggestions)$/.test(filter || '');
+    INBOX.filter = INBOX.pick ? inboxPick() : filter;
     INBOX.sig = '';
     w.hidden = false;
     $('csInboxPanel').classList.add('open');

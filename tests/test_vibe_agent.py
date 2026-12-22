@@ -15,8 +15,8 @@ import codec_llm
 import codec_vibe_agent as va
 import codec_vibe_projects as vp
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
-    SITE, ScriptedModel, agent_env, audits, blocker, cfg, end_of, kinds, make_project, run_script, scripted, wait_finished,
-    wait_for,
+    SITE, ScriptedModel, agent_env, audits, blocker, cfg, end_of, kinds, make_project, run_script, scripted, thread_clock,
+    wait_finished, wait_for,
 )
 
 CSS_EDIT = ("Make the heading blue.\n@@ edit_file style.css\n<<<<<<< SEARCH\nh1 { color: red; }\n=======\n"
@@ -767,17 +767,7 @@ def test_an_unanswered_question_ends_the_run_after_the_wait(scripted, monkeypatc
     cfg["vibe_agent"] = {"wait_seconds": 5}
     pid = make_project()
     scripted(["@@ ask\nAre you there?\n"])
-    # One tick per call, counted per thread: with one shared counter, any other
-    # thread reading the clock (the test's own polling, a run left over from an
-    # earlier test) moved this run past its 900 s work limit before it asked,
-    # and on a slow CI runner it ended "limit" instead of "stopped".
-    ticks = threading.local()
-
-    def clock():
-        ticks.n = getattr(ticks, "n", -1) + 1
-        return ticks.n
-
-    monkeypatch.setattr(va, "_mono", clock)
+    monkeypatch.setattr(va, "_mono", thread_clock())
     monkeypatch.setattr(va, "WAIT_STEP", 0.01)
     run_id = va.start_run(pid, "g")["run"]
     view = wait_finished(pid, run_id)

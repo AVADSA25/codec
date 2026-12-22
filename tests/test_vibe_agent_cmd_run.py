@@ -2,7 +2,6 @@
 replaced by a recording fake here; tests/test_vibe_agent_cmd.py runs the real one."""
 from __future__ import annotations
 
-import itertools
 import json
 
 import pytest
@@ -12,7 +11,7 @@ import codec_vibe_agent_cmd as cmd
 import codec_vibe_agent_proto as proto
 import codec_vibe_projects as vp
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
-    agent_env, audits, blocker, cfg, end_of, kinds, make_project, scripted, wait_finished, wait_for,
+    agent_env, audits, blocker, cfg, end_of, kinds, make_project, scripted, thread_clock, wait_finished, wait_for,
 )
 
 RUN = "Check it.\n@@ run_check\nnpm test\n"
@@ -228,8 +227,7 @@ def test_stopping_or_waiting_too_long_for_an_approval_ends_the_run_without_runni
     assert end_of(wait_finished(pid, run_id))["status"] == "stopped" and fake.calls == []
     cfg["vibe_agent"] = {"wait_seconds": 5}
     scripted([RUN])
-    clock = itertools.count(0, 1)
-    monkeypatch.setattr(va, "_mono", lambda: next(clock))
+    monkeypatch.setattr(va, "_mono", thread_clock())
     monkeypatch.setattr(va, "WAIT_STEP", 0.01)
     view = wait_finished(pid, start(pid))
     assert end_of(view)["status"] == "stopped" and "No answer" in end_of(view)["report"] and fake.calls == []

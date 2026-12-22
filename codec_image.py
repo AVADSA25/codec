@@ -81,6 +81,7 @@ _PER_IMAGE_S = {512: 50.0, 768: 130.0, 1024: 300.0}
 _LOAD_S = 30.0
 _RESUME_S = 60.0
 _HOLD_POLL_S = 2.0
+_FREED_WAIT_S = 5.0          # after the model unloads: how long to wait for macOS to count its memory as free
 PAUSE_STATS = "pause_stats.json"   # in IMAGES_DIR: the last measured restart time
 _HOLD_NOTES = {
     "voice_call": "Waiting for the voice call to end before pausing the local model.",
@@ -468,6 +469,11 @@ class ImageQueue:
                 pass
             free = free_memory_gb()
             need = float(s["min_free_gb"])
+            # Splash answers "unloaded" before the memory is back (0.3 s later, measured 22 Dec 2026).
+            end = time.monotonic() + _FREED_WAIT_S
+            while job.get("slept") and free < need and job["state"] == "queued" and time.monotonic() < end:
+                time.sleep(0.2)
+                free = free_memory_gb()
             with self._lock:
                 if job["state"] != "queued":        # cancelled during the sleep
                     return

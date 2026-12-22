@@ -170,6 +170,34 @@ def test_phone_pushes_open_the_inbox():
     assert codec_push.KINDS["agent_blocked"][3] == "/#inbox" and codec_push.KINDS["agent_done"][3] == "/#inbox=agents"
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_a_notification_on_a_fresh_page_opens_the_tab_that_needs_the_owner():
+    # /#inbox opens the drawer before the first poll has answered; it stayed on an empty Reports tab.
+    def fn(name):
+        return re.search(r"\n  function %s\(.*?\n  }\n" % name, SHELL, re.S).group(0)
+    js = """
+const el = { hidden: true, classList: { add() {} } }, $ = () => el, inboxEl = () => el;
+const nop = () => {}, inboxBadges = nop, inboxNotifyNew = nop, inboxRender = nop, inboxDrawMounts = nop, inboxSchedule = nop;
+const INBOX_GROUPS = [['needs_you'], ['reports'], ['agents'], ['suggestions']];
+const fetch = async () => ({ ok: true, json: async () => ({ items: [], counts: { needs_you: 1, reports: 2 } }) });
+let INBOX;
+""" + fn("pollInbox") + fn("inboxPick") + fn("inboxOpen") + """
+(async () => {
+  const out = [];
+  for (const [ask, tap] of [[undefined, null], ['agents', null], [undefined, 'suggestions']]) {
+    INBOX = { counts: {}, subs: [], pick: false };
+    inboxOpen(ask);
+    if (tap) Object.assign(INBOX, { pick: false, filter: tap });
+    await new Promise(r => setTimeout(r, 20));
+    out.push(INBOX.filter);
+  }
+  console.log(JSON.stringify(out));
+})();"""
+    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    assert json.loads(out.stdout) == ["needs_you", "agents", "suggestions"], out.stderr
+    assert "if (b) { INBOX.pick = false; INBOX.filter = b.getAttribute('data-g');" in SHELL, "a tab the owner taps stays"
+
+
 _JS_HARNESS = r"""
 const fs = require('fs');
 const { JSDOM } = require('jsdom');

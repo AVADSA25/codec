@@ -6,7 +6,6 @@ codec_push.STATE_PATH and _post are patched and the Keychain is a dict, never th
 """
 from __future__ import annotations
 
-import itertools
 import json
 import re
 import shutil
@@ -24,7 +23,7 @@ import codec_vibe_agent as va
 import codec_vibe_agent_cmd as cmd
 from test_push import _decrypt, _device, push  # noqa: F401  (push is a fixture, used by name)
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
-    agent_env, audits, cfg, end_of, kinds, make_project, scripted, wait_finished, wait_for,
+    agent_env, audits, cfg, end_of, kinds, make_project, scripted, thread_clock, wait_finished, wait_for,
 )
 
 REPO = Path(__file__).resolve().parent.parent
@@ -183,8 +182,7 @@ def test_the_owners_stop_sends_no_end_push_but_an_unanswered_wait_does(scripted,
 
     got.clear()
     cfg["vibe_agent"] = {"wait_seconds": 5}
-    clock = itertools.count(0, 1)
-    monkeypatch.setattr(va, "_mono", lambda: next(clock))
+    monkeypatch.setattr(va, "_mono", thread_clock())
     monkeypatch.setattr(va, "WAIT_STEP", 0.01)
     scripted([SCRIPT[1]])
     run_id = va.start_run(pid, GOAL)["run"]

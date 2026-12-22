@@ -129,6 +129,18 @@ def make_project(files=None, title="Agent test") -> str:
     return vp.create_project(title, [{"path": k, "content": v} for k, v in (SITE if files is None else files).items()])["id"]
 
 
+def thread_clock():
+    """A clock of one tick per call, counted per thread. With one shared counter, any other thread reading
+    the clock (the test's own polling, a run left over from an earlier test) moved a run past its 900 s
+    work limit before it asked, and on a slow CI runner it ended "limit" instead of "stopped"."""
+    ticks = threading.local()
+
+    def clock():
+        ticks.n = getattr(ticks, "n", -1) + 1
+        return ticks.n
+    return clock
+
+
 def wait_finished(pid: str, run_id: str, timeout: float = 15.0) -> dict:
     end = time.time() + timeout
     since, view = 0, {}

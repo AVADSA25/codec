@@ -145,10 +145,14 @@ def _wait(job_id, states=("done", "failed", "refused", "cancelled"), timeout=20.
 
 
 def _settled(rig, n_starts=1, timeout=10.0):
-    """The resume runs after the job's final state is set: wait for it."""
+    """The resume runs after the job's final state is set, and writes its audit line and its alert
+    last, after the marker is gone: wait for all of it."""
     end = time.time() + timeout
     while time.time() < end:
-        if rig.calls.count("start") >= n_starts and not os.path.exists(codec_models.pause_path()):
+        resumed = _events(rig, "model_server_resumed")
+        if (rig.calls.count("start") >= n_starts and not os.path.exists(codec_models.pause_path())
+                and len(resumed) >= n_starts
+                and (resumed[-1]["extra"]["result"] != "failed" or rig.alerts)):
             return
         time.sleep(0.02)
     raise AssertionError(f"no resume: {rig.calls}")
@@ -734,6 +738,18 @@ def test_a_slept_model_needs_no_stop_and_no_start(rig, monkeypatch, status):
     slept = _events(rig, "model_server_slept")[-1]
     assert slept["outcome"] == "ok" and slept["extra"]["status"] == status
     assert set(slept["extra"]) == {"job", "status", "sleep_s"}
+
+
+def test_memory_that_comes_back_late_after_the_sleep_is_waited_for(rig, monkeypatch):
+    # 22 Dec 2026: Splash said "unloaded" 0.1 s after the ask and macOS still showed 18 GB free.
+    asked, reads = _fake_sleep(rig, monkeypatch), []
+
+    def late():
+        reads.append(1)
+        return 49.0 if asked and len(reads) > 3 else 18.0
+    monkeypatch.setattr(codec_image, "free_memory_gb", late)
+    assert _wait(codec_image.submit("a castle")["id"])["state"] == "done"
+    assert rig.calls == [], "no stop and no start of the model server"
 
 
 @pytest.mark.parametrize("status", ["unsupported", "busy", "unreachable", "error"])
