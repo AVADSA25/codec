@@ -1102,15 +1102,21 @@ def _normalize_path(p: str) -> str:
     return p
 
 
+# The text of an attached file (the blocks the chat and Auto pages add): somebody else's words.
+_ATTACHED_TEXT = re.compile(r"\[(DOCUMENT: |IMAGE ANALYSIS of )[^\n]*\]\n.*?\n\[END (DOCUMENT|IMAGE)\]", re.DOTALL)
+
+
 def extract_user_paths(description: str) -> tuple[list[str], list[str]]:
     """
     Pull paths the user typed in their description. Returns (read_globs, write_globs).
     Each path is converted to a recursive glob ('foo/**') for the manifest.
+    A path inside an attached file's text was not typed by the user and is left out.
 
     Heuristic for read vs write — write verbs in the surrounding ±60 chars
     of the path token bump it into write_globs (which also implies readable).
     Paths matching _PATH_BLOCKLIST_SUBSTRINGS are dropped entirely.
     """
+    description = _ATTACHED_TEXT.sub(" ", description or "")
     if not description:
         return [], []
     seen: set[str] = set()

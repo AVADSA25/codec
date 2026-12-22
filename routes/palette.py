@@ -30,6 +30,13 @@ SKILL_GROUPS = (
 )
 # Has its own brief-and-confirm flow in chat ("create a skill for …"), so it is not a direct pick.
 NOT_PICKABLE = {"create_skill"}
+# Skills Auto may pick besides the '@' list (docs/AUTO-EVERYTHING-DESIGN.md 1.4). They run only through the chat's
+# explicit `skill` field: the '@' list, the chat's own phrase match and the [SKILL:] tags do not get them.
+# codec_auto_router decides what asks first; file_write and imessage_send keep the strict question.
+AUTO_EXTRA_SKILLS = frozenset({
+    "active_window", "audit_verify", "email_triage", "file_write", "imessage_send",
+    "memory_entities", "memory_save", "notification_reader", "tts_say", "web_fetch",
+})
 
 
 def skill_group(name: str) -> str:
@@ -42,12 +49,20 @@ def skill_group(name: str) -> str:
 def pickable_skills() -> set[str]:
     """The skills '@' may pick and the chat `skill` field may run: the chat allowlist (the same set
     automatic routing uses) minus NOT_PICKABLE, limited to what the registry knows."""
+    from routes.chat import CHAT_SKILL_ALLOWLIST
+    return _known_and_on(set(CHAT_SKILL_ALLOWLIST) - NOT_PICKABLE)
+
+
+def auto_extra_skills() -> set[str]:
+    return _known_and_on(set(AUTO_EXTRA_SKILLS))
+
+
+def _known_and_on(names: set[str]) -> set[str]:
     from codec_dispatch import registry
     from codec_skill_switches import off_set
-    from routes.chat import CHAT_SKILL_ALLOWLIST
     if not registry.names():  # metadata only (AST); no skill code runs
         registry.scan()
-    return (set(CHAT_SKILL_ALLOWLIST) - NOT_PICKABLE - off_set()) & set(registry.names())  # P3.6: not the ones turned off
+    return (names - off_set()) & set(registry.names())  # P3.6: not the ones turned off
 
 
 def _short(text: str, limit: int = 110) -> str:
