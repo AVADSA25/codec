@@ -47,6 +47,7 @@ SLOW_SKILL_TIMEOUTS = {
     "cookbook_serve": 150,  # pm2 start up to 30 s, then a 90 s health check while the model loads
     "mouse_control": 180,   # the first click waits up to 120 s for the UI-TARS server to load
     "web_sites": 120,       # one Gate run in a browser, up to 110 s
+    "projects": 120,        # an answer from the project files: model load plus a 90 s call
     "model_switch": None,   # server restart and model load, each bounded in codec_models
     "ask_user": None,       # waits for the owner's answer (ask_user.timeout_seconds)
     "stuck": None,          # asks the owner through ask_user
