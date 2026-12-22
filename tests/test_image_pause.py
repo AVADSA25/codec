@@ -145,10 +145,14 @@ def _wait(job_id, states=("done", "failed", "refused", "cancelled"), timeout=20.
 
 
 def _settled(rig, n_starts=1, timeout=10.0):
-    """The resume runs after the job's final state is set: wait for it."""
+    """The resume runs after the job's final state is set, and writes its audit line and its alert
+    last, after the marker is gone: wait for all of it."""
     end = time.time() + timeout
     while time.time() < end:
-        if rig.calls.count("start") >= n_starts and not os.path.exists(codec_models.pause_path()):
+        resumed = _events(rig, "model_server_resumed")
+        if (rig.calls.count("start") >= n_starts and not os.path.exists(codec_models.pause_path())
+                and len(resumed) >= n_starts
+                and (resumed[-1]["extra"]["result"] != "failed" or rig.alerts)):
             return
         time.sleep(0.02)
     raise AssertionError(f"no resume: {rig.calls}")
