@@ -12,6 +12,7 @@ import re
 import sqlite3
 import threading
 import time
+from datetime import date
 
 MAX_FILE_BYTES = 512 * 1024
 MAX_FILES = 20000
@@ -22,14 +23,23 @@ SKIP_DIRS = frozenset({"node_modules", ".git", "venv", ".venv", "__pycache__", "
                        "graphify-out"})
 _SECRET_RE = re.compile(r"^(\.env|credentials)|secret|token|key|\.pem$", re.I)
 _HEADING_RE = re.compile(r"^#{1,6}\s+(.*\S)")
+_DATED_LINE_RE = re.compile(r"^\*\*20\d\d-\d\d-\d\d\b")  # a handover board's entry: "**2026-01-31 (10:00) ..."
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_DATE_RE = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b|\b(\d{1,2}) (" + "|".join(_MONTHS) + r")[a-z]* (20\d\d)\b", re.I)
+_BOARD_RE = re.compile(r"^handover.*\.md$|-now\.md$|^decisions\.md$|\bmoc\.md$", re.I)
+# Order of matches: word fit, up to doubled for today's text (half of that gone after 60 days), times BOARD for
+# handover boards, times 1 + 2/n^2 for a chunk holding all n words (a lot for a two-word search, little for a long
+# question). Measured on 24 questions with known answers; only the POOL best word fits are weighed.
+RECENT, HALF_LIFE_DAYS, BOARD, POOL = 1.0, 60, 1.5, 200
 _STOP = frozenset({"search", "find", "project", "projects", "note", "notes", "vault", "write", "wrote", "written",
                    "file", "files", "codec", "ask", "check", "look", "please"})
+VERSION = 2  # raise it when chunks() or the tables change: the index is then dropped and built again
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, path TEXT UNIQUE, project TEXT, size INTEGER,
                                  mtime REAL, sha TEXT);
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks USING fts5(heading, body, path UNINDEXED, project UNINDEXED,
-                                                     sha UNINDEXED, tokenize='porter unicode61');
+                                                     sha UNINDEXED, day UNINDEXED, tokenize='porter unicode61');
 """
 _thread = None
 _thread_lock = threading.Lock()
@@ -131,12 +141,15 @@ def chunks(text):
         if line.lstrip().startswith("```"):
             fenced = not fenced
         m = None if fenced else _HEADING_RE.match(line)
-        if m or (buf and size + len(line) > CHUNK_CHARS):
+        dated = not fenced and _DATED_LINE_RE.match(line)
+        if m or dated or (buf and size + len(line) > CHUNK_CHARS):
             flush()
             buf, size = [], 0
             if m:
                 head = m.group(1)[:200]
                 continue
+            if dated:
+                head = line.strip("* ")[:200]
         while len(line) > CHUNK_CHARS:
             out.append((head, line[:CHUNK_CHARS]))
             line = line[CHUNK_CHARS:]
@@ -144,6 +157,28 @@ def chunks(text):
         size += len(line) + 1
     flush()
     return out[:MAX_CHUNKS_PER_FILE]
+
+
+def day_in(text):
+    """The first real date in `text` as "YYYY-MM-DD" (2026-01-31 or 31 Jan 2026), or ""."""
+    for y, m, d, d2, name, y2 in _DATE_RE.findall(text):
+        try:
+            return (date(int(y), int(m), int(d)) if y else
+                    date(int(y2), _MONTHS.index(name[:3].lower()) + 1, int(d2))).isoformat()
+        except ValueError:
+            continue
+    return ""
+
+
+def dated_chunks(path, mtime, text):
+    """[(heading, body, day)]: the date in the heading, else of the dated heading above it, else in the file
+    name, else the file's last change."""
+    day = day_in(os.path.basename(path)) or date.fromtimestamp(mtime).isoformat()
+    out = []
+    for head, body in chunks(text):
+        day = day_in(head) or day
+        out.append((head, body, day))
+    return out
 
 
 # ── The index file ───────────────────────────────────────────────────────────
@@ -157,7 +192,9 @@ def _connect(create=False):
         os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
     con = sqlite3.connect(path, timeout=10)
     con.execute("PRAGMA journal_mode=WAL")
-    con.executescript(_SCHEMA)
+    if con.execute("PRAGMA user_version").fetchone()[0] != VERSION:
+        con.executescript("BEGIN IMMEDIATE; DROP TABLE IF EXISTS chunks; DROP TABLE IF EXISTS files; "
+                          f"DROP TABLE IF EXISTS meta; {_SCHEMA} PRAGMA user_version={VERSION}; COMMIT;")
     return con
 
 
@@ -228,9 +265,9 @@ def _refresh_locked(sources, exclude):
             else:
                 fid = con.execute("INSERT INTO files(path, project, size, mtime, sha) VALUES(?,?,?,?,?)",
                                   (path, project, st.st_size, st.st_mtime, _sha(text))).lastrowid
-            con.executemany("INSERT INTO chunks(rowid, heading, body, path, project, sha) VALUES(?,?,?,?,?,?)",
-                            [(fid * 10000 + i, h, b, path, project, _sha(h + "\n" + b))
-                             for i, (h, b) in enumerate(chunks(text))])
+            con.executemany("INSERT INTO chunks(rowid, heading, body, path, project, sha, day) VALUES(?,?,?,?,?,?,?)",
+                            [(fid * 10000 + i, h, b, path, project, _sha(h + "\n" + b), day)
+                             for i, (h, b, day) in enumerate(dated_chunks(path, st.st_mtime, text))])
             read += 1
             if read % 200 == 0:
                 con.commit()
@@ -280,9 +317,17 @@ def terms(query):
     return [f'"{w}"' for w in out[:12]]
 
 
+def _weight(path, day):
+    try:
+        age = max(0, (date.today() - date.fromisoformat(day)).days)
+    except (TypeError, ValueError):
+        age = 3650
+    return (1 + RECENT * 0.5 ** (age / HALF_LIFE_DAYS)) * (BOARD if _BOARD_RE.search(os.path.basename(path)) else 1)
+
+
 def search(query, prefixes=None, limit=6):
-    """[(project, path, heading, snippet, body)], best first, identical chunks once. `prefixes` (real paths,
-    folders ending in os.sep) limits the search to one project."""
+    """[(project, path, heading, snippet, body, day)], best first, identical chunks once. `prefixes` (real
+    paths, folders ending in os.sep) limits the search to one project."""
     words = terms(query)
     con = _connect() if words else None
     if con is None:
@@ -292,23 +337,19 @@ def search(query, prefixes=None, limit=6):
         where = " AND (" + " OR ".join("substr(path, 1, ?) = ?" for _ in prefixes) + ")"
         for p in prefixes:
             args += [len(p), p]
-    out, seen = [], set()
     try:
-        for match in dict.fromkeys((" AND ".join(words), " OR ".join(words))):
-            rows = con.execute("SELECT project, path, heading, snippet(chunks, 1, '', '', '...', 16), body, sha "
-                               f"FROM chunks WHERE chunks MATCH ?{where} ORDER BY bm25(chunks, 4.0, 1.0) LIMIT ?",
-                               [match, *args, limit * 8]).fetchall()
-            for r in rows:
-                if r[5] not in seen and len(out) < limit:
-                    seen.add(r[5])
-                    out.append(r[:5])
-            if len(out) >= limit:
-                break
+        rows = con.execute("SELECT project, path, heading, snippet(chunks, 1, '', '', '...', 16), body, day, sha, "
+                           "bm25(chunks, 4.0, 1.0) * CASE WHEN rowid IN (SELECT rowid FROM chunks WHERE chunks MATCH ?) "
+                           f"THEN ? ELSE 1 END AS fit FROM chunks WHERE chunks MATCH ?{where} ORDER BY fit LIMIT ?",
+                           [" AND ".join(words), 1 + 2 / len(words) ** 2, " OR ".join(words), *args, POOL]).fetchall()
     except sqlite3.Error:
-        return out
+        return []
     finally:
         con.close()
-    return out
+    best = {}
+    for r in sorted(rows, key=lambda r: r[7] * _weight(r[1], r[5])):  # BM25 in SQLite: lower is better
+        best.setdefault(r[6], r[:6])
+    return list(best.values())[:limit]
 
 
 def files_under(prefixes):

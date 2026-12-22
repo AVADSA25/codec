@@ -212,8 +212,9 @@ _PATH_RE = re.compile(r"(~?/\S+)")
 _READ_FILLER = {"read", "open", "please", "the", "a", "my", "me", "in", "of", "from", "project", "projects", "file",
                 "part", "show", "codec", "note", "notes", "vault"}
 _SYSTEM = ("Answer the owner's question from the project file excerpts below and nothing else. Use at most 120 "
-           "words. After each fact, name the file it came from in brackets. If the excerpts do not answer the "
-           "question, reply exactly: Not in the files.")
+           "words. After each fact, name the file it came from in brackets. When excerpts disagree, the newest Date "
+           "is right: answer from it and name that date. If the excerpts do not answer the question, reply exactly: "
+           "Not in the files.")
 
 
 def _map(p, notes):
@@ -292,8 +293,9 @@ def _key_facts(text):
 
 
 def _hit_line(h):
-    project, path, heading, snip, _body = h
-    return f"- {project}: {_home(path)}" + (f" > {heading}" if heading else "") + f"\n  {' '.join(snip.split())[:200]}"
+    project, path, heading, snip, _body, day = h
+    return (f"- {project}: {_home(path)}" + (f" > {heading}" if heading else "") + (f" ({day})" if day else "")
+            + f"\n  {' '.join(snip.split())[:200]}")
 
 
 def _parts(text):
@@ -333,8 +335,8 @@ def _answer(task, hits, cfg):
         model = codec_models.DEFAULT_MODEL
     import codec_fence
     import codec_llm
-    excerpts = "\n\n".join(codec_fence.fence(f"File: {_home(path)}\nSection: {head}\n{body}", "Project file excerpt")
-                           for _p, path, head, _s, body in hits)
+    excerpts = "\n\n".join(codec_fence.fence(f"File: {_home(path)}\nDate: {day}\nSection: {head}\n{body}",
+                                              "Project file excerpt") for _p, path, head, _s, body, day in hits)
     msgs = [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": f"Question: {task}\n\n{excerpts}"}]
     plan = None
     try:
@@ -365,6 +367,11 @@ def _find(task, projects, mapping, sources, exclude, ask, cfg):
         name, folder, entry = _resolve(choice, projects, mapping)
         hits = idx.search(query, _prefixes(folder, entry), limit)
         note = "" if hits else f"Nothing in {name}; matches in the other projects:\n"
+        if ask:  # the newest word on a project is often in a shared file (decisions, another handover)
+            merged = {}
+            for h in hits[:limit // 2] + idx.search(task, None, limit) + hits[limit // 2:]:
+                merged.setdefault((h[1], h[4]), h)
+            hits = list(merged.values())[:limit]
     hits = hits or idx.search(query, None, limit)
     meta["hits"] = len(hits)
     if not hits:

@@ -61,6 +61,19 @@ A plain scan per question is too slow: walking the project root alone takes abou
 - **Search:** the words go through `codec_memory._sanitize_fts_query` (nothing in a query is FTS5 syntax),
   BM25 ranking, limited to one project when the request names one, identical text found in several copies of
   a folder shown once (by sha256), top 6 chunks.
+- **Order (22 Dec 2026):** BM25 alone answered from old files (asked which model CODEC runs, it named the one
+  of three months before). Each chunk now carries a date (`day`): the date in its heading, else of the dated
+  heading or board entry (`**2026-01-31 (10:00) ...`) above it, else in the file name, else the file's last
+  change. The word fit is multiplied by up to 2 for today's text (half of that extra gone after 60 days), by
+  1.5 for handover boards (`HANDOVER*.md`, `*-NOW.md`, `DECISIONS.md`, `* MOC.md`), and by 1 + 2/n^2 when a
+  chunk holds all n words. The old "every word first, then any word" order is gone: it hid the right decision
+  whenever one word of a question was missing from it. The answer prompt shows each excerpt's date and says
+  that the newest one is right; the search list shows the date too.
+- **A question that names a project** ("ask", not "search") reads up to 3 chunks from that project's files and
+  fills the 6 from all files with the name kept in the query: the newest word on a project is often in a
+  shared file (the decisions log, another project's handover).
+- **Index version:** `PRAGMA user_version` holds `VERSION`. A new version drops the tables on first use and
+  the index is built again in the background (about 6 s here).
 - The index is a copy of what is already on the Mac and can be rebuilt: it is not in the backups, the state
   tar or the retention sweep. Deleting the file is always safe.
 
@@ -120,6 +133,10 @@ A plain scan per question is too slow: walking the project root alone takes abou
 - `skills/.manifest.json` regenerated.
 
 About 350 lines of code and 300 of tests, one PR.
+
+Order, measured on the owner's Mac (22 Dec 2026): 24 questions with a known answer. The right text was among
+the 6 chunks the model reads for 24 of them (19 with BM25 alone, any word) and first for 16 (13); a search
+takes 10 to 25 ms.
 
 Measured on the owner's Mac (20 Dec 2026, scratch index): 3,089 files, first build 6.8 s, an unchanged
 refresh 2.3 s, index 80 MB, a search about 120 ms, an answer from the local model about 3 s.
