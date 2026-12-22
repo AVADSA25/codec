@@ -16,7 +16,7 @@ py-key-value-aio[keyring]>=0.5.0
 # Previously undeclared runtime deps — the TOTP setup/confirm/verify endpoints
 # import these lazily; without them the 2FA flow 500s in production.
 pyotp>=2.12.5
-qrcode[pil]>=8.2
+qrcode[pil]>=8.3.1
 
 # Security floors for transitive / runtime deps (Fix #6, re-audit dependency
 # pass). These pin the advisory-safe minor so a fresh `pip install -r` is
@@ -26,7 +26,7 @@ qrcode[pil]>=8.2
 # ProxyManager / a malicious server vs the SSRF-guarded web_fetch) — this is
 # hygiene, keeping the dep tree current. The deployed interpreters were found
 # STALE vs these floors; refresh them (see docs note) at a maintenance window.
-urllib3>=2.8.0          # CVE-2026-44431 / -44432 (transitive via requests)
+urllib3>=2.8.1          # CVE-2026-44431 / -44432 (transitive via requests)
 pillow>=12.3.0          # CVE-2026-42311 + others (transitive via qrcode[pil])
 cryptography>=51.0.1    # CVE-2026-39892 / -34073 (routes/auth + codec_license)
 
@@ -84,8 +84,8 @@ pyperclip>=1.11.0; sys_platform == "darwin"
 # Google Workspace skills (codec_google_auth.py, codec_gdocs.py, skills/google_*.py,
 # reauth_google.py). Imported lazily, so a missing package showed only when a buyer
 # first asked for a calendar or a doc.
-google-api-python-client>=2.203.0
-google-auth>=2.63.5
+google-api-python-client>=2.204.1
+google-auth>=2.63.7
 google-auth-oauthlib>=1.5.0
 
 # macOS-only helpers imported at runtime: request_mic.py (microphone permission),

@@ -20,6 +20,8 @@
 # them moved: fastmcp and fastmcp-slim to 4.2.1 (the first release that allows
 # py-key-value-aio 0.5), which needs opentelemetry-api 1.46.1 and uncalled-for 0.6.4, and
 # mlx-audio to 0.6.2, the floor mlx-vlm 0.8.4 sets.
+# 2026-12-22 set google-api-python-client to 2.204.1, google-auth to 2.63.7, qrcode to 8.3.1
+# and urllib3 to 2.8.1 for the floors Dependabot asked for; no other pin moved.
 # 2026-12-11 added what the speech server needs to start and read English: misaki, num2words,
 # spacy with its own packages, webrtcvad-wheels and en-core-web-sm, spaCy's English model, which
 # is on GitHub and not on PyPI (docs/BUYER-SPEECH-SERVER-DESIGN.md).
@@ -862,6 +864,7 @@ cryptography==51.0.1 \
     --hash=sha256:f9c18c710877eb0207015c39cc5bb13d923072e3410fa21c0f8dbccd78ca4ef7 \
     --hash=sha256:fe98363c62de07fa9ac1644432df4981eeefede15d14284b75dd365493b0a4dd
     # via
+    #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
     #   authlib
     #   google-auth
@@ -1171,17 +1174,14 @@ google-api-core==2.43.2 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   google-api-python-client
-google-api-python-client==2.203.0 \
-    --hash=sha256:1ab7d533e189950ba7d1650949cf024363c259ff471d48f4d6c9420140977092 \
-    --hash=sha256:4f47a0b88437200964d934c63d1018f60a0e2a9ee12e7fdf955928cb9597897d
+google-api-python-client==2.204.1 \
+    --hash=sha256:26012074fbe9191b93f910d57083be17dfa9ba9a7da6382466058a3e175873a1 \
+    --hash=sha256:3ceead4353da46a8f9ee8b72e8685a548e9def14ccb4bb98b53d5f869c2f2391
+    # via -r requirements.txt
+google-auth==2.63.7 \
+    --hash=sha256:98b2b03bdd951e643512e34d3da528c1a7af85d4d2fead61512c3f5a89a3b944 \
+    --hash=sha256:f16b9bebc3ce358cbc1196d2ce052c8aad0742a0ab869ec07f85de586abb6058
     # via
-    #   -c packaging/macos/requirements-lock.txt
-    #   -r requirements.txt
-google-auth==2.63.5 \
-    --hash=sha256:bfe8f0e09f8e58e8e4c84cb05852a6ec7cfc41f843700b5ff79f3fd77e06914f \
-    --hash=sha256:f3f9ca7647419e331d8e3683f4347afc0ef55e7d1f7e7d350de3291fa8dfaf42
-    # via
-    #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
     #   google-api-core
     #   google-api-python-client
@@ -2011,7 +2011,9 @@ murmurhash==1.0.16 \
 num2words==0.5.14 \
     --hash=sha256:1c8e5b00142fc2966fd8d685001e36c4a9911e070d1b120e1beb721fa1edb33d \
     --hash=sha256:b066ec18e56b6616a3b38086b5747daafbaa8868b226a36127e0451c0cf379c6
-    # via -r requirements.txt
+    # via
+    #   -c packaging/macos/requirements-lock.txt
+    #   -r requirements.txt
 numba==0.68.1 \
     --hash=sha256:0b8c2cdf8d52373814d9fe0fdd91a654b4607527657488487c58ac897c2596a3 \
     --hash=sha256:10967c80d943d32fec1a28bad89b404c820778c5d472844661900399879cbe95 \
@@ -2959,7 +2961,9 @@ pyobjc-framework-quartz==12.2.2 \
 pyotp==2.12.5 \
     --hash=sha256:523736bbde58bfed2dc08876dbd58fceca051bf8f48ca553063b73f033cda54c \
     --hash=sha256:c1048a63b47a22bf59baa322f7799f0cac8fcf509d411fd1ca92dce0b087c827
-    # via -r requirements.txt
+    # via
+    #   -c packaging/macos/requirements-lock.txt
+    #   -r requirements.txt
 pyparsing==3.3.3 \
     --hash=sha256:928ae7e20211f3b6f3915a72f06a0cfd29ab9d24279dd6346b6b1a7146397d36 \
     --hash=sha256:ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4
@@ -3075,12 +3079,10 @@ pyyaml==6.0.3 \
     #   huggingface-hub
     #   jsonschema-path
     #   transformers
-qrcode==8.2 \
-    --hash=sha256:16e64e0716c14960108e85d853062c9e8bba5ca8252c0b4d0231b9df4060ff4f \
-    --hash=sha256:35c3f2a4172b33136ab9f6b3ef1c00260dd2f66f858f24d88418a015f446506c
-    # via
-    #   -c packaging/macos/requirements-lock.txt
-    #   -r requirements.txt
+qrcode==8.3.1 \
+    --hash=sha256:1cfeaea9b4412af65ed8a9975473e892d00e6e2fee81fa1ba2d4c6e75a103760 \
+    --hash=sha256:2676ce398e63997f1b56398940dd7371188de4953c6443f42f4d039f17a0f905
+    # via -r requirements.txt
 referencing==0.37.0 \
     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231 \
     --hash=sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8
@@ -3982,11 +3984,10 @@ uritemplate==4.2.0 \
     # via
     #   -c packaging/macos/requirements-lock.txt
     #   google-api-python-client
-urllib3==2.8.0 \
-    --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3 \
-    --hash=sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63
+urllib3==2.8.1 \
+    --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435 \
+    --hash=sha256:e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95
     # via
-    #   -c packaging/macos/requirements-lock.txt
     #   -r requirements.txt
     #   requests
 uvicorn==0.54.0 \

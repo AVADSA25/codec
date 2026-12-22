@@ -1,6 +1,6 @@
 # Third-party notices
 
-Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `c18c5f07a462316e`), so it lists exactly those and no others.
+Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `f8514c41ae913dfe`), so it lists exactly those and no others.
 
 ## Libraries under the LGPL
 
@@ -67,8 +67,8 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | frozenlist | 1.8.0 | Apache-2.0 | T006 | https://github.com/aio-libs/frozenlist |
 | fsspec | 2026.7.0 | BSD-3-Clause | T037 | https://github.com/fsspec/filesystem_spec |
 | google-api-core | 2.43.2 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python |
-| google-api-python-client | 2.203.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-api-python-client/ |
-| google-auth | 2.63.5 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
+| google-api-python-client | 2.204.1 | Apache-2.0 | T029 | https://github.com/googleapis/google-api-python-client/ |
+| google-auth | 2.63.7 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
 | google-auth-httplib2 | 0.4.4 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-httplib2 |
 | google-auth-oauthlib | 1.5.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-oauthlib |
 | googleapis-common-protos | 1.76.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/googleapis-common-protos |
@@ -152,7 +152,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | python-dotenv | 1.2.4 | BSD-3-Clause | T120 | https://github.com/theskumar/python-dotenv |
 | python-multipart | 0.0.32 | Apache-2.0 | T029 | https://github.com/Kludex/python-multipart |
 | PyYAML | 6.0.3 | MIT | T121 | https://github.com/yaml/pyyaml |
-| qrcode | 8.2 | BSD-3-Clause | T122 | https://github.com/lincolnloop/python-qrcode |
+| qrcode | 8.3.1 | BSD-3-Clause | T122 | https://github.com/lincolnloop/python-qrcode.git |
 | referencing | 0.37.0 | MIT | T053 | https://github.com/python-jsonschema/referencing |
 | regex | 2026.9.29 | Apache-2.0 AND CNRI-Python | T123 | https://github.com/mrabarnett/mrab-regex |
 | requests | 2.34.2 | Apache-2.0 | T124, T125 | https://github.com/psf/requests |
@@ -187,7 +187,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | tzdata | 2026.5 | Apache-2.0 | T155, T029 | https://github.com/python/tzdata |
 | uncalled-for | 0.6.4 | MIT | T156 | https://github.com/chrisguidry/uncalled-for |
 | uritemplate | 4.2.0 | BSD 3-Clause OR Apache-2.0 | T157 | https://github.com/python-hyper/uritemplate |
-| urllib3 | 2.8.0 | MIT | T158 | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst |
+| urllib3 | 2.8.1 | MIT | T158 | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst |
 | uvicorn | 0.54.0 | BSD-3-Clause | T159 | https://github.com/Kludex/uvicorn |
 | wasabi | 1.1.3 | MIT | T160 | https://github.com/explosion/wasabi |
 | watchfiles | 1.3.0 | MIT | T161 | https://github.com/samuelcolvin/watchfiles |
