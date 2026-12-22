@@ -5,6 +5,8 @@ import importlib.util
 import json
 import os
 import re
+import sqlite3
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -126,6 +128,42 @@ def test_second_refresher_returns_at_once(tree, tmp_path):
     assert idx.refreshed_at() is None
 
 
+def test_chunk_dates_come_from_heading_board_entry_file_name_then_last_change():
+    old = 1_700_000_000  # 14 or 15 Nov 2023
+    got = idx.dated_chunks("/x/HANDOVER.md", old, "**2026-03-02 (10:00) — Oven moved.** It bakes.\n" + "y" * 1600
+                           + "\n**2025-01-05 — First bake.**\nrye\n### Detail\nflour\n## 7 Feb 2024 note\nold\n")
+    assert [d for _h, _b, d in got] == ["2026-03-02"] * (len(got) - 3) + ["2025-01-05", "2025-01-05", "2024-02-07"]
+    assert got[0][0].startswith("2026-03-02 (10:00)") and "It bakes." in got[0][1]
+    assert idx.dated_chunks("/x/2026-04-09.md", old, "# Session 10:00\nrye\n")[0][2] == "2026-04-09"
+    assert idx.dated_chunks("/x/plan.md", old, "# Plan\nrye\n")[0][2].startswith("2023-11-1")
+    assert idx.day_in("on 2026-02-31 or 31 Feb 2026") == "" and idx.day_in("Bake 9 March 2026") == "2026-03-09"
+
+
+def test_newest_text_and_boards_come_first_and_the_model_sees_the_dates(tmp_path, db, monkeypatch):
+    root = tmp_path / "Shop"
+    root.mkdir()
+    today, old = date.today().isoformat(), (date.today() - timedelta(days=400)).isoformat()
+    (root / "oven-design.md").write_text(f"# {old} oven engine\n\nThe oven engine is Kiln. Oven engine: Kiln.\n")
+    (root / "HANDOVER.md").write_text(f"**{today} (09:00) — Oven engine is now Hearth.**\n\n**{old} — Oven engine Kiln.**\n")
+    src = [("Shop", str(root), "project")]
+    idx.refresh(src)
+    hits = idx.search("which engine does the oven use")
+    assert "Hearth" in hits[0][4] and hits[0][5] == today and len(hits) == 3
+    (root / "list.md").write_text(f"# {old} parts\n\nblue hinge\n\n# {today} hinge hinge\n\nhinge hinge red\n")
+    idx.refresh(src)
+    assert "blue hinge" in idx.search("blue hinge")[0][4]
+
+
+def test_an_older_index_is_dropped_and_built_again(tree, tmp_path):
+    src, ex = _sources(tree, tmp_path), ["private"]
+    idx.refresh(src, ex)
+    con = sqlite3.connect(idx.index_path())
+    con.executescript("DROP TABLE chunks; CREATE VIRTUAL TABLE chunks USING fts5(heading, body); PRAGMA user_version=0;")
+    con.close()
+    assert idx.refreshed_at() is None
+    assert idx.refresh(src, ex)["files_read"] == 5 and idx.search("sourdough bakes")
+
+
 def test_query_is_never_fts_syntax_and_copies_show_once(tree, tmp_path):
     (tree / "Gamma").mkdir()
     (tree / "Gamma" / "HANDOVER.md").write_text((tree / "Alpha" / "docs" / "oven-schedule.md").read_text())
@@ -188,9 +226,21 @@ def test_ask_answers_from_fenced_excerpts_with_the_local_model(tree, db, monkeyp
     msgs, kw = calls[0]
     assert kw["base_url"] == "http://localhost:8083/v1" and kw["model"] == "made-up-local"
     assert "[DATA " in msgs[1]["content"] and "port 7311" in msgs[1]["content"]
-    assert "Not in the files" in msgs[0]["content"]
+    assert "Not in the files" in msgs[0]["content"] and "newest Date" in msgs[0]["content"]
+    assert f"Date: {date.today().isoformat()}" in msgs[1]["content"]
     last = [x for e, x in db if e == "project_search"][-1]
     assert last["kind"] == "ask" and last["answered_locally"] is True and last["chunks"] >= 1
+
+
+def test_ask_about_a_project_also_reads_shared_files_that_name_it(tree, tmp_path, monkeypatch):
+    import codec_llm
+    asked = []
+    monkeypatch.setattr(codec_llm, "call", lambda msgs, **k: asked.append(msgs[1]["content"]) or "Hearth.")
+    (tmp_path / "Vault" / "DECISIONS.md").write_text(
+        f"## {date.today().isoformat()} — Alpha moves its dashboard to port 8422\n\nOwner said yes.\n")
+    _load().run("check in project alpha: which port does the dashboard use?")
+    assert "port 7311" in asked[0] and "port 8422" in asked[0]
+    assert "8422" not in _load().run("search project alpha for the dashboard port")
 
 
 def test_ask_on_cloud_or_remote_model_shows_matches_and_calls_nothing(tree, tmp_path, monkeypatch):
