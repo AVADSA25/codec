@@ -98,6 +98,7 @@ def test_write_policy_refuses_project_folders(tree, tmp_path, monkeypatch):
     ok, reason = codec_write_policy.check_write(str(tree / "Alpha" / "HANDOVER.md"))
     assert ok is False and "never writes to them" in reason
     assert codec_write_policy.check_write(str(tree / "Alpha" / "new" / "x.md"))[0] is False
+    assert codec_write_policy.check_write(str(tree / "alpha" / "x.md").replace(tree.name, tree.name.upper()))[0] is False
     assert codec_write_policy.check_write(str(tmp_path / "notes" / "x.md")) == (True, "")
     link = tmp_path / "notes"
     link.mkdir()
@@ -138,6 +139,7 @@ def test_file_ops_refuses_write_and_append_in_project_but_reads(tree, monkeypatc
     for verb in ("write file", "append to file"):
         out = fo.run(f"{verb} '{target}' content: hello")
         assert out == codec_write_policy.PROJECT_REFUSAL
-    assert not target.exists()
+        assert fo.run(f"{verb} '{_REPO / 'docs' / 'x.md'}' content: hello") == codec_write_policy.PROJECT_REFUSAL
+    assert not target.exists() and not (_REPO / "docs" / "x.md").exists()
     assert "A made-up bakery site." in fo.run(f"read file '{tree / 'Alpha' / 'HANDOVER.md'}'")
     assert os.path.exists(tree / "Alpha" / "HANDOVER.md")

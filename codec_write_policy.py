@@ -14,9 +14,13 @@ there) and any target ending in .sh, .mjs, .command or .plist.
 The owner's projects (config.json `projects.roots`, docs/PROJECT-KNOWLEDGE-DESIGN.md) are
 read by the `projects` skill and never written: a target inside one is refused, except
 CODEC's own workspace (~/codec-workspace), which may sit inside a projects folder.
+
+The folder CODEC runs from is refused always, whatever the settings say. Every refusal ignores
+letter case: a Mac opens ~/documents/x and ~/Documents/x as the same file.
 """
 import json
 import os
+import unicodedata
 
 from codec_config_path import config_path
 
@@ -30,8 +34,9 @@ REFUSED_SUFFIXES = (".sh", ".mjs", ".command", ".plist")
 ALLOWED_TEXT = "Documents, Desktop, Downloads, Projects, codec-workspace and /tmp"
 
 OWN_WORKSPACE = "~/codec-workspace"
-PROJECT_REFUSAL = ("Blocked path: this is inside your projects folder. "
-                   "CODEC reads your projects but never writes to them.")
+OWN_FOLDER = os.path.dirname(os.path.realpath(__file__))
+PROJECT_REFUSAL = ("Blocked path: this is inside your projects folder or CODEC's own folder. "
+                   "CODEC reads them but never writes to them.")
 
 
 def _real(p):
@@ -40,6 +45,13 @@ def _real(p):
 
 def _under(path, root):
     return path == root or path.startswith(root + os.sep)
+
+
+def near(path, root):
+    """_under with letter case and Unicode form ignored. For refusals only, never to allow a path."""
+    def fold(p):
+        return unicodedata.normalize("NFC", p).casefold()
+    return _under(fold(path), fold(root))
 
 
 def _projects_setting(key):
@@ -60,12 +72,14 @@ def project_roots():
 
 
 def in_project(path):
-    """True when `path` (symlinks resolved) is inside a project root, and neither CODEC's own workspace
-    nor one of its own output folders (config.json `projects.codec_writes`)."""
+    """True when `path` (symlinks resolved) is inside the folder CODEC runs from, or inside a project root and
+    neither CODEC's own workspace nor one of its own output folders (config.json `projects.codec_writes`)."""
     real = _real(path)
+    if near(real, OWN_FOLDER):
+        return True
     if any(_under(real, w) for w in [_real(OWN_WORKSPACE)] + _projects_setting("codec_writes")):
         return False
-    return any(_under(real, r) for r in project_roots())
+    return any(near(real, r) for r in project_roots())
 
 
 def check_write(path):
@@ -77,7 +91,7 @@ def check_write(path):
     if not any(_under(real, _real(r)) for r in ALLOWED_ROOTS):
         return False, f"Writes are allowed only in {ALLOWED_TEXT} (got: {real})."
     for r in REFUSED_INSIDE:
-        if _under(real, _real(r)):
+        if near(real, _real(r)):
             return False, f"Blocked path: {_real(r)} holds scripts this Mac runs."
     if in_project(real):
         return False, PROJECT_REFUSAL

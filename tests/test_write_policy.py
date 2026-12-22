@@ -32,8 +32,9 @@ def _checks():
 
 
 REFUSED_ROOTS = [
-    "~/codec-repo/scripts/auto_pull.sh",
-    "~/codec-repo/codec_config.py",
+    str(_REPO / "scripts" / "auto_pull.sh"),
+    str(_REPO / "codec_config.py"),
+    str(_REPO).upper() + "/codec_config.py",
     "~/.claude/hooks/block-service-actions.sh",
     "~/.claude/settings.json",
     "~/Library/LaunchAgents/com.example.agent.plist",
@@ -45,6 +46,7 @@ REFUSED_ROOTS = [
 REFUSED_INSIDE = [
     "~/Documents/Claude/Obsidian/_system/launch.mjs",
     "~/Documents/Claude/Obsidian/_system/notes.md",
+    "~/Documents/claude/OBSIDIAN/_System/notes.md",
     "~/Documents/run.sh",
     "~/Desktop/start.command",
     "~/Downloads/agent.plist",
@@ -111,3 +113,20 @@ def test_symlink_out_of_allowed_root_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(codec_write_policy, "ALLOWED_ROOTS", [str(allowed)])
     ok, _ = codec_write_policy.check_write(str(allowed / "link.md"))
     assert ok is False
+
+
+def test_the_folder_codec_runs_from_is_refused_whatever_the_settings_say(tmp_path, monkeypatch):
+    """A CODEC folder inside Documents, with no `projects` setting or one that lists it as an output folder."""
+    own = tmp_path / "Documents" / "codec"
+    own.mkdir(parents=True)
+    monkeypatch.setattr(codec_write_policy, "ALLOWED_ROOTS", [str(tmp_path / "Documents")])
+    monkeypatch.setattr(codec_write_policy, "OWN_FOLDER", os.path.realpath(own))
+    for listed in ([], [os.path.realpath(own)]):
+        monkeypatch.setattr(codec_write_policy, "_projects_setting", lambda key, listed=listed: listed)
+        for path in (own / "codec_config.py", own / "skills" / "x.py", tmp_path / "Documents" / "CODEC" / "x.py"):
+            assert codec_write_policy.check_write(str(path)) == (False, codec_write_policy.PROJECT_REFUSAL)
+        assert codec_write_policy.check_write(str(tmp_path / "Documents" / "codec-notes.md")) == (True, "")
+
+
+def test_the_own_folder_is_the_folder_of_the_code():
+    assert codec_write_policy.OWN_FOLDER == os.path.realpath(_REPO)

@@ -101,8 +101,9 @@ def _is_safe_path(path):
     except Exception:
         real = expanded
 
+    import codec_write_policy
     for bp in _BLOCKED_ROOTS_REAL:
-        if real == bp or real.startswith(bp + os.sep):
+        if codec_write_policy.near(real, bp):  # ~/.CODEC is ~/.codec on a Mac
             reason = f"system/CODEC path ({bp})"
             _emit_blocked(real, requested, reason)
             return False, f"Blocked: {reason}"
@@ -219,7 +220,7 @@ def run(task, app="", ctx=""):
     if action in ("write", "append"):
         import codec_write_policy
         if codec_write_policy.in_project(target):
-            _emit_blocked(target, path, "inside a project folder")
+            _emit_blocked(target, path, "inside a project folder or CODEC's own folder")
             return codec_write_policy.PROJECT_REFUSAL
         content = _extract_content(task)
         if not content:
