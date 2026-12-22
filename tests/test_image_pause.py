@@ -740,6 +740,18 @@ def test_a_slept_model_needs_no_stop_and_no_start(rig, monkeypatch, status):
     assert set(slept["extra"]) == {"job", "status", "sleep_s"}
 
 
+def test_memory_that_comes_back_late_after_the_sleep_is_waited_for(rig, monkeypatch):
+    # 22 Dec 2026: Splash said "unloaded" 0.1 s after the ask and macOS still showed 18 GB free.
+    asked, reads = _fake_sleep(rig, monkeypatch), []
+
+    def late():
+        reads.append(1)
+        return 49.0 if asked and len(reads) > 3 else 18.0
+    monkeypatch.setattr(codec_image, "free_memory_gb", late)
+    assert _wait(codec_image.submit("a castle")["id"])["state"] == "done"
+    assert rig.calls == [], "no stop and no start of the model server"
+
+
 @pytest.mark.parametrize("status", ["unsupported", "busy", "unreachable", "error"])
 def test_no_sleep_falls_back_to_the_pause(rig, monkeypatch, status):
     _fake_sleep(rig, monkeypatch, status)
