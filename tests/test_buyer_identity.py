@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 import sys
 from datetime import datetime
@@ -134,6 +135,7 @@ def test_a_stubbed_gather_reaches_chat_voice_and_wake(quiet, monkeypatch):
     assert calls[-1] == {"facts": True, "exclude_sources": crc.CHAT_EXCLUDED_SOURCES}
     voice = codec_voice._build_system_prompt()
     assert "[IDENTITY]\nABOUT-ME-MARKER\n[/IDENTITY]" in voice and "  colour = FACT-MARKER" in voice
+    assert re.search(r"local time, UTC[+-]\d{4}\)", voice) and "Madrid" not in voice, "the Mac's own time zone"
     wake = codec._build_voice_system_prompt("hi")
     assert "ABOUT-ME-MARKER" in wake and "  colour = FACT-MARKER" in wake
     assert calls[-2:] == [{"machine": False}, {"machine": False}], "voice and wake: About me and gather's facts"
