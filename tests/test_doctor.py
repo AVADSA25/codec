@@ -16,6 +16,7 @@ import runpy
 import socket
 import subprocess
 import sys
+import time
 import threading
 import zipfile
 from pathlib import Path
@@ -397,6 +398,20 @@ def test_the_permission_reads_answer_on_a_mac_without_prompting():
     assert list(states) == [n for n, _ in cd.AUTOMATION_TARGETS]
     assert set(states.values()) <= set(cd.AUTOMATION_STATES)
     assert cd.screen_recording_ok() in (True, False) and cd.accessibility_ok() in (True, False)
+
+
+def test_an_app_that_never_answers_does_not_hold_the_check(monkeypatch, tmp_path):
+    fake = tmp_path / "python"
+    fake.write_text('#!/bin/sh\n[ "$3" = com.apple.Notes ] && exec sleep 60\necho allowed\n')
+    fake.chmod(0o755)
+    monkeypatch.setattr(cd.sys, "platform", "darwin")
+    monkeypatch.setattr(cd.sys, "executable", str(fake))
+    monkeypatch.setattr(cd, "AUTOMATION_WAIT_S", 1.0)
+    t0 = time.monotonic()
+    states = cd.automation_states()
+    assert time.monotonic() - t0 < 10
+    assert states.pop("Notes") == "unknown" and set(states.values()) == {"allowed"}
+    assert "No answer: Notes" in cd.automation_detail({"Notes": "unknown", "Music": "allowed"})
 
 
 # ── Redaction: the scrubber, the zip, the command line ────────────────────────

@@ -27,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -64,6 +65,7 @@ AUTOMATION_TARGETS = [("Messages", "com.apple.MobileSMS"), ("Notes", "com.apple.
                       ("Reminders", "com.apple.reminders"), ("Music", "com.apple.Music"),
                       ("System Events", "com.apple.systemevents"), ("Google Chrome", "com.google.Chrome"),
                       ("Terminal", "com.apple.Terminal")]
+AUTOMATION_WAIT_S = 5.0
 AUTOMATION_STATES = ("allowed", "denied", "not asked", "not open", "unknown")
 UNKNOWN_TEXT = {"microphone": "Not asked yet: macOS asks the first time CODEC listens.",
                 "automation": "Not known until CODEC first drives one of these apps.",
@@ -745,17 +747,17 @@ def _automation_one(bundle_id: str) -> str:
 
 
 def automation_states() -> dict:
-    """{app name: allowed | denied | not asked | not open | unknown} for the apps CODEC drives."""
-    out = {}
-    for name, bid in AUTOMATION_TARGETS:
-        if sys.platform != "darwin":
-            out[name] = "unknown"
-            continue
-        try:
-            out[name] = _automation_one(bid)
-        except (OSError, AttributeError, ValueError):
-            out[name] = "unknown"
-    return out
+    """{app name: allowed | denied | not asked | not open | unknown} for the apps CODEC drives. Each app
+    is asked in a child process: the macOS call has no time limit and an app that is stuck never answers."""
+    if sys.platform != "darwin":
+        return {name: "unknown" for name, _ in AUTOMATION_TARGETS}
+
+    def ask(target):
+        cmd = [sys.executable, os.path.abspath(__file__), "--automation", target[1]]
+        answer = (_run(cmd, timeout=AUTOMATION_WAIT_S) or "").strip()
+        return target[0], answer if answer in AUTOMATION_STATES else "unknown"
+    with ThreadPoolExecutor(len(AUTOMATION_TARGETS)) as pool:
+        return dict(pool.map(ask, AUTOMATION_TARGETS))
 
 
 def automation_ok(states: Optional[dict] = None) -> Optional[bool]:
@@ -770,7 +772,7 @@ def automation_ok(states: Optional[dict] = None) -> Optional[bool]:
 def automation_detail(states: dict) -> str:
     parts = []
     for label, key in (("Not allowed", "denied"), ("Allowed", "allowed"), ("Not asked yet", "not asked"),
-                       ("Checked when open", "not open")):
+                       ("Checked when open", "not open"), ("No answer", "unknown")):
         names = [n for n, v in states.items() if v == key]
         if names:
             parts.append(f"{label}: {', '.join(names)}")
@@ -902,7 +904,11 @@ def main(argv: Optional[list] = None) -> int:
                                  "Prints counts and setting names, never a key or a file's contents.")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     ap.add_argument("--repo", help="the CODEC checkout to compare running services with (default: this one)")
+    ap.add_argument("--automation", metavar="BUNDLE_ID", help=argparse.SUPPRESS)  # automation_states' child
     args = ap.parse_args(argv)
+    if args.automation:
+        print(_automation_one(args.automation))
+        return 0
     report = run(default_paths(os.path.abspath(os.path.expanduser(args.repo)) if args.repo else None))
     sys.stdout.write(json.dumps(report, indent=2) + "\n" if args.json else text_report(report))
     return 1 if report["summary"].get(FAIL) else 0
