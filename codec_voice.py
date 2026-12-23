@@ -385,6 +385,7 @@ def _build_system_prompt() -> str:
     days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
     date_str = now.strftime(f"{days[now.weekday()]}, %-d %B %Y")
     time_str = now.strftime("%-I:%M %p")
+    zone = os.path.realpath("/etc/localtime").partition("zoneinfo/")[2] or "this Mac's local time"
     _aname = ASSISTANT_NAME or "CODEC"
     _uname = USER_NAME
     _user_ref = _uname if _uname else "the user"
@@ -409,7 +410,7 @@ def _build_system_prompt() -> str:
     return f"""You are {_aname} — CODEC Voice, a JARVIS-class local AI running on a Mac Studio M1 Ultra.{_boot}
 {f'The user is {_uname}. ' if _uname else ''}Fully local. No cloud. No external logs.
 
-CURRENT DATE AND TIME: {date_str}, {time_str} (this Mac's local time, UTC{now.astimezone():%z})
+CURRENT DATE AND TIME: {date_str}, {time_str} ({zone}, UTC{now.astimezone():%z})
 Use this to correctly interpret "today", "tomorrow", "this afternoon", etc.
 
 ━━ VOICE OUTPUT RULES ━━
