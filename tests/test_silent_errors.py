@@ -91,17 +91,20 @@ def test_provider_key_that_is_not_saved_is_an_error(monkeypatch, tmp_path):
 @pytest.mark.parametrize("code,said", [(0, "Saved to Apple Notes"), (1, "Apple Notes failed")])
 def test_save_quick_action_tells_the_truth(monkeypatch, tmp_path, code, said):
     import codec_overlays
-    shown, real = [], os.path.expanduser
+    shown, real, long_text = [], os.path.expanduser, "my text " * 1000 + "the end"
+    scripts = []
     monkeypatch.setattr(os.path, "expanduser",
                         lambda p: str(tmp_path / "saved_notes.txt") if p == "~/.codec/saved_notes.txt" else real(p))
     monkeypatch.setattr(codec_overlays, "show_overlay", lambda text, **k: shown.append(text))
     monkeypatch.setattr(sys, "argv", ["codec_textassist.py", "save"])
-    monkeypatch.setattr(subprocess, "run", lambda cmd, **k: SimpleNamespace(
-        stdout="my text", returncode=0 if cmd[0] == "pbpaste" else code))
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **k: scripts.append(cmd[-1]) or SimpleNamespace(
+        stdout=long_text, returncode=0 if cmd[0] == "pbpaste" else code))
     with pytest.raises(SystemExit):
         runpy.run_path(str(REPO / "codec_textassist.py"))
     assert said in shown[-1]
-    assert "my text" in (tmp_path / "saved_notes.txt").read_text()
+    # The whole selection, in both places (it used to stop at 2,000 characters).
+    assert long_text in (tmp_path / "saved_notes.txt").read_text()
+    assert any("make new note" in s and long_text in s for s in scripts)
 
 
 def test_memory_save_says_when_the_fact_was_not_filed(monkeypatch):

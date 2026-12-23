@@ -35,6 +35,8 @@ only; it never writes a file, starts or stops a process, or asks macOS for a per
   `AEDeterminePermissionToAutomateTarget(..., askUserIfNeeded=false)` for Messages, Notes, Reminders,
   Music, System Events, Google Chrome and Terminal (all through ctypes, stdlib). A state that cannot be
   read (an app that is not open, a macOS that does not answer, not a Mac) is INFO or N/A with the reason.
+  Each app is asked in its own child process with 5 s to answer (23 Dec 2026): the macOS call has no
+  limit, and an app that is stuck held the whole check. It is then listed as "No answer".
   A missing permission is WARN, not FAIL: the dashboard's own grant is not the voice or bridge process's.
 - The report says the permissions are those of the process that ran the check (the dashboard from
   Settings) and that the voice call, the wake word and the bridges have their own, which the dashboard

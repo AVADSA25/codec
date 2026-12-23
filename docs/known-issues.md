@@ -14,23 +14,30 @@ Intentionally-deferred bugs and test failures with documented status, so we don'
 | **status** | Deferred: the fix is known and the cause is rare. The memory guard (docs/MODEL-MEMORY-GUARD-DESIGN.md) never loops on a restart that does not come back. |
 | **revisit when** | It happens again. Then make the heartbeat recognise the error line in the `qwen3.6` log and alert once with the fix, instead of leaving PM2 to loop. |
 
-## Check my Mac can wait for ever on an app that does not answer (found 2026-12-23)
+## Model-switch tests fail while CODEC is making an image on this Mac (found 2026-12-23)
+
+| field | value |
+|---|---|
+| **where** | `tests/test_model_switching.py`, `test_cloud_models.py`, `test_launchd_model_restart.py`, `test_cloud_auto_fallback.py` |
+| **what's wrong** | They read the live `~/.codec/image_job.lock` (`codec_image.LOCK_PATH`). While a real image job runs, `busy_message` refuses the switch and 15 tests fail. Nothing live is changed. |
+| **status** | Deferred: only on the owner's Mac, only during an image job. Rerun when the image is done. |
+| **revisit when** | Next change to `tests/conftest.py`. Point `codec_image.LOCK_PATH` at a temp file there, like the other live paths. |
+
+## FIXED (2026-12-23): Check my Mac can wait for ever on an app that does not answer (found 2026-12-23)
 
 | field | value |
 |---|---|
 | **where** | `codec_doctor._automation_one`, used by `automation_states()` (Settings > Connectors: the permission list and Check my Mac) and by `tests/test_doctor.py::test_the_permission_reads_answer_on_a_mac_without_prompting` |
 | **what's wrong** | `AEDeterminePermissionToAutomateTarget` has no time limit. On 23 Dec 2026 it did not return for Apple Notes and Terminal when asked from a test process, although it is told not to prompt. The other apps answered at once. Not checked from the live dashboard. |
-| **status** | Deferred: found while checking the silent error handlers. Skip that one test (`--deselect`) if a local run stops there. |
-| **revisit when** | Next change to the doctor. Ask each app in a child process with a limit of a few seconds and report "unknown" after it. |
+| **status** | Fixed 2026-12-23: each app is asked in a child process with 5 s to answer, and one that does not is listed as "No answer". |
 
-## Save quick action keeps only the first 2,000 characters (found 2026-12-23)
+## FIXED (2026-12-23): Save quick action keeps only the first 2,000 characters (found 2026-12-23)
 
 | field | value |
 |---|---|
 | **where** | `codec_textassist.py`, mode `save` (`save_text = text[:2000]`) |
 | **what's wrong** | A longer selection is cut without a word, in Apple Notes and in the local copy `~/.codec/saved_notes.txt`. |
-| **status** | Deferred: found while checking the silent error handlers, outside that fix. |
-| **revisit when** | The owner saves long texts this way. Keep the whole text in the local copy and say when the note was cut. |
+| **status** | Fixed 2026-12-23: the whole selection goes to Apple Notes and to the local copy. |
 
 ## Mouse control cannot see a menu bar or Dock that hides itself (found 2026-11-20)
 

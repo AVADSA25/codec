@@ -147,7 +147,7 @@ def test_notification_script(payload):
 @pytest.mark.parametrize("path,needle", [
     ("codec_heartbeat.py", "codec_applescript.notification_script("),
     ("codec_scheduler.py", "codec_applescript.notification_script("),
-    ("codec_textassist.py", "codec_applescript.escape(save_text)"),
+    ("codec_textassist.py", "codec_applescript.escape(text)"),
 ])
 def test_daemon_sinks_use_the_helper(path, needle):
     """These sinks run inside daemons or a script; the helper is tested above."""

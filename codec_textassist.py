@@ -100,9 +100,8 @@ if MODE == "read_aloud":
 
 # ── Save: save to Apple Notes (primary) + local file backup ─────────────────
 if MODE == "save":
-    save_text = text[:2000]
     import codec_applescript
-    safe = codec_applescript.escape(save_text)
+    safe = codec_applescript.escape(text)
     # Save to Apple Notes
     try:
         in_notes = subprocess.run(["osascript", "-e",
@@ -115,7 +114,7 @@ if MODE == "save":
     from datetime import datetime
     with open(notes_path, "a") as nf:
         nf.write(f"\n--- {datetime.now().strftime('%Y-%m-%d %H:%M')} ---\n")
-        nf.write(save_text + "\n")
+        nf.write(text + "\n")
     said = "Saved to Apple Notes" if in_notes else "Apple Notes failed, saved in ~/.codec/saved_notes.txt"
     subprocess.run(["osascript", "-e", codec_applescript.notification_script(said, "CODEC Save")],
         capture_output=True)
