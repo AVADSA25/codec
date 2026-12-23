@@ -539,8 +539,8 @@ def check_services_and_alert(procs=None, now_ts: Optional[float] = None):
             alert_once("disk_low", "critical", f"CODEC ALERT: Disk space critically low — only {free_gb:.1f} GB free!")
         else:
             alert_resolved("disk_low", f"CODEC RECOVERED: disk space is back to {free_gb:.1f} GB free.")
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning("Disk space check failed: %s", type(e).__name__)
 
     state["consecutive_failures"] = failures
     state["last_check"] = now

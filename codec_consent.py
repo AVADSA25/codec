@@ -23,12 +23,15 @@ A skill is "destructive" if it declares `SKILL_DESTRUCTIVE = True`
 
 Kill switch: `CONSENT_GATE_ENABLED=false`.
 """
+import logging
 import os
 
 __all__ = ["gate_enabled", "is_destructive_skill", "chat_consent_ok",
            "mcp_refuse_message", "mcp_allowed", "mcp_http_consent_required",
            "mcp_http_consent_ok", "mcp_http_consent_refuse_message",
            "local_consent_needed", "local_consent_ok", "LOCAL_CANCELLED"]
+
+log = logging.getLogger("codec_consent")
 
 # How long a remote MCP call waits for the owner's PWA approval before it is
 # refused. Short on purpose: the claude.ai request is held open while we wait.
@@ -84,7 +87,7 @@ def gate_enabled() -> bool:
 
 def is_destructive_skill(tool_name, registry=None) -> bool:
     """True if `tool_name` is a high-power/destructive skill needing consent
-    (chat) or refusal (MCP). Never raises."""
+    (chat) or refusal (MCP). Never raises: a check that fails counts as destructive."""
     if not tool_name:
         return False
     # 1) per-skill SKILL_DESTRUCTIVE flag (extensible — user skills opt in)
@@ -94,15 +97,16 @@ def is_destructive_skill(tool_name, registry=None) -> bool:
             from codec_dispatch import registry as reg  # the singleton
         if reg is not None and reg.get_destructive(tool_name):
             return True
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning("destructive check for %s failed (%s): treated as destructive", tool_name, type(e).__name__)
+        return True
     # 2) _HTTP_BLOCKED backstop (terminal, python_exec, process_manager, …)
     try:
         from codec_config import _HTTP_BLOCKED
         if tool_name in _HTTP_BLOCKED:
             return True
     except Exception:
-        pass
+        return True
     # 3) known high-power built-ins
     return tool_name in _DESTRUCTIVE_BUILTINS
 

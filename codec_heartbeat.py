@@ -144,16 +144,14 @@ def check_memory_stats():
         size_warn = " (large)" if db_size_mb > 100 else ""
         log.info(f"Memory: {total} entries, {sessions} sessions, {db_size_mb:.1f} MB{size_warn}, latest: {latest[0][:16] if latest else 'none'}")
 
+        # This used to POST to /api/notifications, which has no POST route: nobody ever saw it.
+        import codec_alerts
         if db_size_mb > 100:
-            try:
-                from codec_keychain import get_internal_token
-                _token = get_internal_token() or ""
-                requests.post("http://localhost:8090/api/notifications",
-                              json={"message": f"Warning: Memory DB is {db_size_mb:.0f} MB — consider running cleanup", "type": "warning", "source": "heartbeat"},
-                              headers={"x-internal-token": _token},
-                              timeout=5)
-            except Exception:
-                pass
+            codec_alerts.alert_once("memory_db_large", "warning",
+                                    f"CODEC: the memory database is {db_size_mb:.0f} MB, consider a cleanup.",
+                                    repeat_s=7 * 86400)
+        else:
+            codec_alerts.alert_resolved("memory_db_large", f"CODEC: the memory database is back to {db_size_mb:.0f} MB.")
     except Exception as e:
         log.error(f"Memory stats failed: {e}")
 
@@ -265,8 +263,8 @@ def check_pm2_restart_storms(procs=None) -> list:
                 try:
                     from codec_alerts import send_alert
                     send_alert("warning", msg)
-                except Exception:
-                    pass
+                except Exception as e:
+                    log.warning(f"  Restart alert for {name} not sent: {type(e).__name__}")
         elif launchd and prev is not None and n > prev:
             # KeepAlive brought it back: it was down since the last heartbeat (P-032)
             log.warning(f"  launchd restarted {name} {n - prev}x since the last heartbeat "
@@ -277,8 +275,8 @@ def check_pm2_restart_storms(procs=None) -> list:
         os.makedirs(os.path.dirname(_RESTART_STATE_PATH), exist_ok=True)
         with open(_RESTART_STATE_PATH, "w") as f:
             json.dump({"counts": counts, "last_alert": last_alert}, f)
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning(f"  Restart counts not saved, the next check cannot see a restart storm: {type(e).__name__}")
     return storms
 
 
@@ -701,8 +699,8 @@ def check_alerts():
         import codec_jsonstore
         codec_jsonstore.read_modify_write(
             alert_state_path, lambda current: codec_jsonstore.merge_changes(current, base, state))
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning(f"  Alert state not saved, the same alert may come again: {type(e).__name__}")
     # Send triggered alerts: save to notifications.json + macOS notification
     if triggered:
         import uuid as _uuid
@@ -738,8 +736,8 @@ def check_alerts():
                         "schedule_id": "heartbeat",
                     })
                     codec_jsonstore.atomic_write_json(notif_path, notifs)
-            except Exception:
-                pass
+            except Exception as e:
+                log.warning(f"  Alert not saved to the Inbox: {type(e).__name__}")
     return triggered
 
 

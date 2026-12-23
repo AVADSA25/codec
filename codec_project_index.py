@@ -7,6 +7,7 @@ in a daemon thread, at most every STALE_S seconds; there is no timer and no serv
 """
 import fcntl
 import hashlib
+import logging
 import os
 import re
 import sqlite3
@@ -287,8 +288,8 @@ def _refresh_locked(sources, exclude):
 def _refresh_quietly(sources, exclude):
     try:
         refresh(sources, exclude)
-    except Exception:
-        pass
+    except Exception as e:
+        logging.getLogger("codec_project_index").warning("index not refreshed, answers use the old one: %s", type(e).__name__)
 
 
 def ensure_fresh(sources, exclude=()):

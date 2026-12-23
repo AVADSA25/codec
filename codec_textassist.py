@@ -105,21 +105,24 @@ if MODE == "save":
     safe = codec_applescript.escape(save_text)
     # Save to Apple Notes
     try:
-        subprocess.run(["osascript", "-e",
+        in_notes = subprocess.run(["osascript", "-e",
             f'tell application "Notes" to make new note at folder "Notes" with properties {{body:"{safe}"}}'],
-            capture_output=True, text=True, timeout=10)
+            capture_output=True, text=True, timeout=10).returncode == 0
     except Exception:
-        pass
+        in_notes = False
     # Also save local backup
     notes_path = os.path.expanduser("~/.codec/saved_notes.txt")
     from datetime import datetime
     with open(notes_path, "a") as nf:
         nf.write(f"\n--- {datetime.now().strftime('%Y-%m-%d %H:%M')} ---\n")
         nf.write(save_text + "\n")
-    subprocess.run(["osascript", "-e",
-        'display notification "Saved to Apple Notes" with title "CODEC Save"'],
+    said = "Saved to Apple Notes" if in_notes else "Apple Notes failed, saved in ~/.codec/saved_notes.txt"
+    subprocess.run(["osascript", "-e", codec_applescript.notification_script(said, "CODEC Save")],
         capture_output=True)
-    overlay("\u2705 Saved to Apple Notes!", "#44cc66", 2000)
+    if in_notes:
+        overlay("\u2705 Saved to Apple Notes!", "#44cc66", 2000)
+    else:
+        overlay(f"\u26a0 {said}", "#ff3333", 4000)
     sys.exit(0)
 
 overlay("Processing...", "#00aaff", 15000)

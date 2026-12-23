@@ -29,6 +29,7 @@ owner must enter the CODEC PIN (`codec_mcp_consent.py`). Only
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 import secrets
@@ -212,8 +213,9 @@ class PersistentOAuthProvider(InMemoryOAuthProvider):
                 try:
                     if self._state_path.exists():
                         self._state_path.unlink()
-                except Exception:
-                    pass
+                except Exception as e:
+                    logging.getLogger("codec_oauth_provider").warning(
+                        "old plaintext sign-in file not deleted: %s", type(e).__name__)
                 return
 
             # Fallback: legacy plaintext file. Crash-durable write via the

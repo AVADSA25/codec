@@ -255,10 +255,9 @@ def test_dashboard_source_no_longer_trusts_legacy_x_internal_literal():
 
 
 def test_all_internal_callers_send_x_internal_token():
-    """The 5 internal callers identified in PR-2D scope must send
-    `x-internal-token` (not the legacy `x-internal: codec`)."""
+    """The internal callers identified in PR-2D scope must send `x-internal-token` (not the
+    legacy `x-internal: codec`). The heartbeat no longer calls the dashboard (23 Dec 2026)."""
     callers = [
-        REPO / "codec_heartbeat.py",
         REPO / "codec_scheduler.py",
         REPO / "skills" / "notification_reader.py",
         REPO / "skills" / "health_check.py",

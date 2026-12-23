@@ -437,8 +437,10 @@ async def totp_disable(request: Request):
     try:
         with open(config_path()) as f:
             totp_secret = json.load(f).get("totp_secret", "")
-    except Exception:
+    except FileNotFoundError:
         pass
+    except Exception as e:
+        return JSONResponse({"error": f"Settings could not be read ({type(e).__name__}). Nothing was changed."}, status_code=500)
     if not totp_secret:
         return {"disabled": True}
     totp = pyotp.TOTP(totp_secret)

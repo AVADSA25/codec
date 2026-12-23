@@ -183,15 +183,16 @@ def set_provider(mode: str, *, model: str = "", base_url: str = "",
         # chat path must send. Put it where the chat path looks. The key itself is
         # in the Keychain (R-03); one still in this file moves there now and the
         # field is blanked in `cfg` too, so the save below does not write it back.
-        _store_key(_license_key(cfg))
+        if err := _store_key(_license_key(cfg)):
+            return {"ok": False, "error": err}
     else:  # custom
         if not base_url:
             return {"ok": False, "error": "a base URL is required"}
         cfg["llm_base_url"] = base_url.rstrip("/")
         cfg["llm_model"] = model or ""
         cfg["llm_provider"] = "custom"
-        if api_key:
-            _store_key(api_key)
+        if api_key and (err := _store_key(api_key)):
+            return {"ok": False, "error": err}
     # Never on disk, whatever an older build left behind.
     cfg.pop("llm_api_key", None)
 
@@ -215,18 +216,14 @@ def _license_key(cfg: Dict[str, Any]) -> str:
     return codec_config.get_license_key(cfg, config_path())
 
 
-def _store_key(key: str) -> None:
+def _store_key(key: str) -> str:
     """Keychain only, in the slot the chat path reads. config.json is backed up
-    and pasted into support threads."""
+    and pasted into support threads. Returns "" or why the key was not saved."""
     try:
         from codec_keychain import keychain_set
-        keychain_set(KEY_SLOT, key)
+        saved = keychain_set(KEY_SLOT, key)
     except Exception:
-        try:
-            from codec_keychain import _fallback_set  # type: ignore
-            _fallback_set(KEY_SLOT, key)
-        except Exception:
-            pass
+        saved = False
     # codec_config caches secrets for 30s; a chat sent right after setup must
     # not read a stale empty value.
     try:
@@ -236,6 +233,7 @@ def _store_key(key: str) -> None:
             cache.pop(KEY_SLOT, None)
     except Exception:
         pass
+    return "" if saved else "The key could not be saved in the macOS Keychain. Unlock this Mac and try again."
 
 
 def get_key() -> str:

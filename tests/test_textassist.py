@@ -88,7 +88,7 @@ def test_save_shows_notification():
     """save mode shows a macOS notification on success"""
     with open(TEXTASSIST) as f:
         content = f.read()
-    assert "display notification" in content
+    assert "codec_applescript.notification_script(said" in content
 
 
 # ── Workflow file checks ──────────────────────────────────────────────────────

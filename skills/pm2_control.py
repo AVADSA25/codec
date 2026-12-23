@@ -26,8 +26,10 @@ def _protected_services():
         with open(config_path()) as f:
             extra = json.load(f).get("pm2_protected_services") or []
         names.update(str(n).lower() for n in extra if isinstance(n, str))
-    except Exception:
+    except FileNotFoundError:
         pass
+    except Exception:
+        return None  # the owner's own list cannot be read
     return names
 
 
@@ -38,7 +40,10 @@ def _restart_refusal(name):
         return "I don't restart every service at once. Name one service."
     if not _NAME_RE.fullmatch(name):
         return f"'{name}' is not a service name I can restart."
-    if name.lower() in _protected_services():
+    protected = _protected_services()
+    if protected is None:
+        return f"I can't read your list of protected services, so I don't restart anything. {hint}"
+    if name.lower() in protected:
         return (f"'{name}' is a protected service, so I don't restart it "
                 f"from chat or voice. {hint}")
     return None

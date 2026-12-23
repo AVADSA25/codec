@@ -24,6 +24,7 @@ SKILL_TRIGGERS = [
 ]
 SKILL_MCP_EXPOSE = True
 
+import logging
 import os
 import sys
 import json
@@ -101,8 +102,8 @@ def _save(fact: str, origin: str = "derived") -> bool:
             key = "learned:" + hashlib.sha1(fact.encode("utf-8")).hexdigest()[:10]
             if not cmu.query_valid_facts(key=key, limit=1):
                 cmu.store_fact(key, fact, fact_type="learned", source=origin)
-        except Exception:
-            pass
+        except Exception as e:
+            logging.getLogger("fact_extract").warning("fact saved to memory but not to the facts list: %s", type(e).__name__)
         return True
     except Exception:
         return False

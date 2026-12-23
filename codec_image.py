@@ -465,8 +465,8 @@ class ImageQueue:
         try:
             try:
                 self._sleep_model(job, s)
-            except Exception:
-                pass
+            except Exception as e:
+                log.warning("image job: the local model could not be put to sleep: %s", type(e).__name__)
             free = free_memory_gb()
             need = float(s["min_free_gb"])
             # Splash answers "unloaded" before the memory is back (0.3 s later, measured 22 Dec 2026).
