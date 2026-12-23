@@ -785,7 +785,7 @@ def _server_destructive_signal(action: Action) -> bool:
         if action.skill in _HTTP_BLOCKED:
             return True
     except Exception:
-        pass
+        return True  # cannot tell: ask the owner
     # A Gmail DRAFT is never sent (the gmail skill routes any "draft" task to
     # draft-creation before the send path), so it is safe/reversible even when
     # the email BODY happens to contain the word "send" ("I'd love to send my

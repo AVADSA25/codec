@@ -1089,8 +1089,8 @@ def _build_chat_system_prompt(config: dict, budget, has_attachment: bool,
         if _wc:
             sys_prompt += "\n\n" + _wc
             _note_memory(meta, "threads", "open", sum(1 for ln in _wc.splitlines() if ln.startswith("- ")))
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning("open threads left out of the chat prompt: %s", type(e).__name__)
     if budget.warn_now():
         sys_prompt += (
             "\n\n⚠ 1 step remaining in this turn. Wrap up — do NOT "

@@ -94,8 +94,8 @@ def load_state():
         try:
             with open(STATE_FILE) as f:
                 return json.load(f)
-        except Exception:
-            pass
+        except Exception as e:
+            log.warning("State file not readable (%s): messages sent while the bridge was off are skipped", type(e).__name__)
     return {"last_rowid": 0, "started": datetime.now().isoformat()}
 
 

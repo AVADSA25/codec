@@ -128,8 +128,8 @@ def _speak(text: str):
     try:
         import subprocess
         subprocess.run(["say", text[:500]], timeout=30)
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning("could not speak: %s", type(e).__name__)
 
 
 def _fire(trigger: dict, registry: SkillRegistry):

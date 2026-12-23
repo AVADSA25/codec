@@ -930,8 +930,8 @@ def _persist_buffer_to_disk(buffer: RingBuffer) -> None:
             "entries": [_disk_entry(s) for s in buffer.snapshot()],
         }
         atomic_write_json(_BUFFER_DISK_PATH, payload, default=str)
-    except Exception:
-        pass
+    except Exception as e:
+        log.warning("observer mirror not saved, other processes see old activity: %s", type(e).__name__)
 
 
 def _wipe_disk_buffer() -> None:

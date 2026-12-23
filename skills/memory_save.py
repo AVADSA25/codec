@@ -51,14 +51,15 @@ def run(task, app="", ctx=""):
         role = origin if origin in (codec_fence.UNTRUSTED, codec_fence.AGENT) else "fact"
         row_id = mem.save(session_id, role=role, content=content, user_id="default")
         # Also try temporal-fact path if available
+        note = ""
         try:
             from codec_memory_upgrade import store_fact
             # Heuristic: if content looks like "X = Y" or "X is Y", store as fact
             m = re.match(r'^(.+?)\s*(?:=|is|are|equals)\s*(.+)$', content, re.IGNORECASE)
             if m:
                 store_fact(m.group(1).strip(), m.group(2).strip(), source=origin)
-        except Exception:
-            pass
-        return f"✅ Saved to memory (id={row_id}): {content[:100]}"
+        except Exception as e:
+            note = f"\nIt is not in the facts list (Settings > Memory): {type(e).__name__}."
+        return f"✅ Saved to memory (id={row_id}): {content[:100]}{note}"
     except Exception as e:
         return f"Memory save failed: {type(e).__name__}: {e}"

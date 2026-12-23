@@ -237,6 +237,15 @@ def _load_entity_map() -> dict:
     return DEFAULT_ENTITY_MAP.copy()
 
 
+def _entity_map_for_edit() -> dict:
+    """The map as it is on disk. Raises when the file cannot be read, so a typo made by hand
+    never ends with the defaults written over the owner's list."""
+    if not os.path.exists(ENTITY_MAP_PATH):
+        return DEFAULT_ENTITY_MAP.copy()
+    with open(ENTITY_MAP_PATH) as f:
+        return json.load(f)
+
+
 def _save_entity_map(m: dict) -> None:
     # Fix #9 Phase 1: atomic write (sort_keys preserved for stable diffs).
     import codec_jsonstore
@@ -270,14 +279,14 @@ def decompress_for_display(text: str, entity_map: Optional[dict] = None) -> str:
 
 
 def add_entity(full: str, abbr: str) -> dict:
-    m = _load_entity_map()
+    m = _entity_map_for_edit()
     m[full] = abbr
     _save_entity_map(m)
     return m
 
 
 def remove_entity(full: str) -> dict:
-    m = _load_entity_map()
+    m = _entity_map_for_edit()
     m.pop(full, None)
     _save_entity_map(m)
     return m

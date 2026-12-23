@@ -261,14 +261,23 @@ def _auth_available():
     return _is_auth_compiled() or bool(AUTH_PIN_HASH)
 
 
+_totp_last_read = False
+
+
 def _is_totp_enabled():
-    """Check if TOTP 2FA is configured and not disabled."""
+    """Check if TOTP 2FA is configured and not disabled. A config.json that cannot be read
+    keeps the last answer: a damaged file must not switch the second login step off."""
+    global _totp_last_read
     try:
         with open(config_path()) as f:
             cfg = json.load(f)
-        return bool(cfg.get("totp_secret")) and not cfg.get("totp_disabled", False)
-    except Exception:
+        _totp_last_read = bool(cfg.get("totp_secret")) and not cfg.get("totp_disabled", False)
+    except FileNotFoundError:
         return False
+    except Exception as e:
+        log.warning("config.json not readable (%s): two-step login stays %s",
+                    type(e).__name__, "on" if _totp_last_read else "off")
+    return _totp_last_read
 
 
 def _session_token_valid(token) -> bool:

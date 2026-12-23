@@ -480,7 +480,6 @@ PR-2D replaces the literal-trust with a per-process HMAC token. Three components
    - The legacy `X-Internal: codec` header IS NO LONGER RECOGNIZED. A caller sending only that header gets 401 like any unauthenticated request.
 
 3. **Internal callers updated.** Every in-process call to the dashboard sends `x-internal-token: <get_internal_token()>` instead of `x-internal: codec`:
-   - `codec_heartbeat.py` (DB-size alert notification post)
    - `codec_scheduler.py` (2 sites: `/api/agents/run` POST + status poll GET)
    - `skills/notification_reader.py` (notification list / count / mark-read)
    - `skills/health_check.py` (cortex health aggregation)

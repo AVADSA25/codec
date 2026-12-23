@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import time
 import urllib.request
@@ -278,8 +279,9 @@ def _write_grace(last_good_ts: float, tier: str, expires_at: str) -> None:
         codec_jsonstore.atomic_write_json(GRACE_STATE_PATH, {
             "last_good_ts": last_good_ts, "tier": tier, "expires_at": expires_at,
         })
-    except Exception:
-        pass
+    except Exception as e:
+        logging.getLogger("codec_license").warning(
+            "offline grace not saved, the app may lock when offline: %s", type(e).__name__)
 
 
 # ─── Public: state machine ───────────────────────────────────────────────────────

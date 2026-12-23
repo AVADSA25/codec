@@ -41,8 +41,10 @@ QCHAT_DB = os.path.expanduser("~/.codec/qchat.db")
 VIBE_DB = os.path.expanduser("~/.codec/vibe.db")
 
 
-def _search_all(query, limit=15):
-    """Search across ALL CODEC databases — voice memory, chat, and vibe."""
+def _search_all(query, limit=15, unread=None):
+    """Search across ALL CODEC databases — voice memory, chat, and vibe. The name of a
+    database that could not be read is added to `unread`."""
+    unread = [] if unread is None else unread
     results = []
 
     # 1. Voice/terminal memory (FTS5 indexed)
@@ -59,7 +61,7 @@ def _search_all(query, limit=15):
                 "content": r.get("content", ""),
             })
     except Exception:
-        pass
+        unread.append("voice")
 
     # 2. Dashboard chat (qchat.db)
     try:
@@ -85,7 +87,7 @@ def _search_all(query, limit=15):
                     "content": r[1] or "",
                 })
     except Exception:
-        pass
+        unread.append("chat")
 
     # 3. Vibe IDE messages (vibe.db)
     try:
@@ -107,7 +109,7 @@ def _search_all(query, limit=15):
                     "content": r[1] or "",
                 })
     except Exception:
-        pass
+        unread.append("vibe")
 
     # Sort by timestamp descending, deduplicate
     seen = set()
@@ -180,18 +182,20 @@ def run(task: str, app: str = "", ctx: str = "") -> str:
         if not query or len(query.strip()) < 2:
             return "What should I search for in memory? Try: 'search memory for project X'"
 
-        results = _search_all(query, limit=20)
+        unread = []
+        results = _search_all(query, limit=20, unread=unread)
+        missed = f" I could not read: {', '.join(unread)}." if unread else ""
         if not results:
-            return f"Nothing found in memory for '{query}'."
+            return f"Nothing found in memory for '{query}'.{missed}"
 
         # Format for voice (short summary)
-        voice_summary = f"Found {len(results)} results for '{query}' across all CODEC history."
+        voice_summary = f"Found {len(results)} results for '{query}' across all CODEC history.{missed}"
 
         # Format for terminal (full detail)
         lines = [
             f"{'='*60}",
             f"  CODEC MEMORY SEARCH: '{query}'",
-            f"  {len(results)} result(s) across voice, chat, and vibe",
+            f"  {len(results)} result(s) across voice, chat, and vibe.{missed}",
             f"{'='*60}",
             "",
         ]

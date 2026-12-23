@@ -203,8 +203,9 @@ def work_holds(agents: bool = False) -> list:
     try:
         if vibe is not None and (vibe.live_run() or {}).get("run"):
             out.append("vibe_run")
-    except Exception:
-        pass
+    except Exception as e:   # cannot tell: hold, both callers stop waiting after their own limit
+        log.warning("Vibe run check failed (%s): held as if one is running", type(e).__name__)
+        out.append("vibe_run")
     if agents and _agent_running():
         out.append("agent_run")
     return out

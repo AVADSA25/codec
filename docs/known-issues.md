@@ -14,6 +14,24 @@ Intentionally-deferred bugs and test failures with documented status, so we don'
 | **status** | Deferred: the fix is known and the cause is rare. The memory guard (docs/MODEL-MEMORY-GUARD-DESIGN.md) never loops on a restart that does not come back. |
 | **revisit when** | It happens again. Then make the heartbeat recognise the error line in the `qwen3.6` log and alert once with the fix, instead of leaving PM2 to loop. |
 
+## Check my Mac can wait for ever on an app that does not answer (found 2026-12-23)
+
+| field | value |
+|---|---|
+| **where** | `codec_doctor._automation_one`, used by `automation_states()` (Settings > Connectors: the permission list and Check my Mac) and by `tests/test_doctor.py::test_the_permission_reads_answer_on_a_mac_without_prompting` |
+| **what's wrong** | `AEDeterminePermissionToAutomateTarget` has no time limit. On 23 Dec 2026 it did not return for Apple Notes and Terminal when asked from a test process, although it is told not to prompt. The other apps answered at once. Not checked from the live dashboard. |
+| **status** | Deferred: found while checking the silent error handlers. Skip that one test (`--deselect`) if a local run stops there. |
+| **revisit when** | Next change to the doctor. Ask each app in a child process with a limit of a few seconds and report "unknown" after it. |
+
+## Save quick action keeps only the first 2,000 characters (found 2026-12-23)
+
+| field | value |
+|---|---|
+| **where** | `codec_textassist.py`, mode `save` (`save_text = text[:2000]`) |
+| **what's wrong** | A longer selection is cut without a word, in Apple Notes and in the local copy `~/.codec/saved_notes.txt`. |
+| **status** | Deferred: found while checking the silent error handlers, outside that fix. |
+| **revisit when** | The owner saves long texts this way. Keep the whole text in the local copy and say when the note was cut. |
+
 ## Mouse control cannot see a menu bar or Dock that hides itself (found 2026-11-20)
 
 | field | value |
