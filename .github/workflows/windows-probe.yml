@@ -37,3 +37,45 @@ jobs:
           python -m pip install --quiet --prefer-binary -c constraints.txt -r requirements-dev.txt pytest-xdist pytest-timeout
       - run: python tools/windows_probe/desktop.py
       - run: python -m pytest $(cat tools/windows_probe/focus.txt) -q -n 4 --dist loadfile --timeout=180 --timeout-method=thread --tb=short -ra
+  # What ends a test worker: the whole suite, with every signal, program start and program end written down.
+  workers:
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --quiet --upgrade pip
+          python tools/lock_to_constraints.py --neutral packaging/macos/requirements-lock.txt > constraints.txt
+          python -m pip install --quiet --prefer-binary -c constraints.txt -r requirements-dev.txt pytest-xdist pytest-timeout
+      - shell: pwsh
+        run: |
+          auditpol /set /subcategory:"Process Termination" /success:enable
+          wevtutil sl Security /ms:268435456
+          New-Item -ItemType Directory $env:RUNNER_TEMP\spy | Out-Null
+      - run: python -m pytest tests/ -p spy -q -n 4 --dist loadfile --timeout=180 --timeout-method=thread --tb=no > "$RUNNER_TEMP/suite.txt" 2>&1 || true
+        env:
+          CODEC_SPY: ${{ runner.temp }}\spy
+          PYTHONPATH: tools/windows_probe
+      - run: |
+          tr -d '\000' < "$RUNNER_TEMP/suite.txt" | grep -a "node down\|replacing\|crashed while\|passed\|Fatal\|exception" | cut -c1-300
+          for f in "$(cygpath -u "$RUNNER_TEMP")"/spy/gw*.txt; do
+            echo "=== $f $(head -1 "$f")"; grep -a "SIGNAL\|CTRL+C\|exception\|ended by itself" "$f" | cut -c1-400 | tail -40; echo "..."; tail -4 "$f" | cut -c1-300
+          done
+      - shell: pwsh
+        run: |
+          $workers = Get-ChildItem $env:RUNNER_TEMP\spy -Filter *.txt | ForEach-Object { [int]($_.BaseName -split '-')[1] }
+          Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4689} -ErrorAction SilentlyContinue |
+            Where-Object { $workers -contains [int]$_.Properties[5].Value } |
+            ForEach-Object { "{0:HH:mm:ss} pid {1} ended with {2} {3}" -f $_.TimeCreated, $_.Properties[5].Value, $_.Properties[4].Value, $_.Properties[6].Value }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -ErrorAction SilentlyContinue |
+            ForEach-Object { "{0:HH:mm:ss} crash: {1}" -f $_.TimeCreated, ($_.Message -split "`r?`n" -join ' | ') }
+          exit 0

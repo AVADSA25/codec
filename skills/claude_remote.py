@@ -54,11 +54,12 @@ def _read(path):
 
 def _running():
     """{session id: True when its process has a Remote Control link}, for the running sessions."""
+    import codec_portable
     out = {}
     for path in glob.glob(LIVE):
         d = _read(path)
         try:
-            os.kill(int(d["pid"]), 0)
+            codec_portable.probe(int(d["pid"]))
         except (KeyError, TypeError, ValueError, OSError):
             continue
         out[d.get("hostSessionId")] = bool(d.get("bridgeSessionId"))

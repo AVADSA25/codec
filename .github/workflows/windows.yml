@@ -65,6 +65,13 @@ jobs:
                       why = (e.get("message") or "").splitlines()[:1] or [""]
                       print("F|", c.get("classname"), "|", c.get("name")[:90], "|", why[0][:170], "|", (lines[-1] if lines else "")[:200], sep="")
           PY
+      - name: Programs that crashed
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 20 -ErrorAction SilentlyContinue |
+            ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) " + ($_.Message -split "`r?`n" -join ' | ') }
+          exit 0
       - name: Job summary
         if: always()
         run: python tools/ci_report_summary.py --label "windows-2025, Python 3.12" junit.xml

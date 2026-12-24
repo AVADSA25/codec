@@ -3,6 +3,7 @@ every system, so most of this runs everywhere, with small programs in a temp fol
 (the job, Ctrl+C on a hidden console, the sign-in entry) runs there."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import shlex
@@ -60,6 +61,8 @@ def fleet(home):
         ws._ask(lambda c: c.update(quit=sup.started))
         thread.join(20)
         assert not thread.is_alive()
+    if codec_portable.WINDOWS and running:           # run() lets Ctrl+C count; one sent by another test must not end this process
+        ctypes.WinDLL("kernel32").SetConsoleCtrlHandler(None, True)
 
 
 def _env(name):

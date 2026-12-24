@@ -139,7 +139,7 @@ def test_time_text_has_no_leading_zero():
 
 def test_no_file_uses_the_unix_spelling_directly():
     """`os.kill(pid, 0)` ends a process on Windows, O_NOFOLLOW is not there, and "%-d" is refused."""
-    mac_only = {"codec_portable.py", "codec_watchdog.py", "skills/claude_remote.py", "scripts/ui_tars_server.py",
+    mac_only = {"codec_portable.py", "codec_watchdog.py", "scripts/ui_tars_server.py",
                 "codec_log_trim.py", "codec_terminal_text.py"}
     after_a_guard = {"codec_vibe_runner.py"}       # _reap_stale_once returns first on Windows
     bad = []
