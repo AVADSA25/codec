@@ -27,8 +27,8 @@ that means.
 | Windows, signing and Store rules | Microsoft's own pages, read on 2026-12-24. |
 | Sizes and stage lengths | Estimates, from the size of the Mac parts and earlier work in this repo. |
 
-Not checked, because it needs a Windows machine: speed on a laptop, whether the sandbox starts on GitHub's Windows
-machines, passkeys on a Windows page, and antivirus alarms.
+Still not checked, because it needs a real laptop: speed there, passkeys on a Windows page, and antivirus alarms. What
+stage 0 measured on GitHub's Windows machines is in section 7.
 
 ## 3. The shape
 
@@ -98,8 +98,11 @@ Windows.
 
 **Supervisor.** `codec_supervisor.kind()` gets a third value, `windows`. A per-user process starts the services at
 sign-in, restarts them with a growing delay, caps the logs, and ends everything with itself (Job Object). Its service
-list is generated from `ecosystem.config.js`, like the LaunchAgents. Commands go through a named pipe with a key
-(standard library). Status has PM2's shape, so the heartbeat, Connections and Cortex read it unchanged.
+list is `packaging/windows/services.json`; a test compares it with `ecosystem.config.js`. Other CODEC processes ask it for
+a restart, a stop or a start through a small file in `~/.codec` that holds service names only, never a command. A service
+is stopped with Ctrl+C, and ended after 5 seconds if it still runs. Status has PM2's shape, so the heartbeat, Connections
+and Cortex read it unchanged. Nothing restarts the supervisor itself before the next sign-in or a click on CODEC in the
+Start menu.
 `restart_for_switch()` gets a Windows branch; the Mac branches do not change. No administrator rights, no Windows
 service, no Node.
 
@@ -184,6 +187,23 @@ Each stage is its own set of pull requests. The Mac and Linux checks stay green 
 | **4. Licensed edition** | Bundled Python, lock, installer, key, update feed, signing, uninstaller, notices. | Clean PC with no Python: install, key, first answer, update, uninstall. A second PC is refused. | 2,500 lines |
 | **5. Real laptop** | Both editions on a Windows 11 laptop, in a separate Windows account. | The test list passes, and what was found is fixed. | Unknown |
 
+**Stage 0, measured on 2026-12-24** (GitHub's `windows-2025` and `windows-11-arm`):
+
+- **Loading:** 318 of 325 Python files load. Two of the other seven are Mac programs, four act as soon as they are
+  imported, and one fails alone on the Mac too (circular import). None is a Windows defect.
+- **Tests:** the first full run gave 6,448 passed, 563 failed, 5 errors. About half of the failures had one cause: the
+  Vibe agent's safe file open used a flag that Windows does not have. The run before stage 1's features gave 6,894
+  passed, 292 failed, 5 errors.
+- **Causes of the rest:** file modes such as 0600, which Windows does not have (the tests get a check of the real access
+  rights instead); features that are off on Windows by design; `bash` and Mac programs; backslashes in paths; line ends;
+  and 12 failures of the plan's path guard, which is stage 1 work.
+- **Files in use:** with three programs reading one file without a pause, a plain replace was refused 5,884 times and
+  worked 218 times. With the 2 second retry, one writer never failed.
+- **Sandbox:** it does not start on `windows-2025`. It works on `windows-11-arm`, a desktop Windows 11: writes only in
+  the allowed folder, a blocked file cannot be read, no internet, no loopback. Stage 3's escape tests can run there.
+- **Speed:** on 4 threads of a server processor, Qwen3 4B reads 51 tokens a second and writes 14; Granite 3B reads 59 and
+  writes 17. A CODEC prompt of 4,000 tokens then takes about 80 seconds before the first word.
+
 Stages 0 to 2 give the open-source edition. Stage 4 needs 0 to 2, not 3: a licensed version can ship with the
 code-running features off. Signing is needed to sell. For a test it is needed only on a PC with Smart App Control on,
 where unsigned files may be blocked.
@@ -200,10 +220,11 @@ where unsigned files may be blocked.
 
 ## 9. What Windows users must know
 
-- **Local model.** Suggested, to be measured: under 16 GB of memory, no local chat model; 16 GB, a 3B to 4B model; 32 GB,
-  an 8B model; a graphics card with 24 GB or a PC with 64 GB, the Mac's 35B model. Small models are fine for chat and
-  text clean-up. They are weak for Projects, crews and the Vibe agent. Good answers on a normal laptop need AVA's server
-  or an own key, and then text leaves the computer. The setup page must say this plainly.
+- **Local model.** Without a graphics card even a 4B model is slow: over a minute before the first word of a full CODEC
+  prompt (section 7), and a Project gives up on a step after 60 seconds without an answer. Suggested: under 16 GB of
+  memory, no local chat model; 16 GB, a 3B to 4B model for short questions; a graphics card with 24 GB or a PC with
+  64 GB, the Mac's 35B model. Good answers on a normal laptop need AVA's server or an own key, and then text leaves the
+  computer. The setup page must say this plainly.
 - **Warnings.** A new signed installer still shows a Windows warning until enough people have installed it. An unsigned
   one always does.
 - **Smart App Control.** Where it is on, the open-source edition may not start, because its packages are unsigned.
@@ -227,7 +248,7 @@ where unsigned files may be blocked.
 
 ## 12. Decisions for the owner
 
-1. **Go for stages 0 and 1**, on a public branch with a Windows job. It makes the Windows work visible to everyone.
+1. **Go for stages 0 and 1**, on a public branch with a Windows job. Given on 2026-12-24.
 2. **Windows 11 only** for now.
 3. **When to start signing.** Recommended: after the laptop test. The service costs about 10 US dollars a month and the
    identity check takes 1 to 30 business days.
