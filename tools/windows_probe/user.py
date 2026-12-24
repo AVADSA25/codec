@@ -35,7 +35,11 @@ print("\n== rights of new folders and files")
 home = os.path.expanduser("~")
 for title, make in (("makedirs 0700", lambda p: os.makedirs(p, 0o700)), ("makedirs", os.makedirs)):
     folder = os.path.join(home, "probe " + title)
-    make(folder)
+    try:
+        make(folder)
+    except OSError as e:
+        show(title, e)
+        continue
     with open(os.path.join(folder, "a.txt"), "w") as f:
         f.write("x")
     show(title, codec_portable.open_to_others(folder))

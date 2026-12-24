@@ -27,13 +27,19 @@ New-Item -ItemType Directory -Force -Path $Folder | Out-Null
 icacls $Folder /grant "${name}:(OI)(CI)F" | Out-Null
 if ($LASTEXITCODE) { throw "icacls answered $LASTEXITCODE" }
 
-$password = ConvertTo-SecureString (Get-Content -Raw -LiteralPath $secret) -AsPlainText -Force
-$who = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
 $log = Join-Path $Folder "output-$([guid]::NewGuid().ToString('N')).txt"
-# Not -Wait: that waits for CODEC's services too, which are meant to stay.
-$run = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/d /s /c `"$Command > `"$log`" 2>&1`"" `
-    -Credential $who -LoadUserProfile -WorkingDirectory $Folder -WindowStyle Hidden -PassThru
-$null = $run.Handle     # without it the exit code is empty later
+# Not Start-Process: it hands over our own variables, and "~" would be the administrator's folder. With no variables
+# given, Windows makes the ones of that user. Nothing waits for the services the command may leave running.
+$start = [System.Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\cmd.exe",
+    "/d /s /c `"$Command > `"$log`" 2>&1`"")
+$start.UserName = $name
+$start.Domain = $env:COMPUTERNAME
+$start.Password = ConvertTo-SecureString (Get-Content -Raw -LiteralPath $secret) -AsPlainText -Force
+$start.LoadUserProfile = $true
+$start.WorkingDirectory = $Folder
+$start.UseShellExecute = $false
+$start.CreateNoWindow = $true
+$run = [System.Diagnostics.Process]::Start($start)
 $ended = $run.WaitForExit($Minutes * 60000)
 if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Encoding utf8 | Write-Host }
 if (-not $ended) {
