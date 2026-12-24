@@ -15,6 +15,7 @@ have a real pynput and skip the stub entirely. Per PR-4F design doc
 (`docs/PR4F-STATE-LOCK-DESIGN.md`) — same pattern, lifted into conftest
 so it applies session-wide instead of per-test.
 """
+import errno
 import sys
 import os
 import importlib
@@ -84,7 +85,7 @@ if os.environ.get("CODEC_TESTS_LIVE") != "1":
 
     def _guarded_connect_ex(self, address):
         if _live_target(address):
-            return 61  # ECONNREFUSED on macOS
+            return errno.ECONNREFUSED
         return _real_connect_ex(self, address)
 
     _socket.socket.connect = _guarded_connect

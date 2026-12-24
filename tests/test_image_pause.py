@@ -7,7 +7,6 @@ Config, marker, lock and job folders are temp files; HOME is never faked.
 """
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import subprocess
@@ -32,6 +31,7 @@ import codec_image  # noqa: E402
 import codec_llm  # noqa: E402
 import codec_model_guard  # noqa: E402
 import codec_models  # noqa: E402
+from codec_jsonstore import lock_fd, unlock_fd  # noqa: E402
 
 FAKE_RUNNER = r'''
 import base64, json, os, sys, time
@@ -376,7 +376,7 @@ def test_a_hold_that_ends_lets_the_job_pause_and_run(rig):
 
 def test_a_busy_switch_lock_waits_then_pauses(rig):
     fd = os.open(codec_models._SWITCH_LOCK_PATH, os.O_RDWR | os.O_CREAT, 0o600)
-    fcntl.flock(fd, fcntl.LOCK_EX)
+    lock_fd(fd)
     try:
         job_id = codec_image.submit("a castle")["id"]
         end = time.time() + 5
@@ -384,7 +384,7 @@ def test_a_busy_switch_lock_waits_then_pauses(rig):
             time.sleep(0.02)
         assert "model switch" in codec_image.get(job_id)["note"] and rig.calls == []
     finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+        unlock_fd(fd)
         os.close(fd)
     assert _wait(job_id)["state"] == "done"
     _settled(rig)

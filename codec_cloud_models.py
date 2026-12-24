@@ -39,7 +39,6 @@ cap. Each reply's cost is added to ~/.codec/cloud_spend.json.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import logging
 import os
@@ -49,7 +48,7 @@ import time
 import urllib.parse
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from codec_jsonstore import atomic_write_json
+from codec_jsonstore import atomic_write_json, lock_fd, unlock_fd
 
 log = logging.getLogger("codec.cloud_models")
 
@@ -241,11 +240,11 @@ def _ledger_lock() -> Iterator[None]:
     os.makedirs(os.path.dirname(SPEND_PATH) or ".", exist_ok=True)
     fd = os.open(SPEND_PATH + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        lock_fd(fd)
         yield
     finally:
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            unlock_fd(fd)
         finally:
             os.close(fd)
 

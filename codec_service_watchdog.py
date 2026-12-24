@@ -20,7 +20,6 @@ which starts on demand and stops itself.
 Kill switch: SERVICE_WATCHDOG_ENABLED=false (checks and restarts nothing).
 """
 import contextlib
-import fcntl
 import json
 import logging
 import os
@@ -128,7 +127,7 @@ def _one_restart():
     fd = os.open(LOCK_PATH, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            codec_jsonstore.lock_fd(fd, blocking=False)
         except BlockingIOError:
             yield False
             return

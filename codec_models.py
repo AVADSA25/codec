@@ -45,7 +45,6 @@ The chat handler re-reads ~/.codec/config.json on every request, so writing
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import re
@@ -60,7 +59,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 
 import codec_cloud_models
-from codec_jsonstore import atomic_write_json
+from codec_jsonstore import atomic_write_json, lock_fd, unlock_fd
 
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 HF_CACHE = os.path.expanduser("~/.cache/huggingface/hub")
@@ -1057,14 +1056,14 @@ def _switch_lock(blocking: bool = True):
     fd = os.open(_SWITCH_LOCK_PATH, os.O_RDWR | os.O_CREAT, 0o600)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+            lock_fd(fd, blocking=blocking)
         except BlockingIOError:
             yield False
             return
         try:
             yield True
         finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            unlock_fd(fd)
     finally:
         os.close(fd)
 

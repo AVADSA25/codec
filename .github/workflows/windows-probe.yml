@@ -1,0 +1,66 @@
+# Temporary, on the feature branch only: the measurements of stage 0 (docs/WINDOWS-PORT-DESIGN.md).
+name: Windows probe
+on:
+  push:
+    branches: ["feat/windows-port"]
+    paths: [".github/workflows/windows-probe.yml", "tools/windows_probe/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: "1"
+defaults:
+  run:
+    shell: bash
+jobs:
+  imports:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --quiet --upgrade pip
+          python tools/lock_to_constraints.py --neutral packaging/macos/requirements-lock.txt > constraints.txt
+          python -m pip install --quiet -c constraints.txt -r requirements.txt
+      - run: python tools/windows_probe/imports.py
+  sandbox:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: |
+          curl -sSL -o "$RUNNER_TEMP/mxc.zip" https://github.com/microsoft/mxc/releases/download/v1.3.0/mxc-release-binaries.zip
+          python -c "import zipfile,sys; z=zipfile.ZipFile(sys.argv[1]); [print(i.file_size, i.filename) for i in z.infolist() if 'wxc' in i.filename.lower() or i.filename.lower().endswith(('.md','.json'))]; z.extractall(sys.argv[2])" "$RUNNER_TEMP/mxc.zip" "$RUNNER_TEMP/mxc"
+          python tools/windows_probe/sandbox.py "$RUNNER_TEMP/mxc"
+  speed:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          cd "$RUNNER_TEMP"
+          curl -sSL -o llama.zip https://github.com/ggml-org/llama.cpp/releases/download/b13681/llama-b13681-bin-win-cpu-x64.zip
+          echo "786bab26212902096b83a302f2cc6b80e45ebde00129965084f0624902338d33  llama.zip" | sha256sum -c -
+          mkdir llama && cd llama && unzip -q ../llama.zip && ls | head -60
+          for m in "Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf" "ibm-granite/granite-4.2-3b-GGUF/resolve/main/granite-4.2-3b-Q4_K_M.gguf"; do
+            f="$(basename "$m")"
+            curl -sSfL -o "$f" "https://huggingface.co/$m" || { echo "no $m"; continue; }
+            ls -la "$f"
+            ./llama-bench.exe -m "$f" -p 512 -n 64 -t 4 -r 2 || true
+          done
+      - shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed
+          Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, TotalVisibleMemorySize

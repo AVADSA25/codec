@@ -17,6 +17,7 @@ import asyncio
 import logging
 import os
 import signal
+import sys
 import tempfile
 import time as _time
 
@@ -106,6 +107,8 @@ async def run_code(request: Request):
     from routes._shared import _is_remote_request
     if _is_remote_request(request):
         return JSONResponse({"error": "Running code works only on this Mac."}, status_code=403)
+    if sys.platform == "win32":     # no process limits and no process group there
+        return JSONResponse({"error": "Running code is not available on Windows yet."}, status_code=501)
     body = await request.json()
     code = body.get("code", "")
     language = body.get("language", "python")

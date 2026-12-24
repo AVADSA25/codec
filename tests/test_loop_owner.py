@@ -9,7 +9,6 @@ runs pm2, a memory tool or a real alert channel.
 from __future__ import annotations
 
 import asyncio
-import fcntl
 import json
 import os
 import threading
@@ -110,7 +109,7 @@ def test_min_gap_zero_ignores_the_stamp_but_not_the_lock(guard):
     assert codec_heartbeat.heartbeat(min_gap_s=0) == [] and guard.runs == 1
     fd = os.open(str(guard.lock), os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # another process's heartbeat
+        codec_jsonstore.lock_fd(fd, blocking=False)  # another process's heartbeat
         assert codec_heartbeat.heartbeat(min_gap_s=0) is None and guard.runs == 1
     finally:
         os.close(fd)

@@ -8,20 +8,87 @@ only per-process `threading.Lock`s:
   `flush` + `os.fsync`, `os.replace`, `chmod 0600`. A reader never observes a
   half-written file (fixes the notifications.json corruption → fake-sample reseed,
   C-3).
-- `file_lock(path)` — a context manager taking an exclusive `fcntl.flock` on a
+- `file_lock(path)` — a context manager taking an exclusive lock (`lock_fd`) on a
   dedicated `<path>.lock` sidecar (NOT the data file, whose inode is swapped by
   the atomic replace). Hold it across a whole read→modify→write so two PROCESSES
   can't interleave and lose each other's append (fixes the pending_questions.json
   lost-question race, C-4). Per-open-fd + non-reentrant (like a `threading.Lock`).
+- `lock_fd(fd)` / `unlock_fd(fd)` — the lock itself, for modules that keep a lock file
+  open: `fcntl.flock` on macOS and Linux, one locked byte on Windows.
 """
 from __future__ import annotations
 
-import fcntl
+import errno
 import json
 import os
 import tempfile
+import time
 from contextlib import contextmanager
 from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
+
+# Windows locks bytes of a file and refuses reads of them, so lock_fd takes one byte far past
+# the end: the file stays readable while it is locked.
+_LOCK_BYTE = 1 << 30
+_LOCK_POLL_S = 0.05
+_REPLACE_WAIT_S = 2.0
+
+
+def _windows_lock(fd: int, mode: int) -> None:
+    at = os.lseek(fd, 0, os.SEEK_CUR)
+    os.lseek(fd, _LOCK_BYTE, os.SEEK_SET)
+    try:
+        msvcrt.locking(fd, mode, 1)
+    finally:
+        os.lseek(fd, at, os.SEEK_SET)
+
+
+def lock_fd(fd: int, blocking: bool = True) -> None:
+    """Take the exclusive lock on the open file `fd`, held until `unlock_fd` or the file is closed.
+    With blocking=False raises BlockingIOError while another open file holds it."""
+    if fcntl:
+        fcntl.flock(fd, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        return
+    while True:
+        try:
+            return _windows_lock(fd, msvcrt.LK_NBLCK)
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EDEADLK):
+                raise
+        if not blocking:
+            raise BlockingIOError(errno.EWOULDBLOCK, "locked by another open file")
+        time.sleep(_LOCK_POLL_S)
+
+
+def unlock_fd(fd: int) -> None:
+    if fcntl:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    else:
+        _windows_lock(fd, msvcrt.LK_UNLCK)
+
+
+if fcntl is None:
+    # Windows refuses to replace a file another process has open, even for a read that lasts a
+    # millisecond. Every atomic write in CODEC ends in os.replace, and every CODEC process imports
+    # this module, so the retry lives here once instead of at each of those calls.
+    _os_replace = os.replace
+
+    def _replace_with_retry(src, dst, **kwargs):
+        end = time.monotonic() + _REPLACE_WAIT_S
+        while True:
+            try:
+                return _os_replace(src, dst, **kwargs)
+            except PermissionError:
+                if time.monotonic() >= end or os.path.isdir(dst):
+                    raise
+                time.sleep(0.02)
+
+    os.replace = _replace_with_retry
 
 
 def atomic_write_json(
@@ -80,12 +147,12 @@ def file_lock(path: Any) -> Iterator[None]:
     lock_file = None
     try:
         lock_file = open(path + ".lock", "w")
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        lock_fd(lock_file.fileno())
         yield
     finally:
         if lock_file is not None:
             try:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                unlock_fd(lock_file.fileno())
             except Exception:
                 pass
             try:

@@ -25,7 +25,6 @@ import http.server
 import mimetypes
 import os
 import posixpath
-import resource
 import signal
 import socket
 import subprocess
@@ -33,6 +32,11 @@ import threading
 import time
 import urllib.parse
 from pathlib import Path
+
+try:
+    import resource
+except ImportError:  # Windows has no process limits of this kind
+    resource = None
 
 import codec_envscrub
 import codec_vibe_projects as vp
@@ -492,6 +496,8 @@ def start_serve(pid: str) -> dict:
 
 
 def start_run(pid: str, command, port=None) -> dict:
+    if resource is None:        # Windows: no process group, no limits, so nothing is started
+        raise VibeError(501, "Running a command is not available on Windows yet. Show the project instead")
     rdir, pdir, _attached = _dirs(pid)
     cmd = _check_command(command)
     listen = _check_port(port)

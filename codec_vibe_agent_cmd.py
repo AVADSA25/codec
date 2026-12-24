@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import os
 import re
-import resource
 import shutil
 import signal
 import subprocess
@@ -28,6 +27,11 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
+
+try:
+    import resource
+except ImportError:  # Windows has no process limits of this kind
+    resource = None
 
 import codec_envscrub
 

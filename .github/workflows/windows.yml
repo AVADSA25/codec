@@ -1,0 +1,78 @@
+name: Windows
+on:
+  push:
+    branches: [main, "feat/windows-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref_name }}
+  cancel-in-progress: true
+
+env:
+  BUYER_LOCK: packaging/macos/requirements-lock.txt
+  # What CODEC's own launcher sets on Windows: text files are UTF-8, not the PC's old code page.
+  PYTHONUTF8: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  suite:
+    name: windows-2025 (Python 3.12)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            packaging/macos/requirements-lock.txt
+      - name: Install deps (requirements-dev.txt at the lock's versions)
+        # pytest-xdist and pytest-timeout are for this job only: a test that hangs on Windows then
+        # fails by itself instead of taking the whole run with it.
+        run: |
+          python -m pip install --upgrade pip
+          python tools/lock_to_constraints.py --neutral "$BUYER_LOCK" > constraints.txt
+          python -m pip install -c constraints.txt -r requirements-dev.txt pytest-xdist pytest-timeout
+      - name: Trusted-skill manifest is current (line endings kept)
+        run: python tools/generate_skill_manifest.py --check
+      - name: Run full pytest suite
+        run: |
+          python -m pytest tests/ -q -n 4 --dist loadfile --timeout=180 --timeout-method=thread \
+            --tb=short -ra --junitxml=junit.xml
+        env:
+          CI: "true"
+      - name: Failure list
+        if: always()
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          for c in ET.parse("junit.xml").getroot().iter("testcase"):
+              for kind in ("failure", "error"):
+                  e = c.find(kind)
+                  if e is not None:
+                      lines = [x for x in (e.text or "").splitlines() if x.startswith("E ")]
+                      why = (e.get("message") or "").splitlines()[:1] or [""]
+                      print("F|", c.get("classname"), "|", c.get("name")[:90], "|", why[0][:170], "|", (lines[-1] if lines else "")[:200], sep="")
+          PY
+      - name: Job summary
+        if: always()
+        run: python tools/ci_report_summary.py --label "windows-2025, Python 3.12" junit.xml
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-windows
+          path: junit.xml
+          if-no-files-found: warn
+          retention-days: 14

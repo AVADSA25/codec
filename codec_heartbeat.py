@@ -1,6 +1,5 @@
 """CODEC Heartbeat — periodic check of logs, memory, and pending tasks"""
 import copy
-import fcntl
 import re
 import time
 import sqlite3
@@ -18,6 +17,7 @@ log = logging.getLogger('heartbeat')
 # Audit emits route through the unified log_event adapter (real, not no-op)
 # per docs/PHASE1-STEP1-DESIGN.md.
 from codec_audit import log_event
+from codec_jsonstore import lock_fd
 
 try:
     import sys as _sys
@@ -1125,7 +1125,7 @@ def heartbeat(*, min_gap_s=None):
     try:
         if fd is not None:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_fd(fd, blocking=False)
             except BlockingIOError:
                 log.info("Heartbeat skipped: another heartbeat is running on this Mac")
                 return None

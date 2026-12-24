@@ -1,6 +1,5 @@
 """Project search (docs/PROJECT-SEARCH-DESIGN.md): the local index of project Markdown and notes, and the
 `projects` skill's search, ask, read and map. Made-up projects in tmp_path; the model is a fake."""
-import fcntl
 import importlib.util
 import json
 import os
@@ -13,6 +12,7 @@ import pytest
 
 import codec_config
 import codec_project_index as idx
+from codec_jsonstore import lock_fd
 
 _REPO = Path(__file__).resolve().parents[1]
 
@@ -123,7 +123,7 @@ def test_second_refresher_returns_at_once(tree, tmp_path):
     lock = os.path.splitext(idx.index_path())[0] + ".lock"
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     with open(lock, "w") as f:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        lock_fd(f.fileno())
         assert idx.refresh(_sources(tree, tmp_path)) is None
     assert idx.refreshed_at() is None
 

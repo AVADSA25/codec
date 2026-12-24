@@ -5,7 +5,6 @@ only files this module writes are the index itself (~/.codec/project_index.db, 0
 overrides it, which the tests use) and its lock. The index can be deleted at any time and is rebuilt on use,
 in a daemon thread, at most every STALE_S seconds; there is no timer and no service.
 """
-import fcntl
 import hashlib
 import logging
 import os
@@ -14,6 +13,8 @@ import sqlite3
 import threading
 import time
 from datetime import date
+
+from codec_jsonstore import lock_fd
 
 MAX_FILE_BYTES = 512 * 1024
 MAX_FILES = 20000
@@ -225,7 +226,7 @@ def refresh(sources, exclude=()):
     fd = os.open(lock, os.O_CREAT | os.O_WRONLY, 0o600)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            lock_fd(fd, blocking=False)
         except OSError:
             return None
         return _refresh_locked(sources, exclude)

@@ -22,13 +22,14 @@ written). config.json:model_guard is read on every tick.
 """
 from __future__ import annotations
 
-import fcntl
 import json
 import logging
 import os
 import sys
 import time
 import urllib.parse
+
+from codec_jsonstore import lock_fd
 
 log = logging.getLogger("codec_model_guard")
 
@@ -317,7 +318,7 @@ def _own_lock() -> bool:
     except OSError:
         return False
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_fd(fd, blocking=False)
     except OSError:
         os.close(fd)
         return False

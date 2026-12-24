@@ -18,11 +18,15 @@ import fnmatch
 import json
 import os
 import re
-import resource
 import signal
 import subprocess
 import sys
 from dataclasses import dataclass, field
+
+try:
+    import resource
+except ImportError:  # Windows has no process limits of this kind
+    resource = None
 
 MAX_GLOB_CHARS = 200
 _GLOB_CHARS = frozenset("*?[")
@@ -170,7 +174,7 @@ def _kill_group(proc: subprocess.Popen) -> None:
 
 def run_regex(pattern: str, mode: str, files: list, cap: int) -> Found:
     """Search `files` ([(path, text)]) for the regex `pattern` in a child process. Raises RegexFailed."""
-    if not sys.executable:
+    if not sys.executable or resource is None:      # Windows: the child would have no CPU limit
         raise RegexFailed("The regex search cannot start here. Search plain text instead.")
     data = json.dumps({"pattern": pattern, "mode": mode, "cap": int(cap), "files": [[p, t] for p, t in files]},
                       ensure_ascii=False).encode("utf-8", "replace")
