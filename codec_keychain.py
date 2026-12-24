@@ -32,6 +32,12 @@ NOT defend against a determined attacker with shell access. The fallback
 exists ONLY so tests can exercise the API on Linux CI without spurious
 skips. CODEC's threat model assumes Keychain on the production Mac.
 
+## Windows
+
+The same store file, `~/.codec/secrets.enc.json`, holds each secret encrypted by Windows itself for this
+Windows account (DPAPI, codec_dpapi), so there is no key file, and the file is of no use to another
+account or on another computer. A secret Windows cannot open again reads as "there, but unreadable".
+
 ## Audit events
 
   keychain_set            on every set, ok/error
@@ -42,6 +48,7 @@ skips. CODEC's threat model assumes Keychain on the production Mac.
 """
 from __future__ import annotations
 
+import base64
 import getpass
 import hashlib
 import json
@@ -58,6 +65,7 @@ from typing import Callable, Optional
 # P-081: the sidecar flock that serializes the fallback store's audit-secret
 # bootstrap across processes. Stdlib-only, imports nothing from CODEC.
 import codec_jsonstore
+import codec_portable
 
 try:
     from codec_audit import log_event as _kc_log_event
@@ -127,6 +135,13 @@ def is_keychain_available() -> bool:
     # Don't run a live `security` probe here — it can prompt the user and
     # spam audit logs. Existence of the binary on Darwin is enough.
     return True
+
+
+def store_name() -> str:
+    """Where this computer keeps the secrets, for logs and health answers."""
+    if is_keychain_available():
+        return "keychain"
+    return "dpapi" if codec_portable.WINDOWS else "fallback"
 
 
 def _account() -> str:
@@ -259,28 +274,46 @@ def _fallback_load() -> dict:
         return {}
     try:
         return json.loads(_FALLBACK_STORE_PATH.read_text())
-    except Exception:
-        return {}
+    except ValueError:
+        return {}       # damaged. A file that cannot be opened raises: a save would wipe what it holds
 
 
 def _fallback_save(store: dict) -> None:
-    _FALLBACK_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = _FALLBACK_STORE_PATH.with_suffix(".enc.json.tmp")
-    tmp.write_text(json.dumps(store, indent=2))
-    os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
-    os.replace(tmp, _FALLBACK_STORE_PATH)
+    codec_jsonstore.atomic_write_json(_FALLBACK_STORE_PATH, store)
+
+
+def _seal(key: str, value: str) -> dict:
+    """The store entry for one secret. The caller holds the store's file lock."""
+    data = value.encode("utf-8")
+    if codec_portable.WINDOWS:
+        import codec_dpapi
+        return {"d": base64.b64encode(codec_dpapi.protect(data, _service(key))).decode("ascii")}
+    kbytes = _fallback_key_in_lock()
+    nonce = secrets.token_bytes(16)
+    cipher = bytes(a ^ b for a, b in zip(data, _stream(kbytes, nonce, len(data))))
+    return {"n": nonce.hex(), "c": cipher.hex()}
+
+
+def _unseal(key: str, entry: dict) -> str:
+    """Raises when the entry cannot be opened."""
+    if codec_portable.WINDOWS:
+        import codec_dpapi
+        return codec_dpapi.unprotect(base64.b64decode(entry["d"]), _service(key)).decode("utf-8")
+    # Read only: no key file means nothing stored can be decoded, and a
+    # read must not take the lock (the audit path already holds it).
+    kbytes = _FALLBACK_KEY_PATH.read_bytes()
+    nonce = bytes.fromhex(entry["n"])
+    cipher = bytes.fromhex(entry["c"])
+    return bytes(a ^ b for a, b in zip(cipher, _stream(kbytes, nonce, len(cipher)))).decode("utf-8")
 
 
 def _fallback_set_in_lock(key: str, value: str) -> bool:
     """Store one secret. The caller holds the store's file lock (the audit
     secret path does). Silent: never emits an audit line."""
     try:
-        kbytes = _fallback_key_in_lock()
-        nonce = secrets.token_bytes(16)
-        cipher = bytes(a ^ b for a, b in zip(value.encode("utf-8"),
-                                              _stream(kbytes, nonce, len(value.encode("utf-8")))))
+        entry = _seal(key, value)
         store = _fallback_load()
-        store[key] = {"n": nonce.hex(), "c": cipher.hex()}
+        store[key] = entry
         _fallback_save(store)
         return True
     except Exception:
@@ -297,17 +330,8 @@ def _fallback_set(key: str, value: str) -> bool:
 
 def _fallback_get(key: str) -> Optional[str]:
     try:
-        store = _fallback_load()
-        entry = store.get(key)
-        if not entry:
-            return None
-        # Read only: no key file means nothing stored can be decoded, and a
-        # read must not take the lock (the audit path already holds it).
-        kbytes = _FALLBACK_KEY_PATH.read_bytes()
-        nonce = bytes.fromhex(entry["n"])
-        cipher = bytes.fromhex(entry["c"])
-        plain = bytes(a ^ b for a, b in zip(cipher, _stream(kbytes, nonce, len(cipher))))
-        return plain.decode("utf-8")
+        entry = _fallback_load().get(key)
+        return _unseal(key, entry) if entry else None
     except Exception:
         return None
 
@@ -339,7 +363,7 @@ def keychain_set(key: str, value: str) -> bool:
         outcome="ok" if ok else "error",
         extra={
             "key": key,
-            "method": "keychain" if is_keychain_available() else "fallback",
+            "method": store_name(),
         },
     )
     return ok
@@ -365,8 +389,7 @@ def keychain_get(key: str) -> Optional[str]:
                 "keychain_get_missing", source="codec-keychain",
                 message=f"Secret {key!r} not found",
                 level="info", outcome="ok",
-                extra={"key": key,
-                       "method": "keychain" if is_keychain_available() else "fallback"},
+                extra={"key": key, "method": store_name()},
             )
         else:
             _kc_std_log.debug("Secret %r still missing (already audited)", key)
@@ -401,8 +424,7 @@ def migrate_from_plaintext(
             "keychain_migration", source="codec-keychain",
             message=f"Failed to migrate {key!r}: keychain_set returned False",
             level="warning", outcome="error",
-            extra={"key": key,
-                   "method": "keychain" if is_keychain_available() else "fallback"},
+            extra={"key": key, "method": store_name()},
         )
         return False
     try:
@@ -412,17 +434,15 @@ def migrate_from_plaintext(
             "keychain_migration", source="codec-keychain",
             message=f"Migrated {key!r} but blank_source_fn failed: {e}",
             level="warning", outcome="error",
-            extra={"key": key, "blank_error": str(e)[:200],
-                   "method": "keychain" if is_keychain_available() else "fallback"},
+            extra={"key": key, "blank_error": str(e)[:200], "method": store_name()},
         )
         return False
     _kc_log_event(
         "keychain_migration", source="codec-keychain",
         message=f"Migrated {key!r} from plaintext to "
-                f"{'Keychain' if is_keychain_available() else 'fallback'}",
+                f"{'Keychain' if is_keychain_available() else store_name()}",
         level="info", outcome="ok",
-        extra={"key": key,
-               "method": "keychain" if is_keychain_available() else "fallback"},
+        extra={"key": key, "method": store_name()},
     )
     return True
 
@@ -507,7 +527,7 @@ def get_internal_token() -> Optional[str]:
                 outcome="ok",
                 extra={
                     "token_id_last8": token[-8:],
-                    "method": "keychain" if is_keychain_available() else "fallback",
+                    "method": store_name(),
                 },
             )
         else:
@@ -663,8 +683,8 @@ def _audit_secret_create() -> Optional[str]:
     # Caller holds the fallback store's file lock, which is not re-entrant:
     # use the inner writer that does not take it.
     if _fallback_set_in_lock(key, new_hex):
-        _audit_kc_log.info("audit_hmac_secret bootstrapped (last8=%s, method=fallback)",
-                           new_hex[-8:])
+        _audit_kc_log.info("audit_hmac_secret bootstrapped (last8=%s, method=%s)",
+                           new_hex[-8:], store_name())
         return new_hex
     _audit_kc_log.warning("Failed to persist audit_hmac_secret to the fallback store; "
                           "audit lines stay unsigned")

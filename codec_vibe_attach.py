@@ -20,6 +20,8 @@ import os
 import stat
 import unicodedata
 
+import codec_portable
+
 MAX_FILES = 2000                    # tracked files (R-11)
 MAX_BYTES = 100 * 1024 * 1024       # tracked content
 MAX_DEPTH = 16                      # levels of a tracked file's path
@@ -108,7 +110,7 @@ def check_folder(typed, *, others=()) -> str:
     if not os.path.isabs(path):
         raise Refused("Type the full path, starting with / or ~/.")
     path = os.path.normpath(path)
-    if os.path.islink(path):
+    if codec_portable.is_link(path):
         raise Refused("That path is a link. Type the real folder's path.")
     real = os.path.realpath(path)
     if real != path:

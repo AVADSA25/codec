@@ -29,6 +29,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import codec_portable
+
 log = logging.getLogger("codec_backup")
 
 CODEC_HOME = os.path.expanduser(os.environ.get("CODEC_BACKUP_HOME", "").strip() or "~/.codec")
@@ -344,7 +346,7 @@ def backup_state(*, keep: int = STATE_KEEP, force: bool = False, today: Optional
     result: Dict[str, Any] = {"prefix": STATE_PREFIX, "file": name, "ok": False, "skipped": False,
                               "check": None, "bytes": 0, "items": [], "removed": []}
     h = home()
-    present = [i for i in STATE_ITEMS if (h / i).exists() and not (h / i).is_symlink()]
+    present = [i for i in STATE_ITEMS if (h / i).exists() and not codec_portable.is_link(h / i)]
     if not present:
         result.update(skipped=True, check="nothing to save")
         return result

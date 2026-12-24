@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 import codec_backup
+import codec_portable
 
 DIRNAME = "pre_update"
 STATE_TAR = "state.tar.gz"
@@ -131,7 +132,7 @@ def snapshot(src=None, dest_root=None, *, label: str = "", now: Optional[datetim
             result["databases"][entry.name] = {"bytes": dest.stat().st_size, "check": check,
                                                "sha256": codec_backup.sha256_file(dest)}
 
-        present = [i for i in codec_backup.STATE_ITEMS if (src / i).exists() and not (src / i).is_symlink()]
+        present = [i for i in codec_backup.STATE_ITEMS if (src / i).exists() and not codec_portable.is_link(src / i)]
         if present:
             tar = work / STATE_TAR
             fd = os.open(tar, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

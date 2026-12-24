@@ -36,6 +36,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 FIXTURE = REPO / "tools" / "chat_summary_fixture.json"
+import codec_portable  # noqa: E402
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 VOICE_MARKER = os.path.expanduser("~/.codec/voice_session.json")
 IMAGE_LOCK = os.path.expanduser("~/.codec/image_job.lock")
@@ -147,7 +148,7 @@ def require_local(base_url: str) -> str:
 def _pid_alive(path: str) -> bool:
     try:
         pid = int(Path(path).read_text().split()[0])
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
         return True
     except (OSError, ValueError, IndexError):
         return False

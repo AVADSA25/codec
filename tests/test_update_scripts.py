@@ -51,7 +51,7 @@ def _fixture(tmp_path: Path, next_version: str):
     _git("clone", "-q", str(origin), str(seed), cwd=tmp_path)
     for name in ("install.sh", "update.sh"):
         shutil.copy2(REPO / name, seed / name)
-    for name in ("codec_preupdate.py", "codec_backup.py"):
+    for name in ("codec_preupdate.py", "codec_backup.py", "codec_portable.py"):
         shutil.copy2(REPO / name, seed / name)
     _exe(seed / "deploy_skills.sh", '#!/bin/bash\necho deploy >> "$RECORD"\n')
     _exe(seed / "sync_to_pm2.sh", '#!/bin/bash\necho sync >> "$RECORD"\npm2 restart open-codec\n')

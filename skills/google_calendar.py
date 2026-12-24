@@ -23,6 +23,8 @@ import os
 import re
 import datetime
 
+import codec_portable
+
 TOKEN_PATH = os.path.expanduser("~/.codec/google_token.json")
 
 # ── Create intent detection ────────────────────────────────────────────────────
@@ -239,7 +241,7 @@ def run(task, app="", ctx=""):
                 calendarId="primary", body=event_body
             ).execute()
 
-            time_str = start_dt.strftime("%-d %B at %-I:%M %p").replace(" 0", " ").strip()
+            time_str = codec_portable.time_text(start_dt, "%-d %B at %-I:%M %p").replace(" 0", " ").strip()
             return (
                 f"Done. '{created.get('summary', title)}' added to your Google Calendar "
                 f"for {time_str}."
@@ -277,7 +279,7 @@ def run(task, app="", ctx=""):
             s = e["start"].get("dateTime", e["start"].get("date", ""))
             if "T" in s:
                 t = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
-                time_str = t.strftime("%-I:%M %p")
+                time_str = codec_portable.time_text(t, "%-I:%M %p")
             else:
                 time_str = "All day"
             lines.append(f"  {time_str} — {e.get('summary', 'No title')}")

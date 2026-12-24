@@ -14,6 +14,7 @@ import threading
 import time
 from datetime import date
 
+import codec_portable
 from codec_jsonstore import lock_fd
 
 MAX_FILE_BYTES = 512 * 1024
@@ -93,7 +94,7 @@ def walk(sources, exclude=()):
                 yield top, project
             continue
         for folder, dirs, names in os.walk(top):
-            dirs[:] = sorted(d for d in dirs if not _left_out(d, ex) and not os.path.islink(os.path.join(folder, d))
+            dirs[:] = sorted(d for d in dirs if not _left_out(d, ex) and not codec_portable.is_link(os.path.join(folder, d))
                              and not os.path.isfile(os.path.join(folder, d, ".git")))
             for n in sorted(names):
                 path = os.path.join(folder, n)

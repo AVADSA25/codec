@@ -44,6 +44,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+import codec_portable
 from codec_jsonstore import atomic_write_json
 
 log = logging.getLogger("codec.image")
@@ -163,7 +164,7 @@ def free_memory_gb() -> float:
 
 def _alive(pid: int) -> bool:
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:

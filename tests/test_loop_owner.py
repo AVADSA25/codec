@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import threading
 import time
 import types
@@ -263,7 +264,14 @@ def test_a_draft_claimed_while_the_writer_is_still_writing_is_read_whole(draft):
     f.write('{"task": "reply to Ana", "ct')
     f.flush()
     got = []
-    t = threading.Thread(target=lambda: got.append(codec_watcher.claim_draft()))
+
+    def watch():        # Windows refuses the rename while the writer has the file open: the next poll takes it
+        while not got:
+            task = codec_watcher.claim_draft()
+            if task or sys.platform != "win32":
+                got.append(task)
+            time.sleep(0.02)
+    t = threading.Thread(target=watch, daemon=True)
     t.start()
     time.sleep(0.3)
     f.write('x": "", "app": "Mail"}')

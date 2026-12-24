@@ -12,6 +12,7 @@ except ImportError:
     keyboard = None
 
 import codec_config_path  # stdlib only: where config.json is
+import codec_jsonstore  # stdlib only; loaded before the first read below, which it makes wait on Windows
 
 # ~/.codec/config.json; CODEC_CONFIG_PATH only in the test suite (docs/TEST-CONFIG-ISOLATION-DESIGN.md).
 # Every other module asks codec_config_path.config_path(), which answers this name.
@@ -68,7 +69,6 @@ def _write_config_atomic(cfg: dict) -> bool:
     P-054: a unique temporary file (codec_jsonstore), never a shared fixed
     `config.json.tmp` that another writer could swap in half written."""
     try:
-        import codec_jsonstore
         codec_jsonstore.atomic_write_json(CONFIG_PATH, cfg)
         return True
     except Exception as e:
@@ -96,7 +96,6 @@ def update_config(mutate_fn, path=None):
     cannot be read, does not parse, is not a JSON object or is empty raises
     ConfigUnreadable and keeps its exact bytes. `path` defaults to CONFIG_PATH.
     """
-    import codec_jsonstore
     path = str(path or CONFIG_PATH)
     box = {}
 

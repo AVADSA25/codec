@@ -18,7 +18,9 @@ only per-process `threading.Lock`s:
 """
 from __future__ import annotations
 
+import builtins
 import errno
+import io
 import json
 import os
 import tempfile
@@ -37,6 +39,7 @@ except ImportError:  # Windows
 _LOCK_BYTE = 1 << 30
 _LOCK_POLL_S = 0.05
 _REPLACE_WAIT_S = 2.0
+_READ_WAIT_S = 1.0
 
 
 def _windows_lock(fd: int, mode: int) -> None:
@@ -74,9 +77,12 @@ def unlock_fd(fd: int) -> None:
 
 if fcntl is None:
     # Windows refuses to replace a file another process has open, even for a read that lasts a
-    # millisecond. Every atomic write in CODEC ends in os.replace, and every CODEC process imports
-    # this module, so the retry lives here once instead of at each of those calls.
+    # millisecond, and refuses to read a file that is just being replaced. Every CODEC process
+    # imports this module, so both retries live here once instead of at each of those calls. The
+    # read matters most: about ninety places take "cannot be read" for "not there yet", and some
+    # of them then write their empty default over the file.
     _os_replace = os.replace
+    _io_open = io.open
 
     def _replace_with_retry(src, dst, **kwargs):
         end = time.monotonic() + _REPLACE_WAIT_S
@@ -88,7 +94,18 @@ if fcntl is None:
                     raise
                 time.sleep(0.02)
 
+    def _open_with_retry(file, mode="r", *args, **kwargs):
+        end = time.monotonic() + _READ_WAIT_S
+        while True:
+            try:
+                return _io_open(file, mode, *args, **kwargs)
+            except PermissionError:
+                if set(mode) & set("wax+") or time.monotonic() >= end or os.path.isdir(file):
+                    raise
+                time.sleep(0.02)
+
     os.replace = _replace_with_retry
+    builtins.open = io.open = _open_with_retry
 
 
 def atomic_write_json(
@@ -209,7 +226,9 @@ def read_modify_write(
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError, OSError):
+        except (FileNotFoundError, json.JSONDecodeError, OSError) as e:
+            if fcntl is None and isinstance(e, PermissionError):
+                raise       # the file is there and in use: the default would replace what it holds
             data = default_factory()
         new_data = mutate_fn(data)
         atomic_write_json(path, new_data, default=default, sort_keys=sort_keys)

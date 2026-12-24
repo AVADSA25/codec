@@ -17,6 +17,8 @@ from datetime import datetime, timedelta
 
 from fastapi import APIRouter
 
+import codec_portable
+
 router = APIRouter()
 
 PROPOSALS_ROOT = os.path.expanduser("~/.codec/skill_proposals")
@@ -81,7 +83,7 @@ def all_proposals() -> list:
         return out
     for date in dates:
         folder = os.path.join(PROPOSALS_ROOT, date)
-        if os.path.islink(folder) or not os.path.isdir(folder):
+        if codec_portable.is_link(folder) or not os.path.isdir(folder):
             continue
         for fn in sorted(os.listdir(folder)):
             name = fn[:-3] if fn.endswith(".py") else ""

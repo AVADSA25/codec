@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 
 import requests
 
+import codec_portable
 # Audit emits route through codec_audit.log_event (real adapter, not no-op)
 # per docs/PHASE1-STEP1-DESIGN.md.
 from codec_audit import log_event
@@ -848,7 +849,7 @@ def _acquire_pid_lock() -> bool:
         try:
             with open(_PID_FILE) as f:
                 old_pid = int(f.read().strip())
-            os.kill(old_pid, 0)  # signal 0 = check if alive
+            codec_portable.probe(old_pid)
             log.warning(f"Scheduler already running (PID {old_pid}). Exiting.")
             return False
         except (ProcessLookupError, ValueError):

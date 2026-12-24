@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+import codec_portable
 import codec_vibe_agent_proto as proto
 
 SHIPPED_DIR = Path(__file__).resolve().parent / "vibe_playbooks"
@@ -81,11 +82,11 @@ class PlaybookError(Exception):
 
 def _read_bytes(folder: Path) -> tuple:
     """(bytes, "") of folder/PLAYBOOK.md, or (None, why). Never through a link, only a regular file of at most 64 KB."""
-    if os.path.islink(folder) or not folder.is_dir():
-        return None, "the folder is a link" if os.path.islink(folder) else "not a folder"
+    if codec_portable.is_link(folder) or not folder.is_dir():
+        return None, "the folder is a link" if codec_portable.is_link(folder) else "not a folder"
     path = folder / FILE_NAME
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = codec_portable.open_nofollow(path, os.O_RDONLY | codec_portable.NONBLOCK)
     except FileNotFoundError:
         return None, f"no {FILE_NAME} in the folder"
     except OSError:

@@ -28,6 +28,7 @@ import os
 import re
 import time
 
+import codec_portable
 import codec_project_index as idx
 
 MAX_PROJECTS = 200
@@ -82,7 +83,7 @@ def _dirs(folder):
     out = []
     for n in names:
         path = os.path.join(folder, n)
-        if n.startswith(".") or os.path.islink(path) or not os.path.isdir(path):
+        if n.startswith(".") or codec_portable.is_link(path) or not os.path.isdir(path):
             continue
         if os.path.isfile(os.path.join(path, ".git")):  # a git worktree: a working copy, not a project
             continue

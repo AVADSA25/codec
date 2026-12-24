@@ -34,6 +34,7 @@ except ImportError:  # Windows has no process limits of this kind
     resource = None
 
 import codec_envscrub
+import codec_portable
 
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 DEFAULT_TIMEOUT = 60
@@ -262,7 +263,7 @@ def _open_spill(path):
     if not path:
         return None
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        fd = codec_portable.open_nofollow(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     except OSError:
         return None
     return os.fdopen(fd, "wb")

@@ -59,6 +59,7 @@ import urllib.request
 from typing import Any, Dict, List, Optional
 
 import codec_cloud_models
+import codec_portable
 from codec_jsonstore import atomic_write_json, lock_fd, unlock_fd
 
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
@@ -1231,7 +1232,7 @@ def _pid_alive(pid: Any) -> bool:
     if pid <= 0:
         return False
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:

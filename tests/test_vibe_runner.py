@@ -330,7 +330,7 @@ def test_stop_an_ended_command_does_not_signal_anything_late(monkeypatch):
     pid = _project()
     vp.write_file(pid, "vibe-run-test.py", EXITS)
     vr.start_run(pid, f"{PY} vibe-run-test.py")
-    _wait(lambda: vr.status(pid)["state"] == "exited")
+    _wait(lambda: vr.status(pid)["state"] == "exited" and vr._TARGET.exited_at)      # its own thread writes the time
     sent = []
     monkeypatch.setattr(os, "killpg", lambda *a: sent.append(a))
     vr._TARGET.exited_at = time.time() - 60

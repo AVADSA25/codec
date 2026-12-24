@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import codec_portable
 import codec_vibe_agent_check as vcheck
 import codec_vibe_agent_cmd as cmdmod
 import codec_vibe_agent_hooks as vhooks
@@ -464,7 +465,7 @@ def _spill_file(pid: str, run_id: str, n) -> "Path | None":
 def _read_spill(path) -> "bytes | None":
     """A kept output file, never through a link and never more than the cap. None when it is not there."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = codec_portable.open_nofollow(path, os.O_RDONLY | codec_portable.NONBLOCK)
     except (OSError, TypeError):
         return None
     with os.fdopen(fd, "rb") as f:
@@ -657,7 +658,7 @@ def notebook_lines(text: str) -> "list | None":
 def _file_bytes(full: Path) -> "bytes | None":
     """A project file's bytes, never through a link, at most 1 MB. None when it cannot be read so."""
     try:
-        fd = os.open(full, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = codec_portable.open_nofollow(full, os.O_RDONLY | codec_portable.NONBLOCK)
     except OSError:
         return None
     with os.fdopen(fd, "rb") as f:
@@ -1023,10 +1024,10 @@ def _notes_bytes(pdir: Path, parts: tuple) -> tuple:
     cur = pdir
     for seg in parts[:-1]:
         cur = cur / seg
-        if os.path.islink(cur) or not cur.is_dir():
+        if codec_portable.is_link(cur) or not cur.is_dir():
             return None, ""
     try:
-        fd = os.open(cur / parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = codec_portable.open_nofollow(cur / parts[-1], os.O_RDONLY | codec_portable.NONBLOCK)
     except FileNotFoundError:
         return None, ""
     except OSError:
@@ -1469,7 +1470,7 @@ class Run:
                 if p.stem not in live:
                     p.unlink()
             for p in d.iterdir():                   # a run's kept output goes with its log (P-043); never a link
-                if (RUN_ID_RE.match(p.name) and p.name not in live and not p.is_symlink() and p.is_dir()
+                if (RUN_ID_RE.match(p.name) and p.name not in live and not codec_portable.is_link(p) and p.is_dir()
                         and not (d / f"{p.name}.jsonl").exists()):
                     shutil.rmtree(p, ignore_errors=True)
         except (OSError, VibeError):

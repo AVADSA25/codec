@@ -113,13 +113,13 @@ def _oauth_state_status(provider=None, state_file: str = _OAUTH_STATE_FILE) -> t
     clients in memory, OAuth still works, so that also counts.
 
     Returns (status, store): status is "ok" / "corrupt" / "missing"; store is
-    "keychain" / "fallback" / "legacy_file" / "memory" / "none".
+    "keychain" / "dpapi" / "fallback" / "legacy_file" / "memory" / "none".
     """
     blob, store = None, "none"
     try:
         import codec_keychain
         blob = codec_keychain.get_oauth_state()
-        store = "keychain" if codec_keychain.is_keychain_available() else "fallback"
+        store = codec_keychain.store_name()
     except Exception:
         blob = None
     corrupt = False

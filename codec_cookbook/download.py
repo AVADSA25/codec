@@ -17,6 +17,8 @@ import sys
 import tempfile
 import time
 
+import codec_portable
+
 log = logging.getLogger("codec_cookbook.download")
 
 DL_DIR = os.path.expanduser("~/.codec/cookbook/downloads")
@@ -65,7 +67,7 @@ def _read_status(repo: str) -> dict | None:
 
 def _pid_alive(pid) -> bool:
     try:
-        os.kill(int(pid), 0)
+        codec_portable.probe(int(pid))
         return True
     except (OSError, ValueError, TypeError):
         return False

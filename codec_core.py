@@ -12,6 +12,8 @@ import threading
 import time
 from datetime import datetime
 
+import codec_portable
+
 log = logging.getLogger(__name__)
 
 # ── CONFIG (single source of truth: codec_config.py) ─────────────────────────
@@ -272,7 +274,7 @@ def terminal_session_exists():
     try:
         with open(SESSION_ALIVE) as f:
             pid = int(f.read().strip())
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
         return True
     except (ValueError, ProcessLookupError, PermissionError, FileNotFoundError, OSError):
         pass

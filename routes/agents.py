@@ -404,6 +404,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 import codec_agent_plan as _cap
+import codec_portable
 
 _log = _logging.getLogger("routes.agents.plan")
 
@@ -919,7 +920,7 @@ def _project_dir_confined(project_dir: str) -> bool:
     try:
         root_real = os.path.realpath(os.path.expanduser(str(_cap._PROJECT_ROOT)))
         pd = os.path.expanduser(project_dir)
-        if os.path.islink(pd):
+        if codec_portable.is_link(pd):
             return False  # explicit: never `open` a symlinked project dir
         pd_real = os.path.realpath(pd)
     except (OSError, ValueError):

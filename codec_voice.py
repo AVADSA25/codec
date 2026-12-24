@@ -36,6 +36,7 @@ from codec_hooks import (
     run_with_hooks as _voice_run_with_hooks,
 )
 from codec_llm_proxy import llm_queue, Priority
+import codec_portable
 import codec_tts
 import codec_voice_speech
 
@@ -383,9 +384,10 @@ def _build_system_prompt() -> str:
     from codec_config import ASSISTANT_NAME, USER_NAME
     now = _dt.datetime.now()
     days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
-    date_str = now.strftime(f"{days[now.weekday()]}, %-d %B %Y")
-    time_str = now.strftime("%-I:%M %p")
-    zone = os.path.realpath("/etc/localtime").partition("zoneinfo/")[2] or "this Mac's local time"
+    date_str = codec_portable.time_text(now, f"{days[now.weekday()]}, %-d %B %Y")
+    time_str = codec_portable.time_text(now, "%-I:%M %p")
+    zone = (now.astimezone().tzname() if codec_portable.WINDOWS
+            else os.path.realpath("/etc/localtime").partition("zoneinfo/")[2] or "this Mac's local time")
     _aname = ASSISTANT_NAME or "CODEC"
     _uname = USER_NAME
     _user_ref = _uname if _uname else "the user"

@@ -5,12 +5,15 @@ Every file here is in a temp folder: never ~/Library/Logs on this Mac.
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
 import codec_heartbeat
 import codec_log_trim as lt
 import codec_supervisor
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="launchd's logs; on Windows the supervisor caps its own (test_win_supervisor.py)")
 
 
 def _fixture_log(path, size=12_000_000):

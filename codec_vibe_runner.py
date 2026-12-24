@@ -396,6 +396,8 @@ def _reap_stale_once() -> None:
     if _REAPED:
         return
     _REAPED = True
+    if resource is None:        # Windows: nothing was started, and a run.json copied from a Mac names a stranger
+        return
     import json
     root = vp.vibe_root()
     try:

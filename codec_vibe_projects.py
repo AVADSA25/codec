@@ -41,6 +41,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
+import codec_portable
 import codec_vibe_attach as va
 
 META_DIR = ".vibe"
@@ -297,7 +298,7 @@ def _no_symlinks(pdir: Path, rel: str, *, include_last: bool) -> None:
     for i, seg in enumerate(parts):
         cur = cur / seg
         last = i == len(parts) - 1
-        if (not last or include_last) and os.path.islink(cur):
+        if (not last or include_last) and codec_portable.is_link(cur):
             raise VibeError(400, "Links are not allowed inside a project")
     real_p = os.path.realpath(pdir)
     real_t = os.path.realpath(pdir / rel)
@@ -318,7 +319,7 @@ def _walk(pdir: Path):
     base = str(pdir)
     for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
         dirnames[:] = [d for d in dirnames
-                       if d.lower() not in _SCAN_IGNORED_DIRS and not os.path.islink(os.path.join(dirpath, d))]
+                       if d.lower() not in _SCAN_IGNORED_DIRS and not codec_portable.is_link(os.path.join(dirpath, d))]
         for name in filenames:
             full = os.path.join(dirpath, name)
             if _ignored_name(name) or os.path.islink(full):
@@ -371,7 +372,7 @@ def _walk_attached(fdir: Path) -> _Tree:
     base = str(fdir)
     for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames
-                             if d.lower() not in _SCAN_IGNORED_DIRS and not os.path.islink(os.path.join(dirpath, d)))
+                             if d.lower() not in _SCAN_IGNORED_DIRS and not codec_portable.is_link(os.path.join(dirpath, d)))
         for name in sorted(filenames):
             if _ignored_name(name) or name.lower() == ".git" or looks_secret(name):
                 continue
@@ -421,7 +422,7 @@ def _room(ctx: _Ctx, rel: str, size: int, tree: _Tree | None = None) -> _Tree:
 
 
 def _read_nofollow(path) -> bytes:
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    fd = codec_portable.open_nofollow(path, os.O_RDONLY | codec_portable.NONBLOCK)
     with os.fdopen(fd, "rb") as f:
         return f.read(MAX_FILE_BYTES + 1)
 
@@ -457,7 +458,7 @@ def _scan_attached(rdir: Path, fdir: Path, tree: _Tree | None = None) -> dict[st
             fresh[rel] = ent
             continue
         try:
-            fd = os.open(fdir / rel, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+            fd = codec_portable.open_nofollow(fdir / rel, os.O_RDONLY | codec_portable.NONBLOCK)
         except OSError:
             continue
         with os.fdopen(fd, "rb") as f:
@@ -1045,15 +1046,19 @@ def _write_bytes_locked(pdir: Path, rel: str, data: bytes, *, attached: bool = F
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _no_symlinks(pdir, rel, include_last=True)
     tmp = target.with_name(target.name + _TMP_SUFFIX)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    fd = codec_portable.open_nofollow(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-            if keep_mode is not None:
+            if keep_mode is not None and not codec_portable.WINDOWS:    # a file has no mode there
                 os.fchmod(f.fileno(), keep_mode)
         os.replace(tmp, target)
+    except PermissionError:
+        if codec_portable.WINDOWS:      # it cannot replace a file that is open elsewhere, or read-only
+            raise VibeError(409, "Another program has that file open, or it is read-only. Close it and try again")
+        raise
     finally:
         try:
             os.unlink(tmp)
@@ -1677,7 +1682,7 @@ def unversioned(pid: str) -> dict:
         keep = []
         for d in dirnames:
             full, low = os.path.join(dirpath, d), d.lower()
-            if os.path.islink(full):
+            if codec_portable.is_link(full):
                 links += 1
             elif low in (META_DIR, ".git"):
                 pass
@@ -1719,7 +1724,7 @@ def _unversioned_attached(ctx: _Ctx) -> dict:
         keep = []
         for d in dirnames:
             full, low = os.path.join(dirpath, d), d.lower()
-            if os.path.islink(full):
+            if codec_portable.is_link(full):
                 links += 1
             elif low in (META_DIR, ".git"):
                 pass

@@ -25,6 +25,7 @@ import subprocess
 import time
 from typing import Optional, Tuple
 
+import codec_portable
 from codec_jsonstore import atomic_write_json, file_lock
 
 HOST = "127.0.0.1"
@@ -151,7 +152,7 @@ def _alive(pid: int) -> bool:
         _children.pop(pid, None)
         return False
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:

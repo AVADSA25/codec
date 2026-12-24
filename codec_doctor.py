@@ -6,7 +6,7 @@ reports counts, modes, fixed paths and setting names only: never a secret value,
 the name of a file other than the fixed paths it checks. It writes nothing, starts and stops nothing,
 and asks macOS for no permission (every permission read below is one that cannot show a prompt).
 
-Stdlib only, plus codec_health (stdlib too), so it runs from the app bundle and from a checkout alike.
+Stdlib only, plus codec_health and codec_portable (stdlib too), so it runs from the app bundle and from a checkout alike.
 """
 from __future__ import annotations
 
@@ -31,6 +31,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
+
+import codec_portable
 
 FAIL, WARN, OK, INFO, NA = "FAIL", "WARN", "OK", "INFO", "N/A"
 STATUSES = (FAIL, WARN, INFO, OK, NA)
@@ -228,7 +230,7 @@ def restart_hint(name: str, kind: str) -> str:
 
 def _alive(pid: int) -> bool:
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:
