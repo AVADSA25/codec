@@ -27,9 +27,15 @@ jobs:
           python -m pip install --quiet --upgrade pip
           python tools/lock_to_constraints.py --neutral packaging/macos/requirements-lock.txt > constraints.txt
           python -m pip install --quiet -c constraints.txt -r requirements.txt
+      - run: python tools/windows_probe/files.py
       - run: python tools/windows_probe/imports.py
   sandbox:
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        # windows-2025 is Windows Server; windows-11-arm is the desktop Windows 11.
+        os: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,12 +59,13 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -sSL -o llama.zip https://github.com/ggml-org/llama.cpp/releases/download/b13681/llama-b13681-bin-win-cpu-x64.zip
           echo "786bab26212902096b83a302f2cc6b80e45ebde00129965084f0624902338d33  llama.zip" | sha256sum -c -
-          mkdir llama && cd llama && unzip -q ../llama.zip && ls | head -60
+          python -m zipfile -e llama.zip llama && cd llama && ls | head -60
           for m in "Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf" "ibm-granite/granite-4.2-3b-GGUF/resolve/main/granite-4.2-3b-Q4_K_M.gguf"; do
             f="$(basename "$m")"
             curl -sSfL -o "$f" "https://huggingface.co/$m" || { echo "no $m"; continue; }
             ls -la "$f"
             ./llama-bench.exe -m "$f" -p 512 -n 64 -t 4 -r 2 || true
+            ./llama-bench.exe -m "$f" -p 512 -n 64 -t 2 -r 2 || true
           done
       - shell: pwsh
         run: |

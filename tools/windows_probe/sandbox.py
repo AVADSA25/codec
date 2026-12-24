@@ -8,7 +8,8 @@ import tempfile
 from pathlib import Path
 
 root = Path(sys.argv[1])
-exes = sorted(root.rglob("wxc-exec.exe"), key=lambda p: ("arm" in str(p).lower(), len(str(p))))
+arm = platform.machine().lower().startswith("arm")
+exes = sorted(root.rglob("wxc-exec.exe"), key=lambda p: ("arm" in str(p.relative_to(root)).lower()) != arm)
 print("windows", platform.version(), platform.machine(), "admin" if __import__("ctypes").windll.shell32.IsUserAnAdmin() else "user")
 print("programs", [str(p.relative_to(root)) for p in exes])
 exe = str(exes[0])
