@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 import sys
 from datetime import datetime
@@ -134,9 +135,29 @@ def test_a_stubbed_gather_reaches_chat_voice_and_wake(quiet, monkeypatch):
     assert calls[-1] == {"facts": True, "exclude_sources": crc.CHAT_EXCLUDED_SOURCES}
     voice = codec_voice._build_system_prompt()
     assert "[IDENTITY]\nABOUT-ME-MARKER\n[/IDENTITY]" in voice and "  colour = FACT-MARKER" in voice
+    assert re.search(r"\d [AP]M \([^()]+, UTC[+-]\d{4}\)", voice) and "Madrid / Europe" not in voice, "the Mac's time zone"
     wake = codec._build_voice_system_prompt("hi")
     assert "ABOUT-ME-MARKER" in wake and "  colour = FACT-MARKER" in wake
     assert calls[-2:] == [{"machine": False}, {"machine": False}], "voice and wake: About me and gather's facts"
+
+
+def test_autopilot_without_a_time_zone_uses_the_macs(monkeypatch):
+    import codec_autopilot as ap
+    asked, fired = [], []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            asked.append(tz)
+            return cls(2026, 12, 23, 8, 0, tzinfo=tz)
+
+    monkeypatch.setattr(ap, "datetime", Clock)
+    monkeypatch.setattr(ap, "_fire", lambda trig, registry: fired.append(trig["name"]))
+    monkeypatch.setattr(ap, "_save_state", lambda state: None)
+    trig = {"name": "t", "at": "07:30"}
+    ap._tick({"enabled": True, "triggers": [trig]}, {}, None)
+    ap._tick({"enabled": True, "timezone": "Asia/Bangkok", "triggers": [trig]}, {}, None)
+    assert asked[0] is None and str(asked[1]) == "Asia/Bangkok" and fired == ["t", "t"]
 
 
 def test_hardware_is_read_from_the_machine(monkeypatch):

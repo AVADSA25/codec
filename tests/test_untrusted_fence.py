@@ -509,6 +509,14 @@ def test_thread_note_origins(memdb):
     assert codec_daybreak.save_thread.__defaults__ == ("default", "daybreak")
 
 
+def test_whats_my_without_a_saved_fact_goes_to_the_model(memdb):
+    mh = _skill("memory_history")
+    assert mh.run("what's my job?") is None and mh.run("Whats my job") is None
+    assert mh.run("fact for job") == "No active fact for 'job'."
+    mh.run("set fact job = baker")
+    assert "baker" in mh.run("what's my job?")
+
+
 def test_memory_history_set_fact_origins(memdb):
     mh = _skill("memory_history")
     assert mh.run("set fact home city = Marbella").startswith("Stored fact #")

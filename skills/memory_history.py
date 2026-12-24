@@ -43,6 +43,8 @@ def run(task: str, app: str = "", ctx: str = "") -> str:
     if m:
         key = m.group(1).strip(" ?.")
         rows = query_valid_facts(key=key)
+        if not rows and re.search(r"what.?s my", low):
+            return None  # "what's my job?": About me may hold it, so the next match or the model answers
         return json.dumps(rows, indent=2) if rows else f"No active fact for '{key}'."
 
     # default: list all active

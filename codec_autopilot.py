@@ -7,7 +7,7 @@ polls every 30s.
 Config schema (~/.codec/autopilot.json):
     {
       "enabled": true,
-      "timezone": "Europe/Madrid",
+      "timezone": "Asia/Bangkok",   (optional: without it, the Mac's own time zone)
       "triggers": [
         {"name": "morning_briefing", "at": "07:30", "days": "weekdays",
          "skill": "google_calendar", "task": "list today events", "tts": true},
@@ -62,7 +62,6 @@ def _load_config() -> dict:
     if not CONFIG.exists():
         default = {
             "enabled": False,
-            "timezone": "Europe/Madrid",
             "triggers": [],
             "_comment": "Set enabled=true and add triggers. See codec_autopilot.py docstring.",
         }
@@ -193,9 +192,9 @@ def _tick(cfg: dict, state: dict, registry: SkillRegistry):
         # against an empty state would re-fire every trigger). No _save_state
         # happens, so the corrupt file stays for the user to fix.
         return
-    tzname = cfg.get("timezone", "Europe/Madrid")
+    tzname = cfg.get("timezone")
     try:
-        tz = ZoneInfo(tzname)
+        tz = ZoneInfo(tzname) if tzname else None  # None: the Mac's own time zone
     except Exception:
         tz = timezone.utc
     now = datetime.now(tz)
