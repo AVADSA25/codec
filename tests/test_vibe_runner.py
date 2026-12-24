@@ -18,6 +18,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+import codec_portable
 import codec_vibe_projects as vp
 import codec_vibe_runner as vr
 
@@ -95,7 +96,7 @@ def _get(port, path="/", method="GET", host=None, headers=None):
 
 def _alive(pid):
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     return True

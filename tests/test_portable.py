@@ -155,7 +155,30 @@ def test_no_file_uses_the_unix_spelling_directly():
                 bad.append(f"{rel}:{n} O_NOFOLLOW")
             if re.search(r"strftime\(.*%-", code):
                 bad.append(f"{rel}:{n} strftime")
+    # In a test it is worse: Windows sends Ctrl+C to every program at the same console, the other test workers too.
+    for path in (REPO / "tests").glob("*.py"):
+        if path.name != "test_portable.py" and re.search(r"os\.kill\([^\n]*, 0\)", path.read_text(encoding="utf-8")):
+            bad.append(f"tests/{path.name} os.kill(pid, 0)")
     assert bad == []
+
+
+def test_who_may_read_a_file(tmp_path):
+    f = tmp_path / "made-up.json"
+    f.write_text("{}")
+    if not cp.WINDOWS:
+        os.chmod(f, 0o640)
+        assert cp.open_to_others(f)
+        os.chmod(f, 0o600)
+        assert not cp.open_to_others(f)
+        return
+    assert not cp.open_to_others(f) and not cp.open_to_others(tmp_path), cp._rights(f)
+    for who in ("S-1-1-0", "S-1-5-32-545", "S-1-5-11"):          # everyone, users, whoever signed in
+        subprocess.run(["icacls", str(f), "/grant", f"*{who}:R"], check=True, capture_output=True)
+        assert cp.open_to_others(f), cp._rights(f)
+        subprocess.run(["icacls", str(f), "/remove:g", f"*{who}"], check=True, capture_output=True)
+        assert not cp.open_to_others(f), cp._rights(f)
+    subprocess.run(["icacls", str(f), "/deny", "*S-1-1-0:W"], check=True, capture_output=True)
+    assert not cp.open_to_others(f), "a refusal opens nothing"
 
 
 # ── reading a file that is being replaced ────────────────────────────────────

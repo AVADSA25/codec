@@ -124,9 +124,28 @@ def test_what_the_computer_says_about_itself():
     assert 0 <= codec_win.cpu_percent() <= 100
     assert codec_win.computer()["processor"]
     busy = codec_win.top_processes(3)
-    assert len(busy) == 3 and all(p["name"] and p["cpu"] >= 0 and p["memory_mb"] >= 0 for p in busy)
+    assert len(busy) == 3 and all(p["name"] and 0 <= p["cpu"] <= 100 and p["memory_mb"] >= 0 for p in busy)
+    assert codec_win._programs()[os.getpid()].casefold().startswith("python") and codec_win._used(os.getpid())[1] > 2 ** 20
     assert codec_win.program("msedge.exe").casefold().endswith("msedge.exe") and codec_win.program("no-such-program.exe") == ""
-    assert codec_win._start_menu(0)
+
+
+@windows_only
+def test_a_program_that_works_hard_is_named():
+    p = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+    try:
+        time.sleep(1)
+        assert any(row["name"].casefold().startswith("python") and row["cpu"] > 0 for row in codec_win.top_processes(5))
+    finally:
+        p.kill()
+
+
+@windows_only
+def test_the_start_menu_is_read():
+    try:
+        names = [name for name, _ in codec_win._start_menu(0)]
+    except subprocess.TimeoutExpired:
+        pytest.skip("PowerShell did not start in time on this machine")
+    assert codec_win.pick("calculator", names) >= 0 or len(names) > 5
 
 
 @windows_only

@@ -9,6 +9,8 @@ there. Stdlib only, imports nothing from CODEC.
   soon after the old one ends, so a stored number is only good together with this.
 - `is_link(path)`: `os.path.islink`, and on Windows a junction too. A junction is a folder link that any
   user can make and that islink does not see.
+- `open_to_others(path)`: whether another account may read a file. Windows has no file mode; what is inside the
+  user's own folder is private there through the rights it takes over from it.
 - `open_nofollow(path, flags, mode)`: `os.open` with O_NOFOLLOW, which Windows does not have.
 - `time_text(when, fmt)`: `strftime` with "%-d" (no leading zero), which Windows spells "%#d".
 """
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import errno
 import os
+import re
 import stat
 import sys
 
@@ -99,6 +102,56 @@ def is_link(path) -> bool:
         return os.lstat(path).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
     except (OSError, ValueError):
         return False
+
+
+def _own_sid() -> str:
+    """The number Windows knows this user by."""
+    import ctypes
+    from ctypes import wintypes
+    advapi, kernel32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32")
+    token, size, text = wintypes.HANDLE(), wintypes.DWORD(), ctypes.c_void_p()
+    user = (ctypes.c_void_p * 64)()             # TOKEN_USER: a pointer to the number, which follows
+    if not advapi.OpenProcessToken(wintypes.HANDLE(-1), 8, ctypes.byref(token)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        if not (advapi.GetTokenInformation(token, 1, user, ctypes.sizeof(user), ctypes.byref(size))
+                and advapi.ConvertSidToStringSidW(ctypes.c_void_p(user[0]), ctypes.byref(text))):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return ctypes.wstring_at(text.value)
+    finally:
+        kernel32.LocalFree(text)
+        kernel32.CloseHandle(token)
+
+
+def _rights(path) -> str:
+    """The rights list of `path` as Windows writes it: "D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)..."."""
+    import ctypes
+    advapi, kernel32 = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32")
+    found, text = ctypes.c_void_p(), ctypes.c_void_p()
+    failed = advapi.GetNamedSecurityInfoW(os.fspath(path), 1, 4, None, None, None, None, ctypes.byref(found))
+    if failed:
+        raise ctypes.WinError(failed)
+    try:
+        if not advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW(found, 1, 4, ctypes.byref(text), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return ctypes.wstring_at(text.value)
+    finally:
+        kernel32.LocalFree(text)
+        kernel32.LocalFree(found)
+
+
+def open_to_others(path) -> bool:
+    """True when another account of this computer may read or change `path`. Windows itself (SY) and administrators (BA)
+    can always; they do not count, as root does not elsewhere. Rights for app packages (AC, S-1-15-...) open nothing to an
+    account that has none of its own."""
+    if not WINDOWS:
+        return bool(os.stat(path).st_mode & 0o077)
+    me = _own_sid()
+    private = {"SY", "BA", "OW", "CO", "AC", me} | ({"LA"} if me.endswith("-500") else set())
+    rights = _rights(path)
+    return "NO_ACCESS_CONTROL" in rights or any(
+        kind in ("A", "OA", "XA") and who not in private and not who.startswith("S-1-15-")
+        for kind, who in re.findall(r"\((\w+);[^;]*;[^;]*;[^;]*;[^;]*;([^;)]*)", rights))
 
 
 def open_nofollow(path, flags: int, mode: int = 0o777) -> int:

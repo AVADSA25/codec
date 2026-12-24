@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import WINDOWS, assert_private
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
@@ -104,11 +106,10 @@ def test_keychain_unavailable_falls_back(force_fallback, tmp_path):
     assert not kc.is_keychain_available()
     assert kc.keychain_set("test_key", "fallback_secret")
     assert kc.keychain_get("test_key") == "fallback_secret"
-    # 0600 check
+    # The key file. Windows has none: the user's sign-in is the key (codec_dpapi).
     key_path = kc._FALLBACK_KEY_PATH
-    assert key_path.exists()
-    mode = os.stat(key_path).st_mode & 0o777
-    assert mode == 0o600, f"Fallback key file must be 0600, got 0{mode:o}"
+    assert key_path.exists() is not WINDOWS
+    assert_private(kc._FALLBACK_STORE_PATH if WINDOWS else key_path)
 
 
 def test_fallback_secrets_file_not_plaintext(force_fallback):

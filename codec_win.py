@@ -52,7 +52,7 @@ def _api(dll: str, name: str, restype, *argtypes):
     return fn
 
 
-def _powershell(script: str, *, timeout: float = 15, **values) -> str:
+def _powershell(script: str, *, timeout: float = 30, **values) -> str:
     """The output of one of the fixed scripts below. `values` reach it as $env:CODEC_<NAME>."""
     program = os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     env = {**os.environ, **{f"CODEC_{k.upper()}": str(v) for k, v in values.items()}}
@@ -60,7 +60,7 @@ def _powershell(script: str, *, timeout: float = 15, **values) -> str:
                         "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; " + script],
                        capture_output=True, timeout=timeout, env=env, creationflags=NO_WINDOW)
     if r.returncode:
-        raise OSError(r.returncode, "PowerShell")
+        raise RuntimeError("PowerShell")
     return r.stdout.decode("utf-8", "replace").strip()
 
 
@@ -258,16 +258,57 @@ def start(name: str) -> str:
     return apps[i][0]
 
 
+class _Program(ctypes.Structure):
+    _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("pid", wintypes.DWORD), ("heap", ctypes.c_size_t),
+                ("module", wintypes.DWORD), ("threads", wintypes.DWORD), ("parent", wintypes.DWORD), ("priority", wintypes.LONG),
+                ("flags", wintypes.DWORD), ("name", wintypes.WCHAR * 260)]
+
+
+def _programs() -> dict:
+    """{pid: file name} of everything that runs."""
+    close = _api("kernel32", "CloseHandle", wintypes.BOOL, wintypes.HANDLE)
+    found, row, step = {}, _Program(dwSize=ctypes.sizeof(_Program)), "Process32FirstW"
+    shot = _api("kernel32", "CreateToolhelp32Snapshot", wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD)(2, 0)
+    try:
+        while _api("kernel32", step, wintypes.BOOL, wintypes.HANDLE, ctypes.POINTER(_Program))(shot, ctypes.byref(row)):
+            found[row.pid], step = row.name, "Process32NextW"
+    finally:
+        close(shot)
+    return found
+
+
+def _used(pid: int):
+    """(processor time so far in 100 ns, memory in bytes), None for a process Windows keeps to itself."""
+    handle = _api("kernel32", "OpenProcess", wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)(0x1000, False, pid)
+    if not handle:
+        return None
+    try:
+        times = [ctypes.c_ulonglong() for _ in range(4)]                       # started, ended, in Windows, in the program
+        _api("kernel32", "GetProcessTimes", wintypes.BOOL, wintypes.HANDLE, *[ctypes.POINTER(ctypes.c_ulonglong)] * 4)(
+            handle, *[ctypes.byref(t) for t in times])
+        memory = (ctypes.c_size_t * 9)(ctypes.sizeof(ctypes.c_size_t) * 9)      # PROCESS_MEMORY_COUNTERS: its size first
+        _api("kernel32", "K32GetProcessMemoryInfo", wintypes.BOOL, wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD)(
+            handle, memory, ctypes.sizeof(memory))
+        return times[2].value + times[3].value, memory[2]
+    finally:
+        _api("kernel32", "CloseHandle", wintypes.BOOL, wintypes.HANDLE)(handle)
+
+
 @_quiet(list)
 def top_processes(count: int = 5) -> list:
-    """[{"name", "cpu", "memory_mb"}]: the busiest programs, `cpu` in percent of the whole computer."""
-    rows = json.loads(_powershell(
-        "$n = [Environment]::ProcessorCount; ConvertTo-Json -Compress -InputObject @("
-        "Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $_.Name -notin '_Total','Idle' } | "
-        "Sort-Object PercentProcessorTime -Descending | Select-Object -First ([int]$env:CODEC_COUNT) "
-        "@{n='name';e={$_.Name -replace '#\\d+$',''}}, @{n='cpu';e={[math]::Round($_.PercentProcessorTime / $n, 1)}}, "
-        "@{n='memory_mb';e={[math]::Round($_.WorkingSetPrivate / 1MB)}})", count=int(count)) or "[]")
-    return rows
+    """[{"name", "cpu", "memory_mb"}]: the busiest programs over half a second, each with all its processes, `cpu` in
+    percent of the whole computer."""
+    before, began, rows = {pid: _used(pid) for pid in _programs()}, time.monotonic(), {}
+    time.sleep(0.5)
+    whole = (time.monotonic() - began) * 1e7 * (os.cpu_count() or 1)
+    for pid, name in _programs().items():
+        now = _used(pid) if pid else None                                       # 0: what Windows calls the idle time
+        if now and before.get(pid):
+            row = rows.setdefault(ntpath.splitext(name)[0], [0, 0])
+            row[0] += max(0, now[0] - before[pid][0])
+            row[1] += now[1]
+    busy = sorted(rows.items(), key=lambda r: (-r[1][0], -r[1][1]))[:count]
+    return [{"name": n, "cpu": round(100 * time_used / whole, 1), "memory_mb": memory >> 20} for n, (time_used, memory) in busy]
 
 
 # ── Clipboard ────────────────────────────────────────────────────────────────

@@ -5,7 +5,6 @@ limited to this Mac, a timed-out program killed with everything it started,
 and an installer that asks for a login by default.
 """
 import hashlib
-import os
 import stat
 import time
 from pathlib import Path
@@ -15,6 +14,7 @@ from fastapi.testclient import TestClient
 
 import codec_config
 import codec_dashboard
+import codec_portable
 import routes._shared as shared
 import routes.auth as auth
 import routes.vibe_exec as vibe_exec
@@ -133,7 +133,7 @@ def test_run_code_timeout_kills_the_program_and_its_children(no_login, monkeypat
 
 def _running(pid):
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     # A zombie (exited, not yet reaped by launchd) no longer runs.
