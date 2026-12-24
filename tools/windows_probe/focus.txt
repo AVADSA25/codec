@@ -1,8 +1,0 @@
-tests/test_portable.py
-tests/test_winpaths.py
-tests/test_win_desktop.py
-tests/test_win_supervisor.py
-tests/test_windows_portability.py
-tests/test_keychain.py
-tests/test_supervisor.py
-tests/test_words.py
