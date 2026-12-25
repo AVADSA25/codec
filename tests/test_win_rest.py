@@ -5,6 +5,7 @@ or writes ~/.codec, and nothing reaches the network.
 """
 from __future__ import annotations
 
+import asyncio
 import ast
 import io
 import json
@@ -57,14 +58,16 @@ def on_mac(monkeypatch):
     monkeypatch.setattr(codec_portable, "WINDOWS", False)
 
 
-# ── browser control: stage 2 ─────────────────────────────────────────────────
+# ── browser control: CODEC's own window ──────────────────────────────────────
 
-def test_browser_control_says_no_at_once(on_windows, monkeypatch):
+def test_a_closed_browser_window_says_so_and_nothing_is_asked(on_windows, monkeypatch):
     import httpx
 
     import codec_cdp
+    import codec_win
     from routes import cdp
     asked = []
+    monkeypatch.setattr(codec_win, "own_browser_address", lambda: "")
     monkeypatch.setattr(httpx, "get", lambda *a, **k: asked.append(a))
     monkeypatch.setattr(httpx, "AsyncClient", lambda *a, **k: asked.append(a))
     app = FastAPI()
@@ -72,9 +75,27 @@ def test_browser_control_says_no_at_once(on_windows, monkeypatch):
     assert TestClient(app).get("/api/cdp/status").json() == {
         "connected": False, "total_tabs": 0, "page_tabs": 0, "tabs": []}
     assert codec_cdp.is_cdp_available() is False
-    with pytest.raises(ConnectionError, match="Browser control is not available on Windows yet"):
-        codec_cdp.ChromeCDP().connect().send(None)      # refused before it waits for anything
+    with pytest.raises(ConnectionError, match="browser window is not open"):
+        asyncio.run(codec_cdp.ChromeCDP().connect())
     assert asked == []
+
+
+def test_only_the_port_the_browser_wrote_is_used(tmp_path, monkeypatch):
+    import codec_win
+    monkeypatch.setattr(codec_win, "program", lambda name: "C:\\Edge\\msedge.exe" if name == "msedge.exe" else "")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    folder = tmp_path / "CODEC" / "Browser" / "Edge"
+    started = []
+    monkeypatch.setattr(codec_win.subprocess, "Popen", lambda cmd, **k: started.append(cmd))
+    assert codec_win.open_in_own_browser("https://example.com/a b", "https://example.org")
+    assert started == [["C:\\Edge\\msedge.exe", f"--user-data-dir={folder}", "--remote-debugging-port=0", "--no-first-run",
+                        "--no-default-browser-check", "https://example.com/a%20b", "https://example.org"]]
+    assert not codec_win.open_in_own_browser("https://example.com", "--load-extension=C:\\x") and not codec_win.open_in_own_browser()
+    assert len(started) == 1
+    (folder / "DevToolsActivePort").write_text("50123\n/devtools/browser/1")
+    assert codec_win.own_browser_address() == "", "a closed browser leaves its port behind"
+    (folder / "lockfile").write_text("")
+    assert codec_win.own_browser_address() == "http://127.0.0.1:50123"
 
 
 # ── a clock that moves in steps of 15 ms ─────────────────────────────────────

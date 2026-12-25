@@ -47,7 +47,7 @@ def run(task, app="", ctx=""):
 
         if codec_portable.WINDOWS:
             import codec_win
-            if codec_win.open_url(url, "chrome") or codec_win.open_url(url):
+            if codec_win.open_in_own_browser(url) or codec_win.open_url(url):
                 return f"Searching Google for: {query}"
             return "The browser could not be opened."
 

@@ -7,6 +7,7 @@ out), and onnxruntime speaks them. The answer is MP3, or WAV when the caller ask
 """
 import argparse
 import asyncio
+import contextlib
 import io
 import json
 import os
@@ -162,7 +163,8 @@ def main(argv: list) -> int:
     ENGINE["kokoro"].speak("Ready.", DEFAULT_VOICE, 1.0)
     print(f"[voice] loaded in {time.monotonic() - began:.1f} s, listening on http://127.0.0.1:{port}", flush=True)
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-    asyncio.run(server.serve(sockets=codec_win_speech.sockets(port)))
+    with contextlib.suppress(KeyboardInterrupt):         # how the supervisor ends a service
+        asyncio.run(server.serve(sockets=codec_win_speech.sockets(port)))
     return 0
 
 

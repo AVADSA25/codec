@@ -305,3 +305,39 @@ def test_f7_tapped_is_live_dictation_and_held_is_push_to_talk(monkeypatch, held)
     mod.live_active = True
     press("f7")
     assert calls == [("press", "f5")], "the next press ends live dictation"
+
+
+@windows_only
+def test_codecs_own_browser_window_is_read_and_used(tmp_path):
+    """A real browser: open a page, read it, fill in a field, click, scroll, list the tabs and close the window."""
+    _child("""
+import http.server, os, sys, threading, time
+os.environ['LOCALAPPDATA'] = sys.argv[2]
+sys.path.insert(0, os.path.join(sys.argv[1], 'skills'))
+import codec_cdp, codec_win
+import chrome_click_cdp, chrome_close, chrome_fill, chrome_read, chrome_scroll, chrome_tabs
+PAGE = b'''<title>Order page</title><body style="height:9000px"><p id=p>Two tables left</p><input id=guest>
+<button onclick="p.textContent='Booked for ' + guest.value">Book now</button>'''
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(PAGE)
+    def log_message(self, *a): pass
+s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+assert chrome_read.run('read') == codec_cdp.NOTHING_OPEN
+assert codec_win.open_in_own_browser(f'http://127.0.0.1:{s.server_port}/')
+end = time.monotonic() + 45
+while time.monotonic() < end and 'Two tables' not in chrome_read.run('read'): time.sleep(.5)
+said = chrome_read.run('read this page')
+assert 'Order page' in said and 'Two tables left' in said, said
+said = chrome_fill.run('fill in guest with ann'); assert said.startswith('Filled'), said
+said = chrome_click_cdp.run('click on book now'); time.sleep(.5)
+assert 'Booked for ann' in chrome_read.run('read'), said
+assert chrome_scroll.run('scroll to bottom') == 'Scrolled to bottom of page'
+assert codec_cdp.run_cdp(codec_cdp._quick_eval('window.scrollY')) > 1000
+assert 'Order page (in front)' in chrome_tabs.run('list tabs')
+assert chrome_close.run('close chrome window') == "Closed CODEC's browser window."
+end = time.monotonic() + 20
+while time.monotonic() < end and codec_cdp.is_cdp_available(): time.sleep(.3)
+assert chrome_tabs.run('list tabs') == codec_cdp.NOTHING_OPEN
+""", str(tmp_path))

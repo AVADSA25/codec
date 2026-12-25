@@ -124,6 +124,38 @@ def open_url(url: str, browser: str = "") -> bool:
     return True
 
 
+def _own_browser() -> tuple:
+    """Chrome or Edge, and the folder CODEC's window keeps its own sign-ins in. The browsers refuse remote control of the
+    user's everyday window, and CODEC should not have those sign-ins. No file tool of CODEC may open AppData."""
+    path = program("chrome.exe") or program("msedge.exe")
+    name = "Chrome" if ntpath.basename(path).casefold() == "chrome.exe" else "Edge"
+    return path, os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~\\AppData\\Local"), "CODEC", "Browser", name)
+
+
+@_quiet(False)
+def open_in_own_browser(*urls: str) -> bool:
+    """Open web addresses as tabs in CODEC's own browser window, the one it can read, click and scroll."""
+    path, folder = _own_browser()
+    addresses = [web_address(u) for u in urls]
+    if not path or not addresses or not all(addresses):
+        return False
+    os.makedirs(folder, exist_ok=True)
+    # Port 0: the browser picks a free one and writes it into its folder.
+    subprocess.Popen([path, f"--user-data-dir={folder}", "--remote-debugging-port=0", "--no-first-run",
+                      "--no-default-browser-check", *addresses], close_fds=True)
+    return True
+
+
+@_quiet("")
+def own_browser_address() -> str:
+    """Where CODEC's browser window takes commands, "" while it is closed. The browser holds `lockfile` while it runs."""
+    folder = _own_browser()[1]
+    if not os.path.exists(os.path.join(folder, "lockfile")):
+        return ""
+    with open(os.path.join(folder, "DevToolsActivePort"), encoding="ascii") as f:
+        return f"http://127.0.0.1:{int(f.readline())}"
+
+
 @_quiet(False)
 def open_text(path) -> bool:
     """Show a text file in Notepad, whatever its name ends with: it is never run."""

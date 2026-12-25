@@ -328,6 +328,33 @@ class Check:
             assert wanted in answer["response"], answer
         return said
 
+    def speaks_and_hears(self):
+        """CODEC says a sentence and writes down what it heard."""
+        end = time.monotonic() + 90
+        while True:
+            try:
+                if ask("GET", "/health", base="http://127.0.0.1:8085")[0] == ask("GET", "/health", base="http://127.0.0.1:8084")[0] == 200:
+                    break
+            except OSError:
+                pass
+            assert time.monotonic() < end, "a speech server does not answer"
+            time.sleep(1)
+        request = urllib.request.Request("http://127.0.0.1:8085/v1/audio/speech", json.dumps(
+            {"input": "The kitchen opens at seven tomorrow morning.", "response_format": "wav"}).encode(), {"Content-Type": "application/json"})
+        began = time.monotonic()
+        with _no_proxy.open(request, timeout=60) as r:
+            sound = r.read()
+        spoken = time.monotonic() - began
+        form = (b'--codec\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n'
+                + sound + b"\r\n--codec--\r\n")
+        request = urllib.request.Request("http://127.0.0.1:8084/v1/audio/transcriptions", form,
+                                         {"Content-Type": "multipart/form-data; boundary=codec"})
+        began = time.monotonic()
+        with _no_proxy.open(request, timeout=60) as r:
+            heard = json.loads(r.read())["text"]
+        assert "kitchen" in heard.lower() and "morning" in heard.lower(), heard
+        return f"{heard.strip()} (spoken in {spoken:.1f} s, heard in {time.monotonic() - began:.1f} s)"
+
     def memory_remembers(self):
         saved = chat("remember that the test colour is teal", skill="memory_save")
         facts = good("GET", "/api/memory/facts")["facts"]
@@ -472,7 +499,7 @@ class Check:
         return "no error in any service log"
 
 
-STEPS = ("services_run", "pages_load", "nothing_is_connected_yet", "connect", "chat_works", "skills_answer",
+STEPS = ("services_run", "pages_load", "nothing_is_connected_yet", "connect", "chat_works", "skills_answer", "speaks_and_hears",
          "memory_remembers", "notes_stay", "schedule_is_made", "project_writes_its_file",
          "project_goes_on_after_its_service_ended", "schedule_runs_on_time", "dashboard_comes_back",
          "pages_run_in_a_browser", "real_model_answers", "stops_and_starts_like_a_sign_in",

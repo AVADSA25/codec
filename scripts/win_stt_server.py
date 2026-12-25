@@ -49,7 +49,8 @@ def as_wav(data: bytes) -> bytes:
 
 
 def command(port: int) -> list:
-    return [codec_win_speech.whisper_server(), "-m", codec_win_speech.WHISPER_MODEL, "--host", "127.0.0.1",
+    """Started in the model's folder: whisper.cpp ends at once when the model's path holds a letter like the one in Zoë."""
+    return [codec_win_speech.whisper_server(), "-m", os.path.basename(codec_win_speech.WHISPER_MODEL), "--host", "127.0.0.1",
             "--port", str(port), "-t", str(max(2, min(8, (os.cpu_count() or 4) // 2))), "-l", "auto"]
 
 
@@ -121,7 +122,7 @@ def main(argv: list) -> int:
         inner = s.getsockname()[1]
     ENGINE["url"] = f"http://127.0.0.1:{inner}"
     end_with_me = codec_win_supervisor._job()        # however this program ends, whisper-server ends with it
-    ENGINE["proc"] = proc = subprocess.Popen(command(inner), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    ENGINE["proc"] = proc = subprocess.Popen(command(inner), cwd=os.path.dirname(codec_win_speech.WHISPER_MODEL), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                              stderr=subprocess.DEVNULL, creationflags=codec_win.NO_WINDOW)
     end_with_me(proc)
     print(f"[whisper] listening on http://127.0.0.1:{port}, whisper-server is process {proc.pid}", flush=True)
