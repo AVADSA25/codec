@@ -48,6 +48,13 @@ spacy>=3.8.21 ; sys_platform == "darwin" and platform_machine == "arm64" and pyt
 webrtcvad-wheels>=2.0.14.post1 ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
 en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl ; sys_platform == "darwin" and platform_machine == "arm64" and python_version < "3.13"
 
+# Speech on Windows (scripts/win_tts_server.py, docs/WINDOWS-PORT-DESIGN.md): the same voice through onnxruntime (MIT).
+# install.ps1 adds num2words by itself, without docopt: pip would refuse the whole list over a package with no wheel.
+misaki>=0.9.4 ; sys_platform == "win32" and python_version < "3.13"
+spacy>=3.8.21 ; sys_platform == "win32" and python_version < "3.13"
+onnxruntime>=1.32.0 ; sys_platform == "win32" and python_version < "3.13"
+en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl ; sys_platform == "win32" and python_version < "3.13"
+
 # The dashboard, MCP HTTP transport and every route module import these
 # UNCONDITIONALLY (codec_dashboard.py line 9). They were listed only inside the
 # "Optional: STT" comment below, so a bundled interpreter never got them and the
