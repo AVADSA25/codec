@@ -16,7 +16,10 @@ SHORT = "Good morning. The meeting starts at nine."
 LONG = ("Good morning. You have three meetings today, and the first one starts at nine thirty. The weather is dry until "
         "the afternoon, so take the bicycle. Doctor Xiaomeng Farinelli wrote back about the budget of 4,250 euros.")
 clips = {}
-for name in ("model_quantized", "model_q8f16", "model_fp16", "model"):
+if len(sys.argv) < 2:
+    for name in ("model_q8f16", "model_fp16", "model", "model_quantized"):
+        print("exit", name, subprocess.run([sys.executable, "-X", "faulthandler", __file__, name]).returncode, flush=True)
+for name in sys.argv[1:] or ("model_quantized",):
     s.KOKORO_MODEL = os.path.join(s.FOLDER, "kokoro.onnx") if name == "model_quantized" else dl(K + name + ".onnx", name + ".onnx")
     try:
         a = time.monotonic(); k = t.Kokoro(); load = time.monotonic() - a
@@ -28,6 +31,7 @@ for name in ("model_quantized", "model_q8f16", "model_fp16", "model"):
             print(f"TTS {name:16} load {load:5.1f}s {label:5} {took:5.2f}s for {dur:5.2f}s of sound, factor {took/dur:.2f}", flush=True)
     except Exception as e:
         print("TTS", name, "FAILED", type(e).__name__, str(e)[:200])
+if len(sys.argv) > 1: sys.exit(0)
 print("sounds", k.read["a"]("Xiaomeng Farinelli wrote 4,250 euros to CODEC.")[0])
 long, short = clips.get(("model", "long")) or clips["model_quantized", "long"], clips.get(("model", "short")) or clips["model_quantized", "short"]
 cores = os.cpu_count()
