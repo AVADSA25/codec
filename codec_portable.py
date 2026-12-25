@@ -19,7 +19,6 @@ from __future__ import annotations
 import errno
 import os
 import re
-import stat
 import sys
 
 WINDOWS = sys.platform == "win32"
@@ -99,7 +98,7 @@ def is_link(path) -> bool:
     if not WINDOWS:
         return False
     try:
-        return os.lstat(path).st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == 0xA0000003     # stat.IO_REPARSE_TAG_MOUNT_POINT
     except (OSError, ValueError):
         return False
 

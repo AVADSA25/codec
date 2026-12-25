@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 import codec_outside
 import codec_outside_live
 import codec_passkeys
+import codec_words
 from codec_outside import Refused
 from routes import _shared
 from routes._shared import AUTH_COOKIE_NAME, DASHBOARD_DIR, _NO_CACHE, _is_remote_request, _session_token_valid
@@ -46,7 +47,7 @@ def _caller_gate(request: Request, need_key: bool = True):
     if not codec_outside.enabled():
         return _refusal("unavailable", "outside approvals are switched off"), None
     if _is_remote_request(request):
-        return _refusal("refused", "only programs on this Mac may call this"), None
+        return _refusal("refused", codec_words.here("only programs on this Mac may call this")), None
     if request.headers.get("origin") is not None:
         return _refusal("refused", "a request from a web page is refused"), None
     if not need_key:
@@ -272,7 +273,7 @@ async def owner_live_page(hid: str, request: Request):
     if not os.path.isfile(path):
         return HTMLResponse("Not found", status_code=404)
     with open(path, encoding="utf-8") as f:
-        return HTMLResponse(f.read(), headers=_NO_CACHE)
+        return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
 
 
 @router.get("/api/outside/live/{hid}/frames")
@@ -408,7 +409,7 @@ async def callers_list(request: Request):
     refusal = _owner_refusal(request)
     if refusal is not None:
         return refusal
-    return {"callers": codec_outside.list_callers(), "known": sorted(codec_outside.KNOWN_CALLERS)}
+    return {"callers": codec_outside.list_callers(), "known": codec_outside.known_callers()}
 
 
 @router.post("/api/outside/callers")

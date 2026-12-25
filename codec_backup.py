@@ -99,6 +99,8 @@ def _update_status(mutate) -> None:
 
 
 def _ensure_dir() -> Path:
+    if codec_portable.WINDOWS:
+        import codec_jsonstore  # noqa: F401  its os.replace waits while a virus scanner has a new file open
     d = backup_dir()
     d.mkdir(parents=True, exist_ok=True)
     try:
@@ -206,7 +208,7 @@ def _rotate(names: tuple, suffix: str, keep: int) -> List[str]:
         p = d / name
         if date in keep_dates:
             try:
-                if p.stat().st_mode & 0o077:
+                if codec_portable.open_to_others(p):
                     os.chmod(p, 0o600)
             except OSError:
                 pass
@@ -598,9 +600,10 @@ def describe_backup(result: Dict[str, Any]) -> str:
 
 def status_report() -> str:
     """Plain text: last backups and their check result, the state tar, retention settings, recent deletions."""
+    import codec_words
     st = load_status()
     dbs = st.get("databases") or {}
-    lines = ["CODEC backups (~/.codec/backups, on this Mac's disk)"]
+    lines = [codec_words.here("CODEC backups (~/.codec/backups, on this Mac's disk)")]
     for prefix, fname, keep in DATABASES:
         r = dbs.get(prefix) or {}
         if r.get("last_ok_file"):
@@ -644,7 +647,10 @@ def status_report() -> str:
                          f"older than {d.get('days')} days")
     else:
         lines.append("Recent deletions: none recorded.")
-    lines += ["", "Restore on this Mac: python3 tools/codec_restore.py list (a live restore asks you first)."]
+    lines += ["", "Restore on this Mac: python3 tools/codec_restore.py list (a live restore asks you first)."
+              if not codec_portable.WINDOWS else
+              "Restore on this PC: open PowerShell in CODEC's folder and run "
+              "~/.codec/python/python.exe tools/codec_restore.py list (a live restore asks you first)."]
     return "\n".join(lines)
 
 

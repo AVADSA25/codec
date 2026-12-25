@@ -1,6 +1,7 @@
 """CODEC Skill: Compare one prompt across model tiers (labeled or blind)."""
 import re
 
+import codec_portable
 from codec_compare import compare
 
 SKILL_NAME = "compare"
@@ -56,6 +57,13 @@ def run(task, app="", ctx=""):
     if not blind and len(results) == 1 and results[0].get("tier") == "local":
         r = results[0]
         body = r.get("response", "") if r.get("ok") else f"✗ {r.get('error', 'failed')}"
+        if codec_portable.WINDOWS:   # "local" is the address from Settings there, which can be a public one
+            return (
+                "Only one model is connected, so there's nothing to compare it against yet. With an AVA license, set "
+                "\"compare\": {\"cloud_tiers\": true} in `%USERPROFILE%\\.codec\\config.json` (paid cloud calls) and "
+                "the same prompt lines up side by side against the AVA cloud tiers.\n\n"
+                f"### {r.get('model') or 'your model'}  ({r.get('elapsed_ms')}ms)\n{body}"
+            )
         return (
             "Only the local model is available on this machine, so there's "
             "nothing to compare it against yet. With an AVA license, set "

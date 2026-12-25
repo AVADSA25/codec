@@ -33,6 +33,7 @@ try:
 except ImportError:  # Windows
     fcntl = None
     import msvcrt
+    import socket
 
 # Windows locks bytes of a file and refuses reads of them, so lock_fd takes one byte far past
 # the end: the file stays readable while it is locked.
@@ -106,6 +107,18 @@ if fcntl is None:
 
     os.replace = _replace_with_retry
     builtins.open = io.open = _open_with_retry
+
+    # "localhost" is ::1 first on Windows, and a port nobody listens on there takes two seconds to say so. Ollama
+    # and CODEC's own servers listen on 127.0.0.1 only, and every request to a model opens a new connection.
+    _getaddrinfo = socket.getaddrinfo
+
+    def _ipv4_first(host, *args, **kwargs):
+        found = _getaddrinfo(host, *args, **kwargs)
+        if host in ("localhost", b"localhost"):
+            found.sort(key=lambda a: a[0] != socket.AF_INET)
+        return found
+
+    socket.getaddrinfo = _ipv4_first
 
 
 def atomic_write_json(

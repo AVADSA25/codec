@@ -322,6 +322,11 @@ def _open_clipboard(owner=None) -> bool:
     return False
 
 
+def _private_kind() -> int:
+    """The mark for what no other program may keep."""
+    return _api("user32", "RegisterClipboardFormatW", wintypes.UINT, wintypes.LPCWSTR)("ExcludeClipboardContentFromMonitorProcessing")
+
+
 def _close_clipboard() -> None:
     _api("user32", "CloseClipboard", wintypes.BOOL)()
 
@@ -329,9 +334,8 @@ def _close_clipboard() -> None:
 @_quiet("")
 def clipboard_text() -> str:
     """The text on the clipboard. What a password manager marked as not for other programs is left out."""
-    private = _api("user32", "RegisterClipboardFormatW", wintypes.UINT, wintypes.LPCWSTR)("ExcludeClipboardContentFromMonitorProcessing")
     there = _api("user32", "IsClipboardFormatAvailable", wintypes.BOOL, wintypes.UINT)
-    if there(private) or not there(13) or not _open_clipboard():          # 13: CF_UNICODETEXT
+    if there(_private_kind()) or not there(13) or not _open_clipboard():          # 13: CF_UNICODETEXT
         return ""
     try:
         handle = _api("user32", "GetClipboardData", wintypes.HANDLE, wintypes.UINT)(13)
@@ -347,8 +351,9 @@ def clipboard_text() -> str:
 
 
 @_quiet(False)
-def set_clipboard_text(text: str) -> bool:
-    """Put a text on the clipboard."""
+def set_clipboard_text(text: str, private: bool = False) -> bool:
+    """Put a text on the clipboard. A private one, such as a password, stays out of Windows' clipboard history and
+    is not copied to the user's other devices."""
     data = ctypes.create_unicode_buffer(text.replace("\r\n", "\n").replace("\n", "\r\n"))
     owner = _hidden_window()                 # without an owner Windows does not take the data
     try:
@@ -356,13 +361,17 @@ def set_clipboard_text(text: str) -> bool:
             return False
         try:
             _api("user32", "EmptyClipboard", wintypes.BOOL)()
-            handle = _api("kernel32", "GlobalAlloc", wintypes.HANDLE, wintypes.UINT, ctypes.c_size_t)(2, ctypes.sizeof(data))
+            alloc = _api("kernel32", "GlobalAlloc", wintypes.HANDLE, wintypes.UINT, ctypes.c_size_t)
+            put = _api("user32", "SetClipboardData", wintypes.HANDLE, wintypes.UINT, wintypes.HANDLE)
+            if private and not put(_private_kind(), alloc(2, 4)):       # any data in this format is the mark
+                return False
+            handle = alloc(2, ctypes.sizeof(data))
             where = _api("kernel32", "GlobalLock", ctypes.c_void_p, wintypes.HANDLE)(handle)
             if not where:
                 return False
             ctypes.memmove(where, data, ctypes.sizeof(data))
             _api("kernel32", "GlobalUnlock", wintypes.BOOL, wintypes.HANDLE)(handle)
-            return bool(_api("user32", "SetClipboardData", wintypes.HANDLE, wintypes.UINT, wintypes.HANDLE)(13, handle))
+            return bool(put(13, handle))
         finally:
             _close_clipboard()
     finally:

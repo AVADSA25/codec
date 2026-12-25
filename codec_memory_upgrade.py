@@ -38,7 +38,7 @@ os.makedirs(MEMORY_DIR, exist_ok=True)
 def load_identity() -> str:
     """Return L0+L1 identity.txt contents, empty string if missing."""
     try:
-        with open(IDENTITY_PATH) as f:
+        with open(IDENTITY_PATH, encoding="utf-8") as f:
             return f.read().strip()
     except FileNotFoundError:
         return ""
@@ -230,7 +230,7 @@ FILLER_WORDS = {
 def _load_entity_map() -> dict:
     if os.path.exists(ENTITY_MAP_PATH):
         try:
-            with open(ENTITY_MAP_PATH) as f:
+            with open(ENTITY_MAP_PATH, encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             pass
@@ -242,7 +242,7 @@ def _entity_map_for_edit() -> dict:
     never ends with the defaults written over the owner's list."""
     if not os.path.exists(ENTITY_MAP_PATH):
         return DEFAULT_ENTITY_MAP.copy()
-    with open(ENTITY_MAP_PATH) as f:
+    with open(ENTITY_MAP_PATH, encoding="utf-8") as f:
         return json.load(f)
 
 

@@ -31,6 +31,7 @@ from typing import Optional
 
 import codec_alerts
 import codec_jsonstore
+import codec_portable
 
 log = logging.getLogger("codec_service_watchdog")
 
@@ -56,6 +57,10 @@ MODEL_SERVICES = ("llm", "stt", "tts")
 
 
 def enabled() -> bool:
+    if codec_portable.WINDOWS:
+        import codec_models
+        if codec_models._supervisor_kind(None) == "windows":
+            return False  # no model or voice server of CODEC's own there, and its supervisor restarts the rest
     return os.environ.get("SERVICE_WATCHDOG_ENABLED", "true").lower() != "false"
 
 
@@ -252,6 +257,9 @@ def tick(n: int, misses: dict, cfg: Optional[dict] = None) -> None:
 
 def run_daemon() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if codec_portable.WINDOWS and not enabled():
+        log.info("watching nothing: on Windows CODEC's own supervisor starts a service again when it ends")
+        return
     log.info("watching %s", ", ".join(f"{s[1]}" for s in SERVICES.values()) if enabled() else "nothing: switched off")
     n, misses = 0, {}
     while True:

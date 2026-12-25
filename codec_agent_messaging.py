@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 log = logging.getLogger("codec_agent_messaging")
@@ -356,6 +357,10 @@ def _dispatch_to_channel(channel: str, agent_id: str,
         short_body = "You have a new agent update. Open the CODEC dashboard to view it."
 
     if channel == "macos":
+        if codec_portable.WINDOWS:
+            import codec_win
+            codec_win.notify(short_title, short_body)
+            return
         # macOS notification banner via osascript. No external dependencies.
         import subprocess
         # Sanitize for AppleScript single-quoting
@@ -371,6 +376,8 @@ def _dispatch_to_channel(channel: str, agent_id: str,
         return
 
     if channel == "imessage":
+        if codec_portable.WINDOWS:
+            return  # no Messages app there
         # Reuse the imessage_send skill's _send helper. Recipient is read
         # from ~/.codec/config.json:notifications.imessage_recipient
         # (phone number or Apple ID). If unset, skip silently.

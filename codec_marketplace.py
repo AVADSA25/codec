@@ -22,6 +22,8 @@ import os
 import sys
 from datetime import datetime
 
+import codec_portable
+
 log = logging.getLogger(__name__)
 
 # ── Config ──────────────────────────────────────────────────────────────────
@@ -37,11 +39,16 @@ os.makedirs(CACHE_DIR,  exist_ok=True)
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
+def _restart() -> str:
+    return ("pm2 restart ava-autopilot" if not codec_portable.WINDOWS
+            else "choose Stop CODEC in the Start menu, then open CODEC again")
+
+
 def _load_marketplace_meta() -> dict:
     """Load local tracking of installed marketplace skills."""
     if os.path.exists(MARKETPLACE_META):
         try:
-            with open(MARKETPLACE_META) as f:
+            with open(MARKETPLACE_META, encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             pass
@@ -58,7 +65,7 @@ def _load_cached_registry() -> dict:
     cache_path = os.path.join(CACHE_DIR, "registry.json")
     if os.path.exists(cache_path):
         try:
-            with open(cache_path) as f:
+            with open(cache_path, encoding="utf-8") as f:
                 return json.load(f)
         except Exception:
             pass
@@ -209,7 +216,7 @@ def cmd_install(name: str, interactive: bool = True) -> bool:
 
     py_name = match["name"].replace("-", "_") + ".py"
     dest    = os.path.join(SKILLS_DIR, py_name)
-    with open(dest, "w") as f:
+    with open(dest, "w", encoding="utf-8", newline="\n") as f:
         f.write(code)
 
     meta["installed"][match["name"]] = {
@@ -222,7 +229,7 @@ def cmd_install(name: str, interactive: bool = True) -> bool:
     _save_marketplace_meta(meta)
 
     print(f"\n✅ '{match.get('display_name', match.get('name', 'unknown'))}' installed → {dest}")
-    print("   Restart CODEC to activate: pm2 restart ava-autopilot")
+    print(f"   Restart CODEC to activate: {_restart()}")
     return True
 
 
@@ -297,7 +304,7 @@ def cmd_update() -> None:
         print(f"  ⬆️  {name}: v{info.get('version','?')} → v{remote['version']}")
         code = _download_skill(remote, registry)
         if code:
-            with open(os.path.join(SKILLS_DIR, info["file"]), "w") as f:
+            with open(os.path.join(SKILLS_DIR, info["file"]), "w", encoding="utf-8", newline="\n") as f:
                 f.write(code)
             meta["installed"][name]["version"]    = remote["version"]
             meta["installed"][name]["updated_at"] = datetime.now().isoformat()
@@ -306,7 +313,7 @@ def cmd_update() -> None:
     if updated:
         meta["last_update"] = datetime.now().isoformat()
         _save_marketplace_meta(meta)
-        print(f"\n✅ Updated {updated} skill(s). Restart CODEC: pm2 restart ava-autopilot")
+        print(f"\n✅ Updated {updated} skill(s). Restart CODEC: {_restart()}")
     else:
         print("\nAll marketplace skills are up to date.")
 
@@ -334,7 +341,7 @@ def cmd_remove(name: str) -> None:
 
     del meta["installed"][name]
     _save_marketplace_meta(meta)
-    print(f"✅ Removed '{name}'. Restart CODEC: pm2 restart ava-autopilot")
+    print(f"✅ Removed '{name}'. Restart CODEC: {_restart()}")
 
 
 def cmd_info(name: str) -> None:
@@ -371,7 +378,7 @@ def cmd_publish(filepath: str) -> None:
         return
 
     import re
-    with open(filepath) as f:
+    with open(filepath, encoding="utf-8") as f:
         code = f.read()
 
     issues = []

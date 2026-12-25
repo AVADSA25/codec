@@ -21,6 +21,7 @@ import logging
 from typing import Any, Optional, Tuple
 
 import codec_models
+import codec_portable
 
 log = logging.getLogger("codec.vision")
 
@@ -51,11 +52,33 @@ def _vision_config() -> Tuple[str, str, str, str]:
         # P-013: with no vision_model, name the model the chat server holds when
         # vision goes to that server (asking it for another one unloads it).
         import codec_models
+        if codec_portable.WINDOWS:
+            return (provider, gem, *_own_address())
         model = codec_models.vision_model(cfg, QWEN_VISION_URL, QWEN_VISION_MODEL)
         return provider, gem, QWEN_VISION_URL, model
     except Exception as e:  # pragma: no cover — defensive
         log.warning("vision config unavailable: %s", e)
+        if codec_portable.WINDOWS:
+            return "local", "", "", ""
         return "local", "", "http://localhost:8083/v1", "qwen-vl"
+
+
+def _own_address() -> Tuple[str, str]:
+    """(address, model) a picture goes to on Windows, where CODEC runs no model of its own: the owner's
+    vision_base_url, else the chat address. ("", "") with neither; a chat model on this computer
+    (Ollama) needs vision_model, because most of them read text only and would guess."""
+    import codec_cloud_models
+    from codec_config import load_config
+    cfg = load_config()     # live: the connect screen may have written it after this process started
+    url, chat = (str(cfg.get(k) or "") for k in ("vision_base_url", "llm_base_url"))
+    if url and not codec_models.same_server(url, codec_models.DEFAULT_BASE_URL):
+        return url, codec_models.vision_model(cfg, url, codec_models.default_for("vision"))
+    pinned = str(cfg.get("vision_model") or "")
+    if (chat and not codec_models.same_server(chat, codec_models.DEFAULT_BASE_URL)
+            and (pinned or not codec_cloud_models.is_local_url(chat))):
+        return chat, pinned or str(cfg.get("llm_model") or "")
+    log.warning("Picture not read: set vision_model (and vision_base_url) to a model that reads pictures")
+    return "", ""
 
 
 def _gemini_payload(image_b64: str, prompt: str, mime: str, max_tokens: int) -> dict:
@@ -68,9 +91,7 @@ def _gemini_payload(image_b64: str, prompt: str, mime: str, max_tokens: int) -> 
     }
 
 
-def _gemini_url(api_key: str) -> str:
-    return (f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{_GEMINI_MODEL}:generateContent?key={api_key}")
+_GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{_GEMINI_MODEL}:generateContent"
 
 
 def _parse_gemini(rj: dict) -> str:
@@ -107,7 +128,7 @@ def describe_sync(image_b64: str, prompt: str, *, mime: str = "image/png",
 
     if provider == "gemini" and gem_key:
         try:
-            r = requests.post(_gemini_url(gem_key),
+            r = requests.post(_GEMINI_URL, headers={"x-goog-api-key": gem_key},   # in the address it would reach the log
                               json=_gemini_payload(image_b64, prompt, mime, max_tokens),
                               timeout=min(timeout, 30.0))
             if r.status_code == 200:
@@ -120,6 +141,17 @@ def describe_sync(image_b64: str, prompt: str, *, mime: str = "image/png",
 
     if not _sees_images(local_model):
         return ""
+    if codec_portable.WINDOWS:
+        if not local_url:
+            return ""
+        import codec_llm
+        try:
+            return codec_llm.call(_local_payload(image_b64, prompt, mime, local_model, max_tokens)["messages"],
+                                  base_url=local_url, model=local_model, max_tokens=max_tokens,
+                                  timeout=timeout, raise_on_error=True)
+        except codec_llm.LLMError:
+            log.warning("Picture not read: the model address gave no answer to it")
+            return ""
     try:
         r = requests.post(local_url.rstrip("/") + "/chat/completions",
                           json=_local_payload(image_b64, prompt, mime, local_model, max_tokens),
@@ -144,7 +176,7 @@ async def describe_async(image_b64: str, prompt: str, *, mime: str = "image/jpeg
     try:
         if provider == "gemini" and gem_key:
             try:
-                r = await client.post(_gemini_url(gem_key),
+                r = await client.post(_GEMINI_URL, headers={"x-goog-api-key": gem_key},
                                       json=_gemini_payload(image_b64, prompt, mime, max_tokens),
                                       timeout=min(timeout, 30.0))
                 if r.status_code == 200:
@@ -157,6 +189,18 @@ async def describe_async(image_b64: str, prompt: str, *, mime: str = "image/jpeg
 
         if not _sees_images(local_model):
             return ""
+        if codec_portable.WINDOWS:
+            if not local_url:
+                return ""
+            import codec_llm
+            try:
+                return await codec_llm.acall(
+                    _local_payload(image_b64, prompt, mime, local_model, max_tokens)["messages"],
+                    base_url=local_url, model=local_model, max_tokens=max_tokens,
+                    http=client, raise_on_error=True)
+            except codec_llm.LLMError:
+                log.warning("Picture not read: the model address gave no answer to it")
+                return ""
         try:
             r = await client.post(local_url.rstrip("/") + "/chat/completions",
                                   json=_local_payload(image_b64, prompt, mime, local_model, max_tokens),

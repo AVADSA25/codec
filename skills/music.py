@@ -10,6 +10,8 @@ SKILL_TRIGGERS = ["play music", "pause music", "next song", "previous song", "sk
                    "next track", "skip track", "spotify play", "spotify pause", "spotify next"]
 import subprocess
 
+import codec_portable
+
 def _spotify_running():
     r = subprocess.run(["pgrep", "-x", "Spotify"], capture_output=True, timeout=3)
     return r.returncode == 0
@@ -20,6 +22,15 @@ def _run_spotify(cmd):
 
 def run(task, app="", ctx=""):
     low = task.lower()
+    if codec_portable.WINDOWS:
+        import codec_win
+        controls = ["next", "skip", "previous", "what", "now playing", "pause", "stop"]
+        if any(k in low for k in ["play", "resume"]) and not any(k in low for k in controls):
+            if codec_win.switch_to("Spotify") or codec_win.start("Spotify"):
+                return "Spotify is open. Press play there: controlling the player is not available on Windows yet."
+            return "Spotify could not be opened. Is it installed?"
+        return ("CODEC cannot control the music player on Windows yet, nor see what is playing. "
+                "Say \"play music\" to open Spotify.")
     use_spotify = _spotify_running() or "spotify" in low
 
     # Check SPECIFIC commands first (before generic play/stop)

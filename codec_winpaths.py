@@ -30,6 +30,8 @@ RUNS_WHEN_OPENED = (
     ".lnk", ".url", ".website", ".scf", ".library-ms", ".search-ms", ".settingcontent-ms", ".diagcab", ".msc",
     ".reg", ".inf", ".dll", ".ocx", ".sys", ".drv", ".jar", ".jnlp", ".chm", ".hlp", ".xll", ".theme", ".themepack",
     ".iso", ".img", ".vhd", ".vhdx", ".rdp", "desktop.ini",
+    ".wsb", ".searchconnector-ms", ".appcontent-ms", ".osdx", ".vsto", ".xbap", ".udl", ".pbk", ".diagpkg", ".diagcfg",
+    ".msu", ".ppkg", ".deskthemepack", ".shb", ".shs", ".slk", ".iqy", ".oqy", ".rqy", ".dqy", ".odc",
 )
 
 _FOLDER_IDS = {
@@ -95,7 +97,8 @@ def blocked_roots(env=None) -> list:
         roots.append(env.get(name) or f"{system}\\{usual}")
     roots += [env.get("APPDATA") or home + "\\AppData\\Roaming", env.get("LOCALAPPDATA") or home + "\\AppData\\Local",
               home + "\\AppData"]
-    roots += [f"{system}\\{name}" for name in ("$Recycle.Bin", "System Volume Information", "Recovery", "Boot", "EFI")]
+    roots += [f"{system}\\{name}" for name in ("$Recycle.Bin", "System Volume Information", "Recovery", "Boot", "EFI",
+                                                 "Windows.old")]
     if codec_portable.WINDOWS and env is os.environ:
         roots += [known_folder("Startup"), known_folder("Common Startup")]
     return list(dict.fromkeys(roots))
@@ -131,6 +134,6 @@ def expand(path) -> str:
     text = os.fspath(path)
     if codec_portable.WINDOWS:
         parts = re.split(r"[\\/]+", text, maxsplit=2)
-        if parts[0] == "~" and len(parts) > 1 and parts[1].casefold() in ("documents", "desktop", "downloads"):
+        if parts[0] == "~" and len(parts) > 1 and parts[1].lower() in ("documents", "desktop", "downloads"):
             return os.path.join(known_folder(parts[1].capitalize()), *parts[2:])
     return os.path.expanduser(text)

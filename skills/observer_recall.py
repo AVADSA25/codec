@@ -28,6 +28,8 @@ import os
 import re
 from datetime import datetime, timezone
 
+import codec_portable
+
 _BUFFER_PATH = os.path.expanduser("~/.codec/observer_buffer.json")
 
 
@@ -190,6 +192,9 @@ def _summarise(entries: list) -> str:
         # permission gap (Screen Recording / Automation / Accessibility not
         # granted to the codec-observer process). Say so honestly rather than
         # returning an empty string that lets a caller fabricate an answer.
+        if codec_portable.WINDOWS:
+            return (f"The observer captured {len(entries)} snapshot(s) in that window but no window titles or files. "
+                    "Choose Stop CODEC in the Start menu, then open CODEC again, then ask again in a few minutes.")
         return (
             f"The observer captured {len(entries)} snapshot(s) in that window but "
             "no window titles, on-screen text, or files — it's polling but seeing "
@@ -203,6 +208,9 @@ def _summarise(entries: list) -> str:
 def run(task: str, context: str = "") -> str:
     entries, updated = _load_entries()
     if not entries:
+        if codec_portable.WINDOWS:
+            return ("The observer has nothing recorded yet. It notes the active window, the clipboard and recent files "
+                    'each minute. Say "service status" to see whether codec-observer is running.')
         return (
             "The observer has nothing recorded yet. Make sure the codec-observer "
             "service is running (pm2 status) and that Observer is enabled in "

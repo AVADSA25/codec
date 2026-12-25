@@ -270,12 +270,18 @@ def _stream(key: bytes, nonce: bytes, length: int) -> bytes:
 
 
 def _fallback_load() -> dict:
+    """Raises when the file is there but cannot be opened or is damaged: a save would wipe what it holds."""
     if not _FALLBACK_STORE_PATH.exists():
         return {}
     try:
-        return json.loads(_FALLBACK_STORE_PATH.read_text())
+        store = json.loads(_FALLBACK_STORE_PATH.read_text())
     except ValueError:
-        return {}       # damaged. A file that cannot be opened raises: a save would wipe what it holds
+        store = None
+    if not isinstance(store, dict):
+        _kc_std_log.error("%s is damaged; no secret is read or saved until it is repaired or moved away",
+                          _FALLBACK_STORE_PATH.name)
+        raise ValueError("damaged secret store")
+    return store
 
 
 def _fallback_save(store: dict) -> None:

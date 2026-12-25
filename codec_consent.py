@@ -263,9 +263,10 @@ def mcp_http_consent_ok(tool_name, task="") -> bool:
     allow = f"Allow {tool_name}"
     try:
         import codec_ask_user
+        import codec_words
         answer = codec_ask_user.ask(
             f"claude.ai (remote MCP) wants to run the '{tool_name}' skill on "
-            f"this Mac for: {(task or '')[:200]}",
+            f"{codec_words.here('this Mac')} for: {(task or '')[:200]}",
             options=[allow, "Decline"],
             timeout=MCP_HTTP_CONSENT_TIMEOUT_SEC,
             destructive=True,

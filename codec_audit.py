@@ -66,6 +66,7 @@ from typing import Optional
 # codec_audit, so no cycle with this foundation module). Used in _write to
 # serialize rotation + append across all PM2 daemons.
 import codec_jsonstore
+import codec_portable
 
 # ── Correlation ID contextvars (A5 / SR-5) ─────────────────────────────────────
 # Canonical home for the cross-module correlation_id state. Previously these
@@ -797,6 +798,9 @@ def verify_audit_log(path: "Path | str | None" = None) -> dict:
         summary["error"] = (
             "Keychain unavailable — cannot verify. Unlock Keychain or "
             "ensure ai.avadigital.codec.audit_hmac_secret entry exists."
+        ) if not codec_portable.WINDOWS else (
+            "The signing key could not be read from the protected storage of Windows, so nothing was checked. "
+            "Sign in to Windows as the user who installed CODEC and try again."
         )
         summary["integrity_ok"] = False
         return summary

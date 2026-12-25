@@ -31,6 +31,8 @@
   var FILES_SHOWN = 500;          // rows of the Files drawer at most
   // Showing or running a project works only on this Mac (the server says no to anything else).
   var ON_MAC = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  // CODEC on Windows (the server marks the page): files can be shown there, commands cannot be run yet.
+  var WINDOWS = (document.documentElement || { dataset: {} }).dataset.os === 'windows';
 
   function $(id) { return document.getElementById(id); }
   function toast(m) { if (window.CodecShell && window.CodecShell.toast) window.CodecShell.toast(m); }
@@ -56,10 +58,11 @@
   function fileUrl(path) { return base('/file?path=' + encodeURIComponent(path)); }
 
   // ── an attached folder: plain functions (tested in Node, tests/test_vibe_attach_page.py) ──
-  function attachRequest(path, notes) {
+  function attachRequest(path, notes, windows) {
     var p = String(path == null ? '' : path).trim();
-    if (!p) return { error: 'Type the folder\'s path, for example ~/Projects/my-app.' };
-    if (p.charAt(0) !== '/' && p.charAt(0) !== '~') return { error: 'Type the full path, starting with / or ~/.' };
+    if (!p) return { error: 'Type the folder\'s path, for example ' + (windows ? 'C:\\Users\\you\\Projects\\my-app.' : '~/Projects/my-app.') };
+    // A Windows path has many forms: the server reads it and says what is wrong with it.
+    if (!windows && p.charAt(0) !== '/' && p.charAt(0) !== '~') return { error: 'Type the full path, starting with / or ~/.' };
     return { body: { path: p, folder_notes: notes === true } };
   }
 
@@ -219,10 +222,13 @@
     }, 1500);
   }
 
+  // What an answer has written into the editor so far is the AI's, not the person's: it is saved by finish() alone,
+  // through /apply, which checks the names and keeps the version before.
   function dirtyPaths() {
+    var arriving = (P.live && P.live.touched) || {};
     return Object.keys(P.files).filter(function (p) {
       var f = P.files[p];
-      return !f.fresh && f.model.getValue() !== f.base;
+      return !f.fresh && !arriving[p] && f.model.getValue() !== f.base;
     });
   }
 
@@ -956,7 +962,8 @@
     $('rdCommand').value = (opts.mode === 'run' && opts.command) || s.command || '';
     $('rdPort').value = s.port || '';
     $('rdErr').textContent = '';
-    var mode = opts.mode === 'run' || opts.mode === 'serve' ? opts.mode : (s.command && !P.files['index.html']) ? 'run' : 'serve';
+    var mode = WINDOWS ? 'serve' : opts.mode === 'run' || opts.mode === 'serve' ? opts.mode : (s.command && !P.files['index.html']) ? 'run' : 'serve';
+    if (WINDOWS) { d.querySelector('h2').textContent = 'ON THIS PC'; $('rdWinNote').hidden = false; }
     var sync = function () { $('rdRun').hidden = document.querySelector('input[name=rmode]:checked').value !== 'run'; };
     document.querySelectorAll('input[name=rmode]').forEach(function (x) { x.checked = x.value === mode; x.onchange = sync; });
     sync();
@@ -1022,7 +1029,7 @@
 
   function attachGo() {
     var err = $('adErr'), go = $('adGo');
-    var req = attachRequest($('adPath').value, $('adNotes').checked);
+    var req = attachRequest($('adPath').value, $('adNotes').checked, WINDOWS);
     err.textContent = '';
     if (req.error) { err.textContent = req.error; return Promise.resolve(); }
     go.disabled = true;
@@ -1070,6 +1077,11 @@
   (function () {               // + Attach a folder is offered at this Mac only (the server says 403 elsewhere)
     var ab = $('attachBtn'); if (ab) ab.hidden = !ON_MAC;
     var inp = $('adPath');
+    if (WINDOWS) {
+      inp.placeholder = 'C:\\Users\\you\\Projects\\my-app';
+      $('runBtn').title = 'Show the project on localhost';
+      $('runBtn').setAttribute('aria-label', 'Show the project on localhost');
+    }
     if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); attachGo(); } });
     var q = $('fdQ');
     if (q) q.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeFiles(); } });

@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 import codec_vibe_agent as va
 import codec_vibe_projects as vp
+import codec_words
 
 router = APIRouter()
 
@@ -48,7 +49,7 @@ async def doctor(request: Request):
     only, and it answers with the agent switched off too."""
     from routes._shared import _is_remote_request
     if _is_remote_request(request):
-        return JSONResponse({"error": "The check runs only at this Mac."}, status_code=403)
+        return JSONResponse({"error": codec_words.here("The check runs only at this Mac.")}, status_code=403)
     from routes.vibe import VIBE_DB
     return await asyncio.to_thread(va.doctor, VIBE_DB)
 
@@ -85,7 +86,7 @@ async def left_off(pid: str):
 async def _mac_only(request: Request):
     from routes._shared import _is_remote_request
     if _is_remote_request(request):
-        return JSONResponse({"error": "Commands are approved only at this Mac."}, status_code=403)
+        return JSONResponse({"error": codec_words.here("Commands are approved only at this Mac.")}, status_code=403)
     return None
 
 

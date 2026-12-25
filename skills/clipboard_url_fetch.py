@@ -67,6 +67,8 @@ SKILL_OBSERVATION_TRIGGER = {
 import re
 import subprocess
 
+import codec_portable
+
 
 _URL_RE = re.compile(r"https?://[^\s<>'\"]+")
 
@@ -78,6 +80,9 @@ def _read_clipboard() -> str:
     exit, or non-text content). The skill handles empty-clipboard
     gracefully by falling back to URLs in the task string.
     """
+    if codec_portable.WINDOWS:
+        import codec_win
+        return codec_win.clipboard_text()
     try:
         result = subprocess.run(
             ["pbpaste"], capture_output=True, text=True, timeout=2

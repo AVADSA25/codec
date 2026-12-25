@@ -45,6 +45,7 @@ from typing import Optional
 
 log = logging.getLogger("codec_alerts")
 
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 ALERT_STATE_PATH = os.path.expanduser("~/.codec/alert_state.json")
 # Which problems have alerted and when; shared by every process that runs the
@@ -133,6 +134,10 @@ def _applescript_text(text: str) -> str:
 
 
 def _send_macos_notification(message: str):
+    if codec_portable.WINDOWS:
+        import codec_win
+        codec_win.notify("CODEC Alert", message)
+        return
     try:
         subprocess.run(
             ["osascript", "-e", f'display notification "{_applescript_text(message[:120])}" with title "CODEC Alert" sound name "Glass"'],
@@ -247,6 +252,7 @@ def _is_local_url(url: str) -> bool:
 
 # Both run on the local model server; skipped while chat uses a cloud model.
 _LOCAL_MODEL_SERVICES = ("LLM (Qwen)", "Vision")
+_CHAT_PROGRAM = "Chat model"  # Windows: the owner's own model program (Ollama) at the chat address
 
 _SERVICES = {
     "LLM (Qwen)": "http://localhost:{llm_port}/v1/models",
@@ -313,6 +319,9 @@ def _is_listening(url: str, timeout: int = 2) -> bool:
 def _try_restart(service_pm2_name: str) -> bool:
     """Attempt to restart a service via PM2. Returns True if restart command succeeded."""
     try:
+        if codec_portable.WINDOWS:
+            import codec_win_supervisor
+            return codec_win_supervisor.restart(service_pm2_name)
         env = os.environ.copy()
         env["PATH"] = "/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:" + env.get("PATH", "")
         subprocess.run(
@@ -401,6 +410,13 @@ def check_services_and_alert(procs=None, now_ts: Optional[float] = None):
     # Built-ins (port-templated) + user extras (literal URLs, read-only).
     all_services = {name: url_tpl.format(**ports)
                     for name, url_tpl in _SERVICES.items()}
+    if codec_portable.WINDOWS and procs is not None:
+        # CODEC runs no model, speech or voice server of its own there yet: only what the list shows is watched,
+        # and the owner's model program when the chat address is on this PC (8083 is CODEC's own, not there).
+        ours = {p.get("name") for p in procs} | {"codec-dashboard"}
+        all_services = {n: url for n, url in all_services.items() if _PM2_NAMES.get(n) in ours}
+        if _is_local_url(llm_url) and ports["llm_port"] != "8083":
+            all_services[_CHAT_PROGRAM] = llm_url.rstrip("/") + "/models"
     extras = cfg.get("alerts", {}).get("extra_services", {}) or {}
     for name, url in extras.items():
         all_services.setdefault(str(name), str(url))
@@ -520,7 +536,14 @@ def check_services_and_alert(procs=None, now_ts: Optional[float] = None):
                         alert_resolved(f"down:{name}", f"CODEC RECOVERED: {name} auto-restarted successfully.")
                         continue
 
-            if failures[name] >= 2:
+            if codec_portable.WINDOWS and failures[name] >= 2 and name == _CHAT_PROGRAM:
+                alert_once(
+                    f"down:{name}",
+                    "critical",
+                    "CODEC ALERT: the program that runs your chat model on this PC (for example Ollama) does not "
+                    "answer. CODEC cannot use that model until you start it again.",
+                )
+            elif failures[name] >= 2:
                 # 2 consecutive failures — alert (then at most every 6 h)
                 alert_once(
                     f"down:{name}",

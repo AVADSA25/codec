@@ -6,6 +6,8 @@ implementation rather than three.
 """
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
@@ -17,7 +19,7 @@ router = APIRouter()
 @router.get("/api/setup/status")
 async def setup_status():
     """Is a brain connected? Drives the first-run screen."""
-    return codec_setup.status()
+    return await asyncio.to_thread(codec_setup.status)   # it probes a port
 
 
 @router.post("/api/setup/provider")
@@ -38,7 +40,7 @@ async def set_provider(body: dict):
 @router.post("/api/setup/verify")
 async def verify():
     """Ask the configured endpoint a real question and report what happened."""
-    result = codec_setup.verify()
+    result = await asyncio.to_thread(codec_setup.verify)   # up to 45 s
     return JSONResponse(result, status_code=200 if result.get("ok") else 409)
 
 

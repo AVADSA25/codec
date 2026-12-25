@@ -34,6 +34,7 @@ _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO not in sys.path:
     sys.path.insert(0, _REPO)
 
+import codec_portable
 from codec_config import QWEN_BASE_URL, QWEN_MODEL
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
@@ -60,10 +61,17 @@ def _call_llm(prompt: str) -> str:
     # max_attempts=3; raise_on_error=True so the except still builds the __ERR__
     # sentinel the caller checks for; content→reasoning + <think> strip built in).
     import codec_llm
+    base_url, model = QWEN_BASE_URL, QWEN_MODEL
+    if codec_portable.WINDOWS:   # the address is entered in Settings while CODEC runs: as it is now, not as it was at start
+        import codec_models
+        cfg = codec_models._load_config()
+        base_url, model = cfg.get("llm_base_url"), cfg.get("llm_model")
+        if not (base_url and model):
+            return "__ERR__:CODEC has no model yet. Enter its server address and its name in Settings, under Language model."
     try:
         return codec_llm.call(
             [{"role": "user", "content": prompt}],
-            base_url=QWEN_BASE_URL, model=QWEN_MODEL,
+            base_url=base_url, model=model,
             max_tokens=800, temperature=0.1, timeout=60, retries=3,
             raise_on_error=True,
         )

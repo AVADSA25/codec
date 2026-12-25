@@ -33,6 +33,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
+import codec_portable
+import codec_words
 from codec_audit import log_event
 from codec_config import is_dangerous_skill_code
 
@@ -40,6 +42,65 @@ log = logging.getLogger("codec")
 
 # Name of the trusted-manifest file inside each skills directory.
 TRUSTED_MANIFEST_FILENAME = ".manifest.json"
+
+# The built-in skills that are not there on Windows, and why (docs/WINDOWS-PORT-DESIGN.md). scan() leaves them out, so
+# no list, trigger, '@' menu or MCP tool has them. The owner's own skill of the same name is not meant.
+NOT_ON_WINDOWS = {
+    "imessage_send": "Messages is a Mac app",
+    "reminders": "Reminders is a Mac app",
+    "ax_control": "it works through the Mac's accessibility calls",
+    "claude_remote": "it works with the Claude app for the Mac",
+    "web_sites": "it runs a private Mac program",
+    "mouse_control": "stage 2: screenshots and the mouse",
+    "screenshot_text": "stage 2: screenshots",
+    "chrome_automate": "stage 2: browser control",
+    "chrome_click_cdp": "stage 2: browser control",
+    "chrome_close": "stage 2: browser control",
+    "chrome_extract": "stage 2: browser control",
+    "chrome_fill": "stage 2: browser control",
+    "chrome_read": "stage 2: browser control",
+    "chrome_scroll": "stage 2: browser control",
+    "chrome_tabs": "stage 2: browser control",
+    "prompt_feeder": "stage 2: browser control, and it needs the Pilot browser service",
+    "python_exec": "stage 3: there is no sandbox to run code in",
+    "terminal": "stage 3: there is no sandbox to run commands in",
+}
+# What a built-in skill does on Windows where its file's own sentence is only true on the Mac.
+WINDOWS_DESCRIPTIONS = {
+    "active_window": "Return the name and window title of the program in front",
+    "chrome_open": "Open URLs and websites in Google Chrome, or in the default browser when Chrome is not installed",
+    "chrome_search": "Search Google in the browser for any query",
+    "compare": "Send one prompt to every model that is connected (the one from Settings, and the cloud tiers via AVA when "
+               "they are switched on) and show the answers side by side. Add 'blind' to hide which model is which.",
+    "cookbook_download": "Download a local model from the Cookbook (not available on Windows yet)",
+    "cookbook_list": "List the local models the Cookbook started (not available on Windows yet)",
+    "cookbook_recommend": "Say which Cookbook models fit this PC (not available on Windows yet)",
+    "cookbook_scan": "Say which processor and how much memory this PC has",
+    "cookbook_serve": "Start a local model from the Cookbook (not available on Windows yet)",
+    "cookbook_stop": "Stop a local model the Cookbook started (not available on Windows yet)",
+    "email_triage": "Triage your Gmail inbox: read a recent window, sort each message (lead/support/personal/transactional/noise "
+                    "+ priority) with the language model from Settings, and return a ranked digest. Read-only: applies no "
+                    "labels, sends nothing.",
+    "file_search": "Find files and folders by name in Documents, Desktop, Downloads and Projects",
+    "file_write": "Save text content to a file in Documents, Desktop, Downloads, Projects or codec-workspace (creates parent "
+                  "dirs). Input: a task string that includes the destination path and the content to write. Example: "
+                  "\"save to ~/Documents/plan.md\\n```\\n# Plan\\n- ...\\n```\". Supports mode: write (default, overwrites) "
+                  "or mode: append. Refuses credential files (.ssh, .env, id_rsa, etc.). Every write is audited.",
+    "google_keep": "Google Keep notes cannot be read by other programs: this points to CODEC's own notes",
+    "health_check": "Check CODEC's own health: the dashboard, the address of the chat model, the memory database and the "
+                    "other services. Returns status summary.",
+    "model_switch": "Say which language model CODEC uses, or switch to another one from its list. Say 'which model are you "
+                    "using'.",
+    "music": "Open Spotify. Playing, pausing and skipping are not available on Windows yet.",
+    "notes": "Save a note to CODEC Notes (Tasks > Notes) when asked in CODEC itself, not over MCP; shows where the notes are",
+    "observer_recall": "Recall what the user was recently doing on their PC (active programs, windows, clipboard, files) from "
+                       "CODEC's observer buffer. Answers 'what was I doing 20 minutes ago / in the last hour / just now'.",
+    "pm2_control": "Check status, restart, or view logs of CODEC's services",
+    "process_manager": "List the busiest programs",
+    "timer": "Set a timer that rings and speaks when the time is up",
+    "tts_say": "Speak a message out loud",
+    "volume_brightness": "Change the volume or mute it",
+}
 
 # A-4: user trigger overrides. Module-level so tests can monkeypatch it; the
 # canonical registry now honors this everywhere (the legacy codec_core loader
@@ -158,6 +219,12 @@ class SkillRegistry:
                 if meta is None:
                     continue
                 name = meta.get("SKILL_NAME", fname[:-3])
+                if codec_portable.WINDOWS:
+                    if name in NOT_ON_WINDOWS:
+                        continue
+                    if "SKILL_DESCRIPTION" in meta:
+                        meta["SKILL_DESCRIPTION"] = (WINDOWS_DESCRIPTIONS.get(name)
+                                                     or codec_words.here(meta["SKILL_DESCRIPTION"]))
                 self._meta[name] = meta
                 self._paths[name] = filepath
 
@@ -404,6 +471,8 @@ class SkillRegistry:
                     log.warning("Sandboxed skill %s failed: %s", name, result)
                 return result
             except ImportError:
+                if codec_portable.WINDOWS:
+                    return "Running this needs a sandbox that CODEC does not have on Windows yet."
                 log.warning("codec_sandbox not available, running skill directly")
 
         mod = self.load(name)

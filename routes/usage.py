@@ -16,10 +16,15 @@ from fastapi.responses import JSONResponse
 
 router = APIRouter()
 
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 FALLBACK_NOTE = ("When the local model server stops answering, CODEC moves to this cloud model before the next chat "
                  "or voice reply, and back to the local model once it answers twice in a row. Its replies count toward "
                  "that model's monthly cap; at the cap it stops answering.")
+if codec_portable.WINDOWS:      # only a model program on the PC itself (Ollama) can fall back; there are no voice calls
+    FALLBACK_NOTE = ("When the model program on this PC (Ollama, for example) stops answering, CODEC moves to this cloud "
+                     "model before the next chat reply, and back once it answers twice in a row. Its replies count toward "
+                     "that model's monthly cap; at the cap it stops answering.")
 
 
 def _config() -> dict:

@@ -37,6 +37,8 @@ SKILL_TRIGGERS = ["switch to", "go to app", "focus on", "bring up", "activate ap
 import subprocess
 import re
 
+import codec_portable
+
 # Common app name aliases
 ALIASES = {
     "chrome": "Google Chrome", "safari": "Safari", "firefox": "Firefox",
@@ -99,6 +101,13 @@ def run(task, app="", ctx=""):
             if name in low:
                 browser = full
                 break
+        if codec_portable.WINDOWS:
+            import codec_win
+            if re.search(r'\bedge\b', low):
+                browser = "Microsoft Edge"
+            if codec_win.open_url(url, browser):
+                return f"Opened {url} in {browser}."
+            return f"Opened {url} in your browser." if codec_win.open_url(url) else None
         try:
             r = subprocess.run(["open", "-a", browser, url], capture_output=True, timeout=5)
             if r.returncode == 0:
@@ -128,6 +137,17 @@ def run(task, app="", ctx=""):
     if not app_name:
         # Use the raw name with title case
         app_name = target.title()
+
+    if codec_portable.WINDOWS:
+        import codec_win
+        # The user's own word first: ALIASES holds the names of the Mac's programs.
+        names = [target] if app_name.lower() == target else [target, app_name]
+        for said, bring in (("Switched to", codec_win.switch_to), ("Opening", codec_win.start)):
+            for name in names:
+                found = bring(name)
+                if found:
+                    return f"{said} {found}."
+        return None
 
     try:
         import codec_applescript

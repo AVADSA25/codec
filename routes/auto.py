@@ -14,6 +14,7 @@ import os
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
+import codec_words
 from routes._shared import _NO_CACHE
 
 router = APIRouter()
@@ -42,7 +43,7 @@ async def auto_page():
     if not await asyncio.to_thread(enabled):
         return HTMLResponse("<h1>Auto mode is switched off</h1>", status_code=404, headers=_NO_CACHE)
     with open(_PAGE) as f:
-        return HTMLResponse(f.read(), headers=_NO_CACHE)
+        return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
 
 
 @router.post("/api/auto/route")

@@ -11,6 +11,8 @@ import httpx
 import websockets
 from typing import Any, Optional
 
+import codec_portable
+
 CDP_URL = "http://localhost:9222"
 
 
@@ -23,6 +25,8 @@ class ChromeCDP:
 
     async def connect(self, tab_index: int = 0):
         """Connect to Chrome's debug WebSocket (picks tab by index)."""
+        if codec_portable.WINDOWS:
+            raise ConnectionError("Browser control is not available on Windows yet.")
         async with httpx.AsyncClient() as client:
             r = await client.get(f"{CDP_URL}/json", timeout=5)
             tabs = r.json()
@@ -205,6 +209,8 @@ def run_cdp(coro):
 
 def is_cdp_available() -> bool:
     """Check if Chrome is running with CDP enabled."""
+    if codec_portable.WINDOWS:
+        return False
     try:
         r = httpx.get(f"{CDP_URL}/json", timeout=2)
         return r.status_code == 200 and len(r.json()) > 0

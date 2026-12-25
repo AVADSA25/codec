@@ -36,10 +36,12 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
 import codec_models
+import codec_portable
 from codec_jsonstore import atomic_write_json
 
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
@@ -85,6 +87,9 @@ PROVIDERS = ("local", "ava", "custom")
 # A false green from the setup screen is the exact failure it exists to prevent,
 # so setup and chat now read the same slot by construction.
 KEY_SLOT = "llm_api_key"
+
+_NO_LOCAL_ON_WINDOWS = "CODEC does not run a model of its own on Windows yet."
+_USE_INSTEAD = " Use your own model address or Ollama."
 
 
 def _load_config() -> Dict[str, Any]:
@@ -161,8 +166,19 @@ def set_provider(mode: str, *, model: str = "", base_url: str = "",
     """Record a provider choice. Does NOT mark it connected — verify() does."""
     if mode not in PROVIDERS:
         return {"ok": False, "error": f"unknown provider: {mode}"}
+    if mode == "local" and codec_portable.WINDOWS:
+        return {"ok": False, "error": _NO_LOCAL_ON_WINDOWS + _USE_INSTEAD}
 
-    cfg = _load_config()
+    try:
+        with open(config_path()) as f:
+            cfg = json.load(f)
+    except FileNotFoundError:
+        cfg = {}
+    except (OSError, ValueError):   # saving over a damaged file would lose the login and every other setting
+        from codec_config import _UNREADABLE_MESSAGE
+        return {"ok": False, "error": _UNREADABLE_MESSAGE}
+    from codec_cloud_models import _norm
+    old_url, key = _norm(cfg.get("llm_base_url")), ""
     cfg["llm_provider_mode"] = mode
 
     if mode == "local":
@@ -183,22 +199,29 @@ def set_provider(mode: str, *, model: str = "", base_url: str = "",
         # chat path must send. Put it where the chat path looks. The key itself is
         # in the Keychain (R-03); one still in this file moves there now and the
         # field is blanked in `cfg` too, so the save below does not write it back.
-        if err := _store_key(_license_key(cfg)):
-            return {"ok": False, "error": err}
+        key = _license_key(cfg)
     else:  # custom
+        base_url, api_key = base_url.strip(), api_key.strip()
         if not base_url:
             return {"ok": False, "error": "a base URL is required"}
+        if not (api_key.isascii() and api_key.isprintable()):   # the HTTP library would log it with its error
+            return {"ok": False, "error": _BAD_KEY}
+        key = api_key
         cfg["llm_base_url"] = base_url.rstrip("/")
-        cfg["llm_model"] = model or ""
+        cfg["llm_model"] = model.strip()
         cfg["llm_provider"] = "custom"
-        if api_key and (err := _store_key(api_key)):
-            return {"ok": False, "error": err}
+    # A key and the address it belongs to never part: the old key (another provider's, or the AVA licence key) goes
+    # before the new address is saved, and the new one is stored after it.
+    if mode != "local" and _norm(cfg["llm_base_url"]) != old_url and _store_key(""):
+        return {"ok": False, "error": _KEY_NOT_REMOVED_WINDOWS if codec_portable.WINDOWS else _KEY_NOT_REMOVED}
     # Never on disk, whatever an older build left behind.
     cfg.pop("llm_api_key", None)
 
     # A new choice is unproven until verify() says otherwise.
     cfg["llm_verified_at"] = ""
     _save_config(cfg)
+    if (key or mode == "ava") and (err := _store_key(key)):
+        return {"ok": False, "error": err}
     if mode == "local":
         try:
             import codec_models
@@ -216,6 +239,14 @@ def _license_key(cfg: Dict[str, Any]) -> str:
     return codec_config.get_license_key(cfg, config_path())
 
 
+_BAD_KEY = ("The API key holds a character that cannot be sent, such as a line break or a curly quote. "
+            "Copy the key again and enter only the key.")
+_KEY_NOT_REMOVED = ("The key of the old address could not be removed from the macOS Keychain, so nothing was "
+                    "changed. Unlock this Mac and try again.")
+_KEY_NOT_REMOVED_WINDOWS = ("The key of the old address could not be removed from the protected storage of Windows, "
+                            "so nothing was changed. Sign out of Windows, sign in again and try once more.")
+
+
 def _store_key(key: str) -> str:
     """Keychain only, in the slot the chat path reads. config.json is backed up
     and pasted into support threads. Returns "" or why the key was not saved."""
@@ -231,9 +262,17 @@ def _store_key(key: str) -> str:
         cache = getattr(codec_config, "_SECRET_CACHE", None)
         if isinstance(cache, dict):
             cache.pop(KEY_SLOT, None)
+        # A plain-text key an old config.json held at start would answer for an emptied slot.
+        if saved and codec_config.cfg.get(KEY_SLOT):
+            codec_config.cfg[KEY_SLOT] = ""
     except Exception:
         pass
-    return "" if saved else "The key could not be saved in the macOS Keychain. Unlock this Mac and try again."
+    if saved:
+        return ""
+    if codec_portable.WINDOWS:
+        return ("The key could not be saved in the protected storage of Windows. "
+                "Sign out of Windows, sign in again and try once more.")
+    return "The key could not be saved in the macOS Keychain. Unlock this Mac and try again."
 
 
 def get_key() -> str:
@@ -268,6 +307,8 @@ def verify(timeout: float = 45.0) -> Dict[str, Any]:
         return {"ok": False, "detail": "No base URL configured."}
     if not model:
         return {"ok": False, "detail": "No model name configured."}
+    if mode == "local" and codec_portable.WINDOWS:
+        return {"ok": False, "detail": _NO_LOCAL_ON_WINDOWS + _USE_INSTEAD}
 
     if mode == "local":
         local = {m["id"] for m in discover_local_models()}
@@ -276,19 +317,23 @@ def verify(timeout: float = 45.0) -> Dict[str, Any]:
                     "detail": (f"{model} is not downloaded on this Mac. "
                                f"Download it, or pick one of: "
                                f"{', '.join(sorted(local)) or 'none found'}.")}
-
-    # Read the key exactly as chat will: from the shared slot, never from a
-    # private copy — otherwise verify() can pass while chat fails.
-    key = get_key() if mode in ("ava", "custom") else ""
-    if mode == "ava" and not key:
-        return {"ok": False, "detail": "No licence key — AVA cloud needs the key from your welcome email."}
+    else:
+        # Read the key exactly as chat will: from the shared slot, never from a
+        # private copy — otherwise verify() can pass while chat fails.
+        key = get_key()
+        if mode == "ava" and not key:
+            return {"ok": False, "detail": "No licence key — AVA cloud needs the key from your welcome email."}
+        t0 = time.time()
+        reply, why = _ask_as_chat(cfg, base_url, model, key, timeout)
+        if why:
+            return {"ok": False, "model": model, "base_url": base_url,
+                    "detail": _explain(why, mode, base_url, model, bool(key), timeout)}
+        return _connected(base_url, model, reply, t0)
 
     body = json.dumps({"model": model,
                        "messages": [{"role": "user", "content": "Reply with the single word: READY"}],
                        "max_tokens": 8, "temperature": 0}).encode()
     headers = {"Content-Type": "application/json"}
-    if key:
-        headers["Authorization"] = f"Bearer {key}"
 
     req = urllib.request.Request(base_url.rstrip("/") + "/chat/completions",
                                  data=body, headers=headers)
@@ -306,9 +351,7 @@ def verify(timeout: float = 45.0) -> Dict[str, Any]:
                 "detail": _explain_http(e.code, detail, mode)}
     except urllib.error.URLError as e:
         return {"ok": False, "model": model, "base_url": base_url,
-                "detail": (f"Could not reach {base_url} ({e.reason}). "
-                           + ("Is CODEC's model server running?" if mode == "local"
-                              else "Check the URL and your internet connection."))}
+                "detail": f"Could not reach {base_url} ({e.reason}). Is CODEC's model server running?"}
     except Exception as e:
         return {"ok": False, "model": model, "base_url": base_url,
                 "detail": f"{type(e).__name__}: {e}"}
@@ -316,15 +359,136 @@ def verify(timeout: float = 45.0) -> Dict[str, Any]:
     try:
         reply = payload["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError):
-        return {"ok": False, "model": model, "base_url": base_url,
-                "detail": ("The endpoint answered, but not in OpenAI chat format. "
-                           "Check the base URL ends at /v1.")}
+        return {"ok": False, "model": model, "base_url": base_url, "detail": _NOT_CHAT_FORMAT}
+    return _connected(base_url, model, reply or "", t0)
 
-    cfg["llm_verified_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    _save_config(cfg)
+
+_NOT_CHAT_FORMAT = ("The endpoint answered, but not in OpenAI chat format. "
+                    "Check the base URL ends at /v1.")
+
+
+def _connected(base_url: str, model: str, reply: str, t0: float) -> Dict[str, Any]:
+    """Stamp the connection that answered. The page can save another one while the test runs."""
+    import codec_config
+
+    def _stamp(c: Dict[str, Any]) -> bool:
+        same = c.get("llm_base_url") == base_url and c.get("llm_model") == model
+        if same:
+            c["llm_verified_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        return same
+
+    try:
+        same = codec_config.update_config(_stamp, path=config_path())
+    except codec_config.ConfigUnreadable as e:
+        return {"ok": False, "model": model, "base_url": base_url, "detail": str(e)}
+    if not same:
+        return {"ok": False, "model": model, "base_url": base_url,
+                "detail": "The connection was changed while it was being tested. Test it again."}
     return {"ok": True, "model": model, "base_url": base_url,
             "detail": f"Answered in {time.time() - t0:.1f}s",
-            "reply": (reply or "").strip()[:80]}
+            "reply": reply.strip()[:80]}
+
+
+def _ask_as_chat(cfg: Dict[str, Any], base_url: str, model: str, key: str,
+                 timeout: float) -> tuple[str, Dict[str, Any]]:
+    """(the first words of the reply, why there is none) from one question sent through the function
+    chat streams with, with the fields every chat sends: green here means chat works too."""
+    import codec_llm
+    import codec_vibe_chat
+    fields = codec_vibe_chat._llm_kwargs(
+        codec_vibe_chat.Llm("local", base_url, model, "", api_key=key), cfg)
+    fields["timeout"] = timeout
+    why: Dict[str, Any] = {}
+    reply, thinks = "", False
+    items = codec_llm.stream([{"role": "user", "content": "Reply with the single word: READY"}],
+                             **fields, keepalive=True, error_sentinel=True,
+                             inline_reasoning=True, usage_sentinel=True, error_out=why)
+    for item in items:
+        if not isinstance(item, str):
+            continue
+        thinks = thinks or item == "<think>"
+        reply += item
+        if thinks or len(reply) > 80:
+            break       # it streams: the rest of the reply (or minutes of thinking) proves nothing more
+    items.close()
+    reply = "" if thinks else codec_llm.strip_think(reply)
+    if not why and not reply and not thinks:
+        why["empty"] = True
+    return reply, why
+
+
+def _said(text: str) -> str:
+    """The provider's own words out of an error body: one short line, "" for a web page."""
+    try:
+        d = json.loads(text)
+        d = d[0] if isinstance(d, list) and d else d
+        e = (d.get("error") or d.get("detail") or d.get("message")) if isinstance(d, dict) else ""
+        e = e.get("message") if isinstance(e, dict) else e
+        text = e if isinstance(e, str) and e else text
+    except ValueError:
+        pass
+    return "" if text.lstrip().startswith("<") else " ".join(text.split())[:160]
+
+
+_UNKNOWN_MODEL = re.compile(r"model[ _]not[ _]found|not a valid model|unknown model|no such model|"
+                            r"\bmodel\b.{0,120}?(?:not found|not exist|not offered)", re.I | re.S)
+
+
+def _explain(why: Dict[str, Any], mode: str, base_url: str, model: str, has_key: bool,
+             timeout: float) -> str:
+    """Why an address of the owner's own (or AVA's proxy) gave no reply: what happened, what to do."""
+    import requests
+    if "blocked" in why:
+        return why["blocked"]
+    try:
+        url = urllib.parse.urlparse(base_url)
+        on_this_computer = url.hostname in ("localhost", "127.0.0.1", "::1")
+        ollama = on_this_computer and url.port == 11434
+    except ValueError:
+        return _BAD_ADDRESS
+
+    if "status" in why:
+        code, said = why["status"], _said(why["text"])
+        if code in (401, 403) and mode == "custom" and not has_key:
+            return f"This address wants an API key ({code}). Enter the key and try again."
+        if code in (400, 404, 422) and _UNKNOWN_MODEL.search(why["text"]):
+            if ollama:
+                return (f'Ollama does not have the model "{model}" yet. Run "ollama pull {model}" first, '
+                        "then try again.")
+            return (f'The address does not know the model "{model}" ({code}). Check the exact model name '
+                    "in your provider's list.")
+        if code == 404 and "/v1" not in url.path:
+            return (f"There is no chat at {base_url} (404). The address usually ends in /v1: "
+                    f"try {base_url.rstrip('/')}/v1.")
+        if code in (400, 402, 422):
+            return (f"The address refused the test question ({code}). "
+                    + (f"It said: {said}" if said else "Check the address and the model name."))
+        return _explain_http(code, said, mode)
+
+    e = why.get("exception")
+    if e is None:
+        return _NOT_CHAT_FORMAT
+    if isinstance(e, (requests.exceptions.MissingSchema, requests.exceptions.InvalidSchema,
+                      requests.exceptions.InvalidURL)):
+        return _BAD_ADDRESS
+    if isinstance(e, (requests.exceptions.InvalidHeader, UnicodeError)):
+        return _BAD_KEY
+    if isinstance(e, (TimeoutError, requests.exceptions.Timeout)) or "timed out" in str(e):
+        if on_this_computer:
+            return (f"The model did not answer within {timeout:.0f} seconds. The first answer can take longer "
+                    "while the model loads. Try again.")
+        return (f"{base_url} did not answer within {timeout:.0f} seconds. Check the address and your "
+                "internet connection, then try again.")
+    if isinstance(e, requests.exceptions.ConnectionError):
+        if ollama:
+            return "Ollama is not running on this computer. Start it, then try again."
+        if on_this_computer:
+            return f"Could not reach {base_url}. Start the program that serves the model, then try again."
+        return f"Could not reach {base_url}. Check the address and your internet connection."
+    return f"The test stopped before the model answered ({type(e).__name__}). Try again."
+
+
+_BAD_ADDRESS = "The address is not complete. It must start with https:// or http:// and usually ends in /v1."
 
 
 def _explain_http(code: int, detail: str, mode: str) -> str:
@@ -356,14 +520,18 @@ def status() -> Dict[str, Any]:
     """What the first-run screen asks: is there a working brain?"""
     cfg = _load_config()
     mode = get_provider(cfg)
-    local_up = _local_server_listening()
+    windows = codec_portable.WINDOWS
+    local_up = not windows and _local_server_listening()
+    # The connect screen puts " Choose AVA cloud or your own endpoint." after the reason.
+    reason = (_NO_LOCAL_ON_WINDOWS + " Ollama on this PC counts as your own endpoint." if windows
+              else "CODEC's local model server is not running on this Mac.")
     return {
         # A buyer's build cannot serve a local model unless the model server
         # is part of the fleet AND running. Say so instead of offering an option
         # that fails after a 4 GB download.
         "local_available": local_up,
-        "local_reason": "" if local_up else "CODEC's local model server is not running on this Mac.",
-        "connected": bool(mode and cfg.get("llm_verified_at")),
+        "local_reason": "" if local_up else reason,
+        "connected": bool(mode and cfg.get("llm_verified_at")) and not (windows and mode == "local"),
         "provider": mode,
         "model": cfg.get("llm_model", ""),
         "base_url": cfg.get("llm_base_url", ""),
@@ -418,6 +586,8 @@ def start_download(fetch=None) -> Dict[str, Any]:
     `fetch` is injectable so tests never touch the network. Refuses to start a
     second download while one runs, and refuses if the weights already exist.
     """
+    if codec_portable.WINDOWS:
+        return {"ok": False, "error": _NO_LOCAL_ON_WINDOWS + _USE_INSTEAD}
     dest = _bundled_dest()
     # Order matters: a download in flight has already written real bytes, so
     # the weights check would call a half-finished download "already

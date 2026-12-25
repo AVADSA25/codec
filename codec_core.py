@@ -13,6 +13,7 @@ import time
 from datetime import datetime
 
 import codec_portable
+import codec_words
 
 log = logging.getLogger(__name__)
 
@@ -292,7 +293,7 @@ _tts_lock = threading.Lock()  # serialize TTS calls
 def speak_text(text):
     """Speak text via configured TTS engine. BLOCKING — waits for audio to finish."""
     global tts_playing, tts_finished_at
-    if TTS_ENGINE == "disabled": return
+    if TTS_ENGINE == "disabled" or codec_portable.WINDOWS: return
     try:
         clean = text[:300]
         clean = re.sub(r'\*+', '', clean)
@@ -342,6 +343,7 @@ def close_session():
         except Exception as e: log.debug("Session alive file cleanup failed: %s", e)
     try: os.unlink(TASK_QUEUE_FILE)
     except Exception as e: log.debug("Task queue file cleanup failed: %s", e)
+    if codec_portable.WINDOWS: return
     subprocess.Popen(["osascript", "-e",
         'tell application "Terminal" to close (every window whose name contains "python3.13 /var/folders")'],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -407,7 +409,7 @@ def build_session_script(safe_sys, session_id, wake_word_label="CODEC"):
     L.append("")
     L.append("def needs_screen(t): return any(k in t.lower() for k in SCREEN_KW)")
     L.append("")
-    L.append("AGENT_SYS = '''You are CODEC, an AI agent with FULL access to a Mac Studio M1 Ultra.")
+    L.append(codec_words.here("AGENT_SYS = '''You are CODEC, an AI agent with FULL access to a Mac Studio M1 Ultra."))
     L.append("You can execute bash commands and AppleScript to accomplish any task.")
     L.append("RESPOND IN THIS EXACT JSON FORMAT:")
     L.append('{ "thought": "brief plan", "action": "bash" or "applescript" or "done", "code": "command to execute", "summary": "what you did (only when action is done)" }')

@@ -14,6 +14,8 @@ import time
 import os
 import json
 
+import codec_portable
+
 _STATE_FILE = os.path.expanduser("~/.codec/pomodoro_state.json")
 _active_thread = None
 
@@ -95,6 +97,12 @@ def run(task, app="", ctx=""):
         # Only fire if still the active pomodoro (not cancelled)
         cur = _read_state()
         if cur and abs(cur.get("ends_at_ts", 0) - ends) < 1:
+            if codec_portable.WINDOWS:
+                import codec_win
+                codec_win.chime()
+                codec_win.notify("CODEC", "Pomodoro complete! Take a break.")
+                _clear_state()
+                return
             subprocess.run(["afplay", "/System/Library/Sounds/Glass.aiff"])
             subprocess.run(["osascript", "-e", 'display notification "Pomodoro complete! Take a break." with title "CODEC"'])
             _clear_state()

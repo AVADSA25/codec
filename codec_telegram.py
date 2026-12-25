@@ -22,11 +22,13 @@ import re
 import json
 import time
 import logging
+import threading
 import requests
 from datetime import datetime
 
 import codec_health
 import codec_models
+import codec_portable
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -350,6 +352,8 @@ def _gather_briefing_data():
 
 def _generate_voice_briefing(text, chat_id):
     """Generate a TTS voice note from the briefing text using Kokoro."""
+    if codec_portable.WINDOWS:
+        return None  # no voice server there yet; the text went out already
     try:
         cfg = load_config()
         tts_url = cfg.get("tts_url", "http://localhost:8085/v1/audio/speech")
@@ -456,6 +460,9 @@ def process_image(filepath, llm_cfg, caption=""):
         with open(filepath, "rb") as f:
             img_b64 = base64.b64encode(f.read()).decode()
         prompt = caption if caption else "What's in this image? Describe concisely."
+        if codec_portable.WINDOWS:  # no model server of its own there: the owner's model address and key
+            import codec_vision
+            return codec_vision.describe_sync(img_b64, prompt, mime="image/jpeg", max_tokens=300, timeout=60) or None
         messages = [
             {"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}},
@@ -569,7 +576,8 @@ def process_message(bot, update, tg_cfg, llm_cfg):
         bot.send_message(chat_id,
             "Hey! I'm *CODEC*, your personal AI assistant. 🤖\n\n"
             "Just send me a message and I'll help you out.\n"
-            "I can handle text, photos, and voice messages.",
+            + ("I can handle text and photos." if codec_portable.WINDOWS else
+               "I can handle text, photos, and voice messages."),
             reply_to=msg_id)
         return
 
@@ -599,6 +607,11 @@ def process_message(bot, update, tg_cfg, llm_cfg):
 
     # ── Handle voice/audio ───────────────────────────────────────────────
     voice = msg.get("voice") or msg.get("audio")
+    if voice and codec_portable.WINDOWS:
+        if not tg_cfg.get("require_trigger", False):  # with a trigger set it may not be meant for CODEC
+            bot.send_message(chat_id, "Voice messages are not available on Windows yet. Please write to me instead.",
+                             reply_to=msg_id)
+        return
     if voice:
         bot.send_typing(chat_id)
         file_url = bot.get_file(voice["file_id"])
@@ -750,6 +763,19 @@ def process_message(bot, update, tg_cfg, llm_cfg):
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────
+def _next_updates(bot):
+    """The next messages, after 30 s at most. On Windows Ctrl+C does not wake a wait on the network, so the wait
+    goes to a thread there and a stop is still a clean one."""
+    if not codec_portable.WINDOWS:
+        return bot.get_updates(timeout=30)
+    got = []
+    poll = threading.Thread(target=lambda: got.extend(bot.get_updates(timeout=30)), daemon=True)
+    poll.start()
+    while poll.is_alive():
+        poll.join(1)
+    return got
+
+
 def main():
     print(f"""
 ╔══════════════════════════════════════════════╗
@@ -796,7 +822,7 @@ def main():
 
     try:
         while True:
-            updates = bot.get_updates(timeout=30)
+            updates = _next_updates(bot)
             # P-017: one health beat a round (30 s long poll + 10 s); the heartbeat alerts when it goes
             # quiet or keeps failing.
             codec_health.beat("codec-telegram", cadence_s=40, error=bot.last_error)

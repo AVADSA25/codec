@@ -345,7 +345,8 @@ class Supervisor:
             short = short + 1 if lived < SHORT_S else 0
             if s.exit_code != 0:
                 s.restarts += 1
-            if short >= s.spec["max_restarts"]:
+            # Code 0 right after the start: it had nothing to do, like the Telegram bridge without a bot.
+            if short >= s.spec["max_restarts"] or short and s.exit_code == 0:
                 wait = RETRY_S
                 self._set(s, "errored" if s.exit_code else "stopped")
             else:
@@ -360,7 +361,9 @@ class Supervisor:
         """Start the service and wait for its end, or end it when that is asked. How long it ran, in seconds."""
         began = time.monotonic()
         # No user site: packages the owner installed for another Python 3.12 would come before CODEC's own.
-        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "PYTHONNOUSERSITE": "1", **s.spec.get("env", {})}
+        # Nor the folders another program's PYTHONPATH or PYTHONHOME names.
+        env = {k: v for k, v in os.environ.items() if k.upper() not in ("PYTHONPATH", "PYTHONHOME")}
+        env.update({"PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "PYTHONNOUSERSITE": "1", **s.spec.get("env", {})})
         try:
             proc = subprocess.Popen(
                 [_python("python.exe"), *s.spec["args"]], cwd=REPO, env=env, stdin=subprocess.DEVNULL,
@@ -468,7 +471,7 @@ def open_page() -> int:
     if not _answers():
         codec_win.notify("CODEC", "CODEC is starting. Its page opens in a moment.")
     up = launch() and _until(_answers, 90)
-    codec_win.open_url(f"http://localhost:{PORT}")
+    codec_win.open_url(f"http://127.0.0.1:{PORT}")   # "localhost" can be ::1, where another account may listen
     return 0 if up else 1
 
 

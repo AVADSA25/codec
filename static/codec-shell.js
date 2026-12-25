@@ -162,6 +162,8 @@
   }
   function $(id) { return document.getElementById(id); }
   function isPhone() { return window.innerWidth < 768; }
+  // CODEC runs on Windows: the server marks the page (codec_words.page). Not this browser's system: a phone opens it too.
+  var WINDOWS = document.documentElement.dataset.os === 'windows';
   // One toast for the shell's own messages (history actions, wake word) and the pages' (CodecShell.toast),
   // with an optional link.
   var toastTimer = null;
@@ -254,7 +256,7 @@
   var NAV = [
     { id: 'home', href: '/', label: 'Today', icon: 'home' },
     { id: 'chat', href: '/chat', label: 'Chat', icon: 'chat' },
-    { id: 'voice', href: '/voice', label: 'Voice', icon: 'voice' },
+    { id: 'voice', href: '/voice', label: 'Voice', icon: 'voice', cls: ' mac-only' },
     { id: 'vibe', href: '/vibe', label: 'Vibe', icon: 'vibe' },
     { id: 'tasks', href: '/tasks', label: 'Tasks', icon: 'tasks' },
     { id: 'auto', href: '/auto', label: 'Auto', icon: 'bolt' }   // last: the phone tabs pick NAV by index
@@ -265,7 +267,7 @@
   function sidebarHTML() {
     var nav = NAV.map(function (n) {
       var on = n.id === PAGE;
-      return '<a class="cs-row' + (on ? ' cs-on' : '') + '" href="' + n.href + '"' + (on ? ' aria-current="page"' : '') +
+      return '<a class="cs-row' + (n.cls || '') + (on ? ' cs-on' : '') + '" href="' + n.href + '"' + (on ? ' aria-current="page"' : '') +
         ' title="' + n.label + '">' + ico(n.icon) + '<span class="cs-label">' + n.label + '</span></a>';
     }).join('');
     return '' +
@@ -337,7 +339,7 @@
   function tabsHTML() {
     var tabs = [NAV[0], NAV[1], NAV[2], NAV[4]].map(function (n) {
       var on = n.id === PAGE;
-      return '<a class="cs-tab' + (on ? ' cs-on' : '') + '" href="' + n.href + '"' + (on ? ' aria-current="page"' : '') +
+      return '<a class="cs-tab' + (n.cls || '') + (on ? ' cs-on' : '') + '" href="' + n.href + '"' + (on ? ' aria-current="page"' : '') +
         '>' + ico(n.icon, 22) + '<span>' + n.label + '</span></a>';
     }).join('');
     return '<nav class="cs-tabs" id="csTabs" aria-label="Pages">' + tabs +
@@ -353,27 +355,27 @@
           '<button type="button" class="cs-ibtn side-panel-close" onclick="closeSidePanel()" aria-label="Close quick settings" data-dialog-close>' +
           ico('close', 18) + '</button></div>' +
         '<div class="side-panel-body">' +
-          '<button type="button" class="sp-item" id="voiceBtn" onclick="CodecShell.voiceReplies()">' +
+          '<button type="button" class="sp-item mac-only" id="voiceBtn" onclick="CodecShell.voiceReplies()">' +
             '<svg class="cs-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
             ' stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P.speaker + '</svg>' +
             '<span class="sp-item-label">Voice replies</span><span class="sp-state" id="voiceState"></span></button>' +
-          '<button type="button" class="sp-item" id="wakeBtn" onclick="CodecShell.wakeWord()"' +
+          '<button type="button" class="sp-item mac-only" id="wakeBtn" onclick="CodecShell.wakeWord()"' +
             ' title="Always-on &quot;Hey CODEC&quot; wake word">' + ico('mic', 18) +
             '<span class="sp-item-label">Wake word</span><span class="sp-state" id="wakeState"></span></button>' +
-          '<button type="button" class="sp-item" id="dictBtn" hidden onclick="CodecShell.dictation.toggleMode()"' +
+          '<button type="button" class="sp-item mac-only" id="dictBtn" hidden onclick="CodecShell.dictation.toggleMode()"' +
             ' title="Off: the mic records on this page and CODEC transcribes on your Mac">' + ico('mic', 18) +
             '<span class="sp-item-label">Browser dictation<span class="sp-hint">Uses your browser\'s cloud service</span>' +
             '</span><span class="sp-state" id="dictState"></span></button>' +
-          '<button type="button" class="sp-item" id="screenBtn" data-needs="takeScreenshot"' +
+          '<button type="button" class="sp-item mac-only" id="screenBtn" data-needs="takeScreenshot"' +
             ' onclick="takeScreenshot();closeSidePanel()">' + ico('monitor', 18) +
             '<span class="sp-item-label">Screenshot</span></button>' +
-          '<button type="button" class="sp-item" id="photoBtn" data-needs="takeServerPhoto"' +
+          '<button type="button" class="sp-item mac-only" id="photoBtn" data-needs="takeServerPhoto"' +
             ' onclick="takeServerPhoto();closeSidePanel()">' + ico('camera', 18) +
             '<span class="sp-item-label">Photo (webcam)</span></button>' +
-          '<button type="button" class="sp-item" id="camBtn" data-needs="toggleWebcamPip"' +
+          '<button type="button" class="sp-item mac-only" id="camBtn" data-needs="toggleWebcamPip"' +
             ' onclick="toggleWebcamPip();closeSidePanel()">' + ico('video', 18) +
             '<span class="sp-item-label">Live video</span></button>' +
-          '<div class="sp-divider"></div>' +
+          '<div class="sp-divider mac-only"></div>' +
           '<div class="sp-item sp-theme" id="themeBtn" role="group" aria-label="Theme">' +
             '<svg class="cs-ico" id="themeIco" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
             ' stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P.theme + '</svg>' +
@@ -2060,6 +2062,7 @@
   }
   // Read `text` (Markdown) aloud from the start; `opts.btn` gets the 'speaking' class meanwhile.
   function speak(text, opts) {
+    if (WINDOWS) return false;  // no speech server there yet
     var parts = speechChunks(speechText(text));
     sayStop();
     if (!parts.length) return false;
@@ -2502,7 +2505,7 @@
   // models (POST /api/model), the Morning briefing, a new chat and the
   // shortcut sheet. The caret stays in the box; Up/Down, Enter, Esc.
   var PAL = { el: null, items: [], active: 0, mentions: null, models: null, found: [], q: '', timer: null, gen: 0 };
-  var PAL_PAGES = NAV.map(function (n) { return { label: n.label, href: n.href, icon: n.icon }; }).concat([
+  var PAL_PAGES = NAV.filter(function (n) { return !(WINDOWS && n.cls); }).map(function (n) { return { label: n.label, href: n.href, icon: n.icon }; }).concat([
     { label: 'Inbox', href: '/#inbox', icon: 'inbox', run: function () { inboxOpen(); } },
     { label: 'Settings', href: '/#settings', icon: 'sliders' },
     { label: 'Skills', href: '/#skills', icon: 'tool' },

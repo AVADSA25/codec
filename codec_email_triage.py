@@ -25,6 +25,7 @@ from typing import Optional
 log = logging.getLogger("codec_email_triage")
 
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
+import codec_portable
 CATEGORIES = ("lead", "support", "personal", "transactional", "noise")
 PRIORITIES = ("high", "medium", "low")
 _PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
@@ -143,7 +144,8 @@ def classify(messages: list[dict], *, base_url: Optional[str] = None,
     if not messages:
         return []
     cfg = _load_cfg()
-    base_url = base_url or cfg.get("llm_base_url", "http://localhost:8083/v1")
+    base_url = base_url or cfg.get("llm_base_url", "http://localhost:8083/v1" if not codec_portable.WINDOWS
+                                   else "http://localhost:11434/v1")
     model = model or cfg.get("llm_model", "local-qwen")
     # D-37: the inbox (senders, subjects, snippets) stays on the Mac even while
     # chat is switched to a cloud model: a registered cloud entry becomes the

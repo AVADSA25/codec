@@ -13,6 +13,7 @@ except ImportError:
 
 import codec_config_path  # stdlib only: where config.json is
 import codec_jsonstore  # stdlib only; loaded before the first read below, which it makes wait on Windows
+import codec_portable
 
 # ~/.codec/config.json; CODEC_CONFIG_PATH only in the test suite (docs/TEST-CONFIG-ISOLATION-DESIGN.md).
 # Every other module asks codec_config_path.config_path(), which answers this name.
@@ -143,7 +144,7 @@ def load_config():
     existed = os.path.exists(CONFIG_PATH)
     if existed:
         try:
-            with open(CONFIG_PATH) as f:
+            with open(CONFIG_PATH, encoding="utf-8") as f:
                 cfg = json.load(f)
         except Exception as e:
             # Don't migrate/overwrite a corrupt file — preserve it for repair.
@@ -160,20 +161,11 @@ def _blank_config_field(key: str) -> None:
 
     Used by PR-2B Keychain migration: after a secret (llm_api_key,
     dashboard_token) is copied to Keychain, the on-disk config field is
-    set to "" (kept as a key so the schema stays stable). Atomic
-    tmp+rename so a crash mid-write doesn't leave a half-baked config.
+    set to "" (kept as a key so the schema stays stable). A file that
+    cannot be read stays as it is (update_config).
     """
     try:
-        current = load_config()
-        current[key] = ""
-        tmp = CONFIG_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(current, f, indent=2)
-        os.replace(tmp, CONFIG_PATH)
-        try:
-            os.chmod(CONFIG_PATH, 0o600)
-        except Exception:
-            pass
+        update_config(lambda current: current.__setitem__(key, ""))
     except Exception as e:
         print(f"[CODEC] Warning: _blank_config_field({key!r}) failed: {e}")
 
@@ -290,21 +282,12 @@ def _blank_nested_config_field(parent_key: str, child_key: str) -> None:
     """Atomically blank a NESTED field in ~/.codec/config.json
     (e.g. telegram.bot_token). Mirrors `_blank_config_field` but descends
     one level. Keeps the key (set to "") so the schema stays stable."""
-    try:
-        current = load_config()
+    def _blank(current):
         parent = current.get(parent_key)
-        if not isinstance(parent, dict) or child_key not in parent:
-            return
-        parent[child_key] = ""
-        current[parent_key] = parent
-        tmp = CONFIG_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(current, f, indent=2)
-        os.replace(tmp, CONFIG_PATH)
-        try:
-            os.chmod(CONFIG_PATH, 0o600)
-        except Exception:
-            pass
+        if isinstance(parent, dict) and child_key in parent:
+            parent[child_key] = ""
+    try:
+        update_config(_blank)
     except Exception as e:
         print(f"[CODEC] Warning: _blank_nested_config_field("
               f"{parent_key!r}, {child_key!r}) failed: {e}")
@@ -473,6 +456,19 @@ LLM_PROVIDER      = cfg.get("llm_provider", "mlx")
 # Vision (general — images, documents, screen reading)
 QWEN_VISION_URL   = cfg.get("vision_base_url", "http://localhost:8083/v1")
 QWEN_VISION_MODEL = codec_models.resolve("vision", cfg)
+if codec_portable.WINDOWS:
+    # On a Mac the address of the model server never changes. There the owner types one in Settings while CODEC runs, so
+    # these four are read again each time: `from codec_config import QWEN_BASE_URL` inside a function gets today's value.
+    del QWEN_BASE_URL, QWEN_MODEL, QWEN_VISION_URL, QWEN_VISION_MODEL
+
+    def __getattr__(name):
+        now = {"QWEN_BASE_URL": lambda c: c.get("llm_base_url") or "http://localhost:11434/v1",
+               "QWEN_MODEL": lambda c: codec_models.resolve("chat", c),
+               "QWEN_VISION_URL": lambda c: c.get("vision_base_url") or codec_models.DEFAULT_BASE_URL,
+               "QWEN_VISION_MODEL": lambda c: codec_models.resolve("vision", c)}.get(name)
+        if now is None:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        return now(codec_models._load_config())
 
 # UI-TARS (UI-specialist — mouse control coordinate extraction)
 UI_TARS_URL       = cfg.get("ui_tars_base_url", "http://localhost:8083/v1")
@@ -883,6 +879,11 @@ def is_dangerous(cmd):
                 if verb in norm:
                     return True
 
+        # ── Windows: what cmd.exe and PowerShell call these things ──
+        if codec_portable.WINDOWS:
+            import codec_wincommands
+            return bool(codec_wincommands.dangerous(cmd))
+
         return False
     except Exception:
         # Fail-safe: never let the blocker itself crash the caller.
@@ -925,6 +926,15 @@ _SKILL_DANGEROUS_MODULES = {
     # builtins.exec/eval are ast.Attribute calls, not the bare-name Calls the
     # _SKILL_DANGEROUS_CALLS check catches. Blocking the import closes it.
     "builtins",
+}
+# On Windows these too: `nt` is what `os` is made of there, `_winapi` what `subprocess` is made of, and
+# webbrowser.open is os.startfile, which starts any program. The rest (pywin32 comes with the mcp package) starts or
+# ends programs, or changes the registry, services, accounts and files.
+_SKILL_WINDOWS_MODULES = {
+    "nt", "_winapi", "winreg", "webbrowser", "winpty", "win32", "win32api", "win32com", "win32comext", "win32cred",
+    "win32crypt", "win32ctypes", "win32file", "win32job", "win32net", "win32pipe", "win32process", "win32profile",
+    "win32security", "win32service", "win32serviceutil", "win32ts", "win32ui", "pythonwin", "Pythonwin", "pywin",
+    "pythoncom", "regutil", "dde", "wmi", "comtypes", "clr", "pythonnet",
 }
 _SKILL_SAFE_MODULES = {
     "json", "re", "math", "datetime", "collections", "itertools", "functools",
@@ -978,6 +988,8 @@ def is_dangerous_skill_code(code: str, strict: bool = False) -> tuple[bool, str]
     import ast
 
     DANGEROUS_MODULES = (_SKILL_DANGEROUS_MODULES | _SKILL_STRICT_EXTRA_MODULES) if strict else _SKILL_DANGEROUS_MODULES
+    if codec_portable.WINDOWS:
+        DANGEROUS_MODULES = DANGEROUS_MODULES | _SKILL_WINDOWS_MODULES
     SAFE_MODULES = _SKILL_SAFE_MODULES
     DANGEROUS_CALLS = _SKILL_DANGEROUS_CALLS
     DANGEROUS_ATTRS = _SKILL_DANGEROUS_ATTRS

@@ -6,8 +6,19 @@ SKILL_MCP_EXPOSE = False  # Too dangerous for remote MCP access
 
 import subprocess
 
+import codec_portable
+
 def run(task, app="", ctx=""):
     t = task.lower()
+    if codec_portable.WINDOWS:
+        if any(w in t for w in ["kill", "stop", "quit"]):
+            return "Ending a program is not available on Windows yet. Task Manager does it: press Ctrl+Shift+Esc."
+        import codec_win
+        rows = codec_win.top_processes()
+        if not rows:
+            return "Windows did not say which programs are running. Try again."
+        return f"Top {len(rows)} processes by CPU:\n" + "".join(
+            f"• {r['name']} — CPU: {r['cpu']}% MEM: {r['memory_mb']} MB\n" for r in rows)
     if any(w in t for w in ["kill", "stop", "quit", "force quit"]):
         name = t
         for w in ["kill", "stop", "quit", "force quit", "process", "app", "the", "please"]:

@@ -25,6 +25,8 @@ from typing import Iterator, List, Optional
 
 import codec_cloud_models as ccm
 import codec_llm
+import codec_portable
+import codec_words
 
 log = logging.getLogger("codec_vibe_chat")
 
@@ -141,7 +143,7 @@ def build_system_prompt(project: bool = False, workdir: str = "") -> str:
     text = _BASE_PROMPT + (_PROJECT_PROMPT if project else "")
     wd = " ".join(str(workdir or "").split())[:MAX_WORKDIR_CHARS]
     if wd:
-        text += ("\n\nWORKING FOLDER\nThe owner chose this folder on their Mac: " + wd +
+        text += (codec_words.here("\n\nWORKING FOLDER\nThe owner chose this folder on their Mac: ") + wd +
                  "\nUse it as the base for file paths in code you write when they refer to local files. You cannot "
                  "read or write it yourself.")
     return text
@@ -248,6 +250,9 @@ def resolve_llm(kind: str, confirm_cloud, cfg: Optional[dict] = None, cloud_id=N
     except ValueError:
         host = ""
     if not is_private_host(host):
+        if codec_portable.WINDOWS:      # CODEC runs no model of its own there
+            raise ChatError(409, f"Vibe chat stays on this PC or your network, but chat is set to {host or 'an unknown host'}. "
+                                 "Set chat to Ollama on this PC, or choose a cloud model next to the mode switch if one is set up.")
         raise ChatError(409, f"Vibe chat stays on this Mac or your network, but chat is set to {host or 'an unknown host'}. "
                              "Switch chat to the local model, or choose the cloud model next to the mode switch.")
     if not model:
@@ -454,8 +459,10 @@ def sse_stream(p: Prepared) -> Iterator[str]:
             yield _frame({"token": "\n\n*Warning: reply interrupted: the cloud model stopped answering (it can be slow at times). "
                                    "Retry, or use the local model.*"})
         elif died:
+            again = ("If this repeats, check that the program that runs the model, for example Ollama, is open."
+                     if codec_portable.WINDOWS else "If this repeats: `pm2 logs qwen3.6`.")
             yield _frame({"token": "\n\n*Warning: reply interrupted: the connection to the local model dropped mid-answer. "
-                                   "Ask me to continue, or retry. (If this repeats: `pm2 logs qwen3.6`.)*"})
+                                   f"Ask me to continue, or retry. ({again})*"})
         if visible == 0 and not died:
             yield _frame({"token": "*The model returned an empty reply. It may be busy, restarting, or out of context. "
                                    "Please try again in a moment.*"})

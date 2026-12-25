@@ -5,12 +5,14 @@ import json
 import time
 import hmac
 import asyncio
+import functools
+import hashlib
 import ipaddress
 from urllib.parse import urlparse
 from datetime import datetime, timedelta
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
+from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
@@ -30,6 +32,9 @@ from routes._shared import (
     get_db,
 )
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
+import codec_portable
+import codec_winpaths
+import codec_words
 # C1/C4/D3: AUDIT_LOG, approval state, notification helpers, and the
 # schedule-run log are imported by the extracted route modules — codec_
 # dashboard.py doesn't reference them at module level anymore.
@@ -183,7 +188,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if not DASHBOARD_TOKEN and (not AUTH_ENABLED or not _auth_available()):
             if _is_remote_request(request):
                 return StarletteJSONResponse(
-                    {"error": "Remote access needs a PIN or dashboard token. Set one in CODEC on this Mac."},
+                    {"error": codec_words.here("Remote access needs a PIN or dashboard token. Set one in CODEC on this Mac.")},
                     status_code=403)
             return await call_next(request)
 
@@ -589,7 +594,7 @@ if _has_triggers:
 async def index():
     html_path = os.path.join(DASHBOARD_DIR, "codec_dashboard.html")
     with open(html_path) as f:
-        return HTMLResponse(f.read(), headers=_NO_CACHE)
+        return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
 
 @app.get("/favicon.png")
 @app.get("/favicon.ico")
@@ -598,6 +603,13 @@ async def favicon():
     if os.path.exists(fav_path):
         return FileResponse(fav_path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
     return JSONResponse({"error": "not found"}, status_code=404)
+
+
+@functools.lru_cache(maxsize=64)
+def _script_for_windows(path: str, mtime_ns: int) -> bytes:
+    """A script of ours in Windows' words, as it is sent there. Read again when the file changes."""
+    with open(path, encoding="utf-8") as f:
+        return codec_words.here(f.read()).encode("utf-8")
 
 
 class _StaticAssets(StaticFiles):
@@ -615,11 +627,20 @@ class _StaticAssets(StaticFiles):
         # through as a 500 with a traceback in the log.
         if "\x00" in path or any(p.startswith(".") for p in parts) or os.path.splitext(path)[1].lower() not in self.TYPES:
             raise StarletteHTTPException(status_code=404)
+        # On Windows "//server/share/x.js" would make this PC sign in to that server, before any login here.
+        if codec_portable.WINDOWS and (codec_winpaths.problem(path) or ":" in path):
+            raise StarletteHTTPException(status_code=404)
         return await super().get_response(path, scope)
 
     def file_response(self, full_path, stat_result, scope, status_code=200):
         response = FileResponse(full_path, status_code=status_code, stat_result=stat_result,
                                 media_type=self.TYPES.get(os.path.splitext(str(full_path))[1].lower()))
+        if (codec_portable.WINDOWS and response.media_type == "text/javascript"
+                and os.path.join("static", "vendor") not in str(full_path)):
+            body = _script_for_windows(str(full_path), stat_result.st_mtime_ns)
+            response = Response(body, status_code=status_code, media_type=response.media_type, headers={
+                "last-modified": response.headers["last-modified"],
+                "etag": f'"{hashlib.md5(body, usedforsecurity=False).hexdigest()}"'})
         response.headers["Cache-Control"] = "public, max-age=3600"
         if self.is_not_modified(response.headers, Headers(scope=scope)):
             return NotModifiedResponse(response.headers)
@@ -690,7 +711,8 @@ async def send_command(request: Request):
             with open(config_path()) as f: config = json.load(f)
         except Exception:
             pass
-        base_url = config.get("llm_base_url", "http://localhost:8083/v1")
+        base_url = config.get("llm_base_url", "http://localhost:8083/v1" if not codec_portable.WINDOWS
+                              else "http://localhost:11434/v1")
         model = config.get("llm_model", codec_models.DEFAULT_MODEL)
         # PR-2B (D-15 partial): keychain-aware live read.
         from codec_config import get_llm_api_key as _kc_get_llm
@@ -759,7 +781,7 @@ async def send_command(request: Request):
                 else:
                     # ── Fall back to LLM ──
                     now_str = datetime.now().strftime("%A %B %d, %Y at %H:%M")
-                    sys_msg = {"role": "system", "content": f"You are CODEC Flash, a fast local AI assistant running on the user's Mac. Today is {now_str}. Be concise and direct. Answer in 1-3 sentences max. You DO have memory of this conversation — the chat history is included in these messages. Refer to previous messages naturally when the user asks follow-up questions."}
+                    sys_msg = {"role": "system", "content": for_this_computer(f"You are CODEC Flash, a fast local AI assistant running on the user's Mac. Today is {now_str}. Be concise and direct. Answer in 1-3 sentences max. You DO have memory of this conversation — the chat history is included in these messages. Refer to previous messages naturally when the user asks follow-up questions.")}
                     # Build messages: system + cross-session context + current session
                     # Keep it compact — Flash Chat has max_tokens=300, don't overload context
                     # P-037: never crew results or untrusted rows (codec_memory, for_prompt).
@@ -855,7 +877,7 @@ async def send_command(request: Request):
 async def chat_page():
     chat_path = os.path.join(DASHBOARD_DIR, "codec_chat.html")
     with open(chat_path) as f:
-        return HTMLResponse(f.read(), headers=_NO_CACHE)
+        return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
 
 
 # D1 / SR-42: qchat endpoints + db helper moved to routes/qchat.py.
@@ -869,7 +891,7 @@ async def chat_page():
 async def vibe_page():
     vibe_path = os.path.join(DASHBOARD_DIR, "codec_vibe.html")
     with open(vibe_path) as f:
-        return HTMLResponse(f.read(), headers=_NO_CACHE)
+        return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
 
 # F5 preview + preview_frame: removed (P-089); the Vibe preview is a sandboxed srcdoc frame.
 # F5 run_code → moved to routes/*.py
@@ -916,7 +938,7 @@ async def vibe_page():
 # profession, language preferences, custom instructions) goes through the
 # settings UI, which writes to ~/.codec/prompt_overrides.json (see the
 # /api/prompts endpoint above). That file stays local; this file is shipped.
-from codec_identity import CODEC_CHAT_PROMPT as _BASE_CHAT_PROMPT
+from codec_identity import CODEC_CHAT_PROMPT as _BASE_CHAT_PROMPT, for_this_computer
 
 _DASHBOARD_ADDON = """
 
@@ -1012,7 +1034,7 @@ async def tasks_page():
     html_path = os.path.join(DASHBOARD_DIR, "codec_tasks.html")
     if os.path.exists(html_path):
         with open(html_path) as f:
-            return HTMLResponse(f.read(), headers=_NO_CACHE)
+            return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
     return HTMLResponse("<h1>Tasks page not found</h1>", status_code=500)
 
 # C3 / SR-38: cortex endpoints moved to routes/cortex.py.
@@ -1024,7 +1046,7 @@ async def cortex_page():
     html_path = os.path.join(DASHBOARD_DIR, "codec_cortex.html")
     if os.path.exists(html_path):
         with open(html_path) as f:
-            return HTMLResponse(f.read(), headers=_NO_CACHE)
+            return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
     return HTMLResponse("<h1>CORTEX not found</h1>", status_code=500)
 
 @app.get("/audit")
@@ -1218,22 +1240,25 @@ async def _start_background_services():
     import codec_model_guard  # docs/MODEL-MEMORY-GUARD-DESIGN.md
     _bg_tasks["model_guard"] = asyncio.create_task(codec_model_guard.run_loop(_bg_status["model_guard"]))
     _bg_tasks["watcher"]   = asyncio.create_task(_bg_watcher())
-    _bg_tasks["vision_warmup"] = asyncio.create_task(_warmup_vision())
-    _bg_tasks["vision_keepalive"] = asyncio.create_task(_vision_keepalive())
+    if not codec_portable.WINDOWS:  # no model server of CODEC's own there
+        _bg_tasks["vision_warmup"] = asyncio.create_task(_warmup_vision())
+        _bg_tasks["vision_keepalive"] = asyncio.create_task(_vision_keepalive())
     _bg_tasks["session_cleanup"] = asyncio.create_task(_bg_session_cleanup())
     _bg_tasks["llm_fallback"] = asyncio.create_task(_bg_llm_fallback())
-    import codec_models  # an image job's pause left by a dead dashboard (docs/IMAGE-JOB-MEMORY-DESIGN.md)
-    codec_models.start_pause_recovery()
+    if not codec_portable.WINDOWS:
+        import codec_models  # an image job's pause left by a dead dashboard (docs/IMAGE-JOB-MEMORY-DESIGN.md)
+        codec_models.start_pause_recovery()
     # Voice 02 (docs/CODEC-VOICE-02-DESIGN.md): the clone model is loaded when it is used and dropped after tts_clone.idle_minutes.
     # With idle_minutes 0 it is loaded here, in the background. Asks nothing of the TTS server unless tts_clone is set.
-    try:
-        import threading
-        import codec_tts
-        _bg_tasks["voice_unload"] = asyncio.create_task(codec_tts.unload_loop())
-        if not codec_tts.idle_minutes(codec_tts.load_config()):
-            threading.Thread(target=codec_tts.warm_up, daemon=True, name="tts-clone-warmup").start()
-    except Exception as e:
-        log.warning(f"[STARTUP] Voice warm-up not started (non-critical): {e}")
+    if not codec_portable.WINDOWS:
+        try:
+            import threading
+            import codec_tts
+            _bg_tasks["voice_unload"] = asyncio.create_task(codec_tts.unload_loop())
+            if not codec_tts.idle_minutes(codec_tts.load_config()):
+                threading.Thread(target=codec_tts.warm_up, daemon=True, name="tts-clone-warmup").start()
+        except Exception as e:
+            log.warning(f"[STARTUP] Voice warm-up not started (non-critical): {e}")
     # Load skill registry for Chat tool calling
     try:
         from codec_dispatch import load_skills
@@ -1330,7 +1355,7 @@ def _check_dashboard_start_safety(host: str, dashboard_token: str,
         "Fix one of:\n"
         "  - Set dashboard_host=\"127.0.0.1\" in ~/.codec/config.json (the safe default)\n"
         "  - Set dashboard_token=\"<random-hex>\" in ~/.codec/config.json (bearer auth)\n"
-        "  - Set auth_enabled=true in ~/.codec/config.json (Touch ID / PIN)\n"
+        f"  - Set auth_enabled=true in ~/.codec/config.json ({codec_words.here('Touch ID / PIN')})\n"
         "See docs/audits/PHASE-1-SECURITY.md finding D-7."
     )
 

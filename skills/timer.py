@@ -8,6 +8,16 @@ SKILL_TRIGGERS = ["set a timer", "timer for", "remind me in", "alarm in",
 import subprocess
 import re
 
+import codec_portable
+
+
+def _ring_on_windows(display):
+    import codec_win
+    codec_win.chime(2)
+    codec_win.notify("CODEC", f"Timer: {display} is up!")
+    codec_win.speak(f"Your {display} timer is done.")
+
+
 def run(task, app="", ctx=""):
     low = task.lower()
     seconds = 0
@@ -28,6 +38,13 @@ def run(task, app="", ctx=""):
         display = f"{seconds//60} minutes"
     else:
         display = f"{seconds} seconds"
+
+    if codec_portable.WINDOWS:
+        import threading
+        t = threading.Timer(seconds, _ring_on_windows, (display,))
+        t.daemon = True
+        t.start()
+        return f"Timer set for {display}."
 
     # Open the macOS Clock app and switch to the Timers tab so the user
     # visually sees their timer running. The actual countdown is still

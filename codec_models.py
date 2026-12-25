@@ -111,6 +111,8 @@ def research_model(key: str, cfg: Optional[Dict[str, Any]] = None) -> str:
     when it is in RESEARCH_35B_MODELS, else RESEARCH_MODELS["35b"]. Any other
     key: RESEARCH_MODELS[key] (KeyError when unknown). `cfg` is the config the
     caller already read; None reads config.json."""
+    if codec_portable.WINDOWS and key in RESEARCH_MODELS:
+        return get_active(cfg)  # these are Mac models: there it is the one the owner named
     if key != "35b":
         return RESEARCH_MODELS[key]
     c = cfg if cfg is not None else _load_config()
@@ -154,13 +156,15 @@ _MIN_WEIGHT_BYTES = 500 * 1024 * 1024
 
 def _load_config() -> Dict[str, Any]:
     try:
-        with open(config_path()) as f:
+        with open(config_path(), encoding="utf-8") as f:
             return json.load(f)
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
 
 
 def _friendly(model_id: str) -> str:
+    if codec_portable.WINDOWS:
+        model_id = model_id.replace("\\", "/")  # some servers name a model by its file: C:\models\name.gguf
     return model_id.split("/")[-1].replace("-4bit", "").replace("-", " ")
 
 
@@ -357,6 +361,8 @@ def list_models() -> Dict[str, Any]:
     cfg = _load_config()
     roles = cfg.get("model_roles", {}) if isinstance(cfg.get("model_roles"), dict) else {}
     active = get_active(cfg)
+    if codec_portable.WINDOWS and not cfg.get("llm_model"):
+        active = ""  # the default is a Mac model: nothing is in use there until the owner names one
     models = discover_local()
     allow = _visible_ids(cfg)
     if allow:
@@ -404,7 +410,11 @@ def probe(model_id: str, timeout: float = 240.0,
     entry = codec_cloud_models.entry_for_id(model_id, cfg)
     if entry is not None:
         return codec_cloud_models.probe(entry, timeout=min(timeout, 30.0))
-    url = (base_url or _base_url(cfg)) + "/chat/completions"
+    base = base_url or _base_url(cfg)
+    if codec_portable.WINDOWS and not codec_cloud_models.is_local_url(base):
+        # The owner's own address: asked the way chat asks it, with its key.
+        return codec_cloud_models.probe({"id": model_id, "base_url": base}, timeout=min(timeout, 30.0))
+    url = base + "/chat/completions"
     body = json.dumps({
         "model": model_id,
         "messages": [{"role": "user", "content": "ok"}],
@@ -680,7 +690,7 @@ SERVICES_JSON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 
 
 def _supervisor_kind(cfg: Optional[Dict[str, Any]] = None) -> str:
-    """'pm2' or 'launchd' (codec_supervisor.kind, P-032); 'pm2' when it cannot tell."""
+    """'pm2', 'launchd' or 'windows' (codec_supervisor.kind, P-032); 'pm2' when it cannot tell."""
     try:
         import codec_supervisor
         return codec_supervisor.kind(cfg if cfg is not None else _load_config())
@@ -690,9 +700,13 @@ def _supervisor_kind(cfg: Optional[Dict[str, Any]] = None) -> str:
 
 def restart_for_switch() -> tuple[bool, str]:
     """The restart a model switch asks for. Under PM2 (the Studio, any checkout) it is
-    `restart_server()`, unchanged; where launchd runs the fleet, the model LaunchAgent."""
-    if _supervisor_kind() == "launchd":
+    `restart_server()`, unchanged; where launchd runs the fleet, the model LaunchAgent.
+    On Windows CODEC runs no model server of its own yet, so nothing is restarted."""
+    kind = _supervisor_kind()
+    if kind == "launchd":
         return restart_launchd()
+    if kind == "windows":
+        return False, "windows: CODEC runs no model server of its own there, nothing was restarted"
     return restart_server()
 
 
@@ -959,6 +973,13 @@ def _set_active_unlocked(model_id: str, verify: bool = True) -> Dict[str, Any]:
     if target is not None:
         return _switch_to_cloud(target, previous, verify)
 
+    if (codec_portable.WINDOWS and _supervisor_kind(cfg) == "windows"
+            and (model_id.startswith(_REQUIRED_PREFIX) or is_splash(model_id, cfg))
+            and codec_cloud_models.is_local_url(local_server_model(cfg)[0])):  # a Mac on the network may serve it
+        return {"ok": False, "active": previous,
+                "error": "This model runs only on a Mac: enter the server address and the name of another "
+                         "model in Settings, under Language model."}
+
     # A running Create-image job holds ~35 GB; a local model load next to it
     # overflows memory (docs/CHAT-CREATE-IMAGE-DESIGN.md). Cloud switches pass.
     busy = _image_busy()
@@ -1105,6 +1126,8 @@ def pm2_app_loading(procs: Any, name: str, now: Optional[float] = None) -> bool:
 def _server_loading(cfg: Dict[str, Any]) -> bool:
     """True while the PM2 model server is online but started less than 5 min
     ago: it binds its port only after the model has loaded."""
+    if codec_portable.WINDOWS and _supervisor_kind(cfg) == "windows":
+        return False  # no model server of CODEC's own there
     pm2 = shutil.which("pm2")
     if not pm2:
         return False
@@ -1391,6 +1414,8 @@ def warm_local_model(cfg: Optional[Dict[str, Any]] = None) -> str:
 def local_server_online(cfg: Optional[Dict[str, Any]] = None) -> bool:
     """Is the PM2 model app online? A server that is already off cannot be paused."""
     c = cfg if cfg is not None else _load_config()
+    if codec_portable.WINDOWS and _supervisor_kind(c) == "windows":
+        return False
     return _pm2_pid(_pm2_process_name(c)) is not None
 
 
@@ -1398,10 +1423,14 @@ def pause_local_server(process: Optional[str] = None) -> tuple[bool, str, float]
     """Stop the PM2 model server for an image job, then wait until PM2 reports it
     offline and its port is free (the check of step 1 of restart_server). Returns
     (ok, detail, seconds). Never starts anything and never raises. PM2 only: on
-    launchd (the buyer app) no stop verb is allowed, so it refuses."""
+    launchd (the buyer app) no stop verb is allowed, so it refuses. On Windows CODEC
+    runs no model server of its own."""
     cfg = _load_config()
-    if _supervisor_kind(cfg) == "launchd":
+    kind = _supervisor_kind(cfg)
+    if kind == "launchd":
         return False, "launchd: the model server is never stopped there", 0.0
+    if kind == "windows":
+        return False, "windows: CODEC runs no model server of its own there", 0.0
     name = process or _pm2_process_name(cfg)
     host, port = _host_port(cfg)
     pm2 = shutil.which("pm2")

@@ -42,6 +42,7 @@ from codec_skill_registry import SkillRegistry
 from codec_config import SKILLS_DIR, USER_SKILLS_DIR
 from codec_audit import audit
 import codec_health
+import codec_portable
 
 log = logging.getLogger("codec-autopilot")
 logging.basicConfig(
@@ -115,6 +116,11 @@ def _day_matches(days_spec: str, weekday: int) -> bool:
 
 def _speak(text: str):
     """Best-effort TTS via tts_say skill; falls back to macOS `say`."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        if not codec_win.speak(text[:500]):
+            log.warning("could not speak")
+        return
     try:
         registry = SkillRegistry(SKILLS_DIR, USER_SKILLS_DIR)
         registry.scan()
@@ -196,7 +202,8 @@ def _tick(cfg: dict, state: dict, registry: SkillRegistry):
     try:
         tz = ZoneInfo(tzname) if tzname else None  # None: the Mac's own time zone
     except Exception:
-        tz = timezone.utc
+        # Windows brings no list of time zones: without the package tzdata, this PC's own time.
+        tz = None if codec_portable.WINDOWS else timezone.utc
     now = datetime.now(tz)
     today_key = now.strftime("%Y-%m-%d")
     current_hm = now.strftime("%H:%M")

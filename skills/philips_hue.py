@@ -16,6 +16,8 @@ import re
 
 import requests
 
+import codec_portable
+
 SKILL_NAME = "philips_hue"
 SKILL_DESCRIPTION = "Control Philips Hue lights — on, off, brightness, color, scenes"
 SKILL_MCP_EXPOSE = True
@@ -85,6 +87,13 @@ def _load_config():
 
 
 def _setup_message():
+    register = ("   curl -X POST http://<bridge-ip>/api "
+                "-d '{\"devicetype\":\"codec#device\"}'\n")
+    save = "4. Save both values in ~/.codec/config.json:\n"
+    if codec_portable.WINDOWS:
+        save = "4. Save both values in `%USERPROFILE%\\.codec\\config.json`:\n"
+        register = ("   Invoke-RestMethod -Method Post -Uri http://<bridge-ip>/api "
+                    "-Body '{\"devicetype\":\"codec#device\"}'\n")
     return (
         "Philips Hue is not configured yet. To set it up:\n"
         "\n"
@@ -95,11 +104,10 @@ def _setup_message():
         "2. Press the physical link button on top of your Hue Bridge.\n"
         "\n"
         "3. Within 30 seconds, register a new user:\n"
-        '   curl -X POST http://<bridge-ip>/api '
-        "-d '{\"devicetype\":\"codec#device\"}'\n"
+        f"{register}"
         "   Copy the 'username' value from the response.\n"
         "\n"
-        "4. Save both values in ~/.codec/config.json:\n"
+        f"{save}"
         '   {\n'
         '     "hue_bridge_ip": "<bridge-ip>",\n'
         '     "hue_bridge_username": "<username>"\n'
@@ -121,6 +129,8 @@ def _launchctl_request(method, url, body=None):
     route → '[Errno 65] No route to host'). Proven: pm2-tree processes can't
     reach the bridge; launchctl-asuser ones can. Used only as a fallback after
     the in-process request fails with ConnectionError."""
+    if codec_portable.WINDOWS:
+        raise requests.ConnectionError("the bridge does not answer")
     import os as _os
     import subprocess as _sp
     import sys as _sys

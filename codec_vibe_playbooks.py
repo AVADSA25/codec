@@ -25,6 +25,7 @@ from pathlib import Path
 
 import codec_portable
 import codec_vibe_agent_proto as proto
+import codec_winpaths
 
 SHIPPED_DIR = Path(__file__).resolve().parent / "vibe_playbooks"
 OWNER_DIR = Path(os.path.expanduser("~/.codec/vibe-playbooks"))
@@ -332,6 +333,10 @@ def is_protected(target) -> bool:
     """True when `target` (a path, existing or not) is inside a playbook folder or is the approval file. The agent's
     file tools refuse such a path (codec_vibe_projects.agent_write, agent_delete)."""
     real = os.path.realpath(str(target))
+    if codec_portable.WINDOWS:      # realpath leaves a name that does not exist yet in the letters it was typed in
+        a = codec_winpaths.fold(os.path.realpath(str(APPROVALS_PATH)))
+        return (any(codec_winpaths.under(real, os.path.realpath(str(r))) for r in (OWNER_DIR, SHIPPED_DIR))
+                or (codec_winpaths.fold(real) + ".").startswith(a + "."))
     for root in (OWNER_DIR, SHIPPED_DIR):
         r = os.path.realpath(str(root))
         if real == r or real.startswith(r + os.sep):

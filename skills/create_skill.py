@@ -24,6 +24,8 @@ _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+import codec_portable
+
 log = logging.getLogger("codec")
 
 SKILLS_DIR = os.path.expanduser("~/.codec/skills")
@@ -239,7 +241,8 @@ The skill should: {description}"""
                     type(_tok_err).__name__, _tok_err,
                 )
             review_resp = requests.post(
-                "http://localhost:8090/api/skill/review",
+                "http://127.0.0.1:8090/api/skill/review" if codec_portable.WINDOWS   # "localhost" waits for ::1 first
+                else "http://localhost:8090/api/skill/review",
                 json={"code": code, "filename": f"{skill_name}.py"},
                 headers={"x-internal-token": _ipc_token},
                 timeout=10,

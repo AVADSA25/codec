@@ -11,6 +11,8 @@ SKILL_MCP_EXPOSE = True
 import subprocess
 import json
 
+import codec_portable
+
 _SCRIPT = '''
 tell application "System Events"
     set frontApp to first application process whose frontmost is true
@@ -27,6 +29,12 @@ return appName & "||" & bundleId & "||" & winName
 
 
 def run(task="", app="", ctx=""):
+    if codec_portable.WINDOWS:
+        import codec_win
+        window = codec_win.active_window()
+        if not window:
+            return json.dumps({"error": "no window is in front"})
+        return json.dumps({"app": window["app"], "bundle_id": "", "window_title": window["title"]})
     try:
         r = subprocess.run(["osascript", "-e", _SCRIPT],
                            capture_output=True, text=True, timeout=5)

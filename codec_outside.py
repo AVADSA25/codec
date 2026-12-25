@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import codec_jsonstore
+import codec_portable
 from codec_config_path import config_path
 
 CALLERS_PATH = os.path.expanduser("~/.codec/outside_callers.json")
@@ -68,6 +69,11 @@ class Refused(Exception):
     def __init__(self, code: str, message: str):
         super().__init__(message)
         self.code = code
+
+
+def known_callers() -> List[str]:
+    """The callers the owner may add on this computer. None on Windows: Gate runs on a Mac only."""
+    return [] if codec_portable.WINDOWS else sorted(KNOWN_CALLERS)
 
 
 def enabled() -> bool:
@@ -174,7 +180,7 @@ def _write_key_file(path: str, key: str) -> None:
 def add_caller(name: str) -> str:
     """Make a new key for a known caller, write it once to the file the caller reads (0600)
     and keep only its hash. Adding again replaces the key. Returns the key file's path."""
-    if name not in KNOWN_CALLERS:
+    if name not in known_callers():
         raise Refused("invalid", "unknown caller")
     path = os.path.expanduser(caller_settings(name).get("key_file", ""))
     if not os.path.isabs(path) or os.path.islink(path):

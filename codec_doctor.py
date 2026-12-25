@@ -6,7 +6,8 @@ reports counts, modes, fixed paths and setting names only: never a secret value,
 the name of a file other than the fixed paths it checks. It writes nothing, starts and stops nothing,
 and asks macOS for no permission (every permission read below is one that cannot show a prompt).
 
-Stdlib only, plus codec_health and codec_portable (stdlib too), so it runs from the app bundle and from a checkout alike.
+Stdlib only, plus codec_health, codec_portable and codec_words (stdlib too; on Windows also codec_win_supervisor, for
+the list of services), so it runs from the app bundle and from a checkout alike.
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import codec_portable
+import codec_words
 
 FAIL, WARN, OK, INFO, NA = "FAIL", "WARN", "OK", "INFO", "N/A"
 STATUSES = (FAIL, WARN, INFO, OK, NA)
@@ -56,6 +58,7 @@ VIBE_PORTS = range(5300, 5400)
 PACKAGE_APPS = ("kokoro-82m",)  # python3 -m mlx_audio.server
 ALL_INTERFACES = {"*", "0.0.0.0", "[::]", "::", "[::0]"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+MAC_ONLY = ("zshrc", "permissions")  # checks of files and switches Windows does not have
 
 # What a missing permission breaks (packaging/macos/first_run.py says the same to a new buyer).
 PERMISSIONS = [("screen", "Screen Recording", "ScreenCapture", "reading the screen when you ask"),
@@ -122,7 +125,8 @@ def default_paths(repo: Optional[str] = None) -> Paths:
     home = os.path.expanduser("~")
     return Paths(home=home, codec_dir=os.path.join(home, ".codec"), zshrc=os.path.join(home, ".zshrc"),
                  pm2_home=os.environ.get("PM2_HOME") or os.path.join(home, ".pm2"),
-                 app_logs=os.path.join(home, "Library", "Logs", "CODEC"),
+                 app_logs=(os.path.join(home, ".codec", "logs") if codec_portable.WINDOWS else
+                           os.path.join(home, "Library", "Logs", "CODEC")),
                  repo=repo or os.path.dirname(os.path.abspath(__file__)), health_dir=codec_health.HEALTH_DIR,
                  messages_db=os.path.join(home, "Library", "Messages", "chat.db"))
 
@@ -139,8 +143,10 @@ def _check(cid: str, title: str, status: str, detail: str, fix: str = "", url: s
 
 def _run(cmd: list, timeout: float = 15) -> Optional[str]:
     """A command's standard output, whatever its exit code; None when it cannot run."""
+    # Windows' own programs answer in an old character set: a letter that is not UTF-8 must not end the check.
+    lenient = {"errors": "replace"} if codec_portable.WINDOWS else {}
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, **lenient)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
     return r.stdout or ""
@@ -161,6 +167,22 @@ def _mode(path: str) -> Optional[int]:
         return stat.S_IMODE(os.stat(path).st_mode)
     except OSError:
         return None
+
+
+def _others_can_read(path: str) -> bool:
+    if codec_portable.WINDOWS:  # no file mode there: the rights list says it, for reading and changing alike
+        try:
+            return codec_portable.open_to_others(path)
+        except OSError:
+            return False
+    return bool((_mode(path) or 0) & 0o044)
+
+
+def _rights_fix(what: str) -> str:
+    """Windows' chmod 600."""
+    return (f"In File Explorer, open the folder .codec in your user folder, right-click {what}, choose Properties > "
+            "Security > Advanced, then Disable inheritance, and remove every account except yours, SYSTEM and "
+            "Administrators.")
 
 
 def _shaped(text: str, shapes=DETECT_SHAPES) -> bool:
@@ -219,6 +241,8 @@ def install_kind(repo: str) -> str:
 
 
 def restart_hint(name: str, kind: str) -> str:
+    if codec_portable.WINDOWS:
+        return "Choose Stop CODEC in the Start menu, then open CODEC again."
     if kind == "git":
         return f"pm2 restart {name}"
     if kind == "app":
@@ -258,7 +282,11 @@ def _is_pm2_daemon(pid: int) -> bool:
 def pm2_procs(p: Paths) -> Optional[list]:
     """[{name, pid, status, started, cwd}] from `pm2 jlist`, or None when PM2 is not running here.
     `pm2 jlist` starts a PM2 daemon when none runs, so it is called only when the pid file names PM2's
-    live daemon. Only these five fields are kept: the list also carries each app's environment."""
+    live daemon. Only these five fields are kept: the list also carries each app's environment.
+    On Windows CODEC's own supervisor has the list, in the same shape."""
+    if codec_portable.WINDOWS:
+        import codec_win_supervisor
+        return _entries(codec_win_supervisor.jlist()) or None
     try:
         with open(os.path.join(p.pm2_home, "pm2.pid"), encoding="utf-8") as f:
             pid = int(f.read().strip())
@@ -272,6 +300,10 @@ def pm2_procs(p: Paths) -> Optional[list]:
         raw = json.loads(out or "")
     except ValueError:
         return None
+    return _entries(raw)
+
+
+def _entries(raw: Any) -> list:
     procs = []
     for x in raw if isinstance(raw, list) else []:
         if not isinstance(x, dict):
@@ -327,7 +359,7 @@ def check_config_backups(p: Paths, **_) -> dict:
         if found:
             with_keys += 1
             fields += found
-            if (_mode(path) or 0) & 0o044:
+            if _others_can_read(path):
                 readable += 1
     data = {"files": len(files), "with_keys": with_keys, "readable_by_others": readable,
             "not_json": unreadable, "fields": _names(fields)}
@@ -340,8 +372,10 @@ def check_config_backups(p: Paths, **_) -> dict:
     return _check("config_backups", title, FAIL,
                   f"{with_keys} of {len(files)} old copies hold keys or tokens in plain text "
                   f"({', '.join(data['fields'])}){others}. A copy keeps them on disk after the live settings "
-                  "moved them to the Keychain or changed them.",
-                  fix="List them with ls -la ~/.codec ~/.codec/backups and delete the old config and "
+                  + codec_words.here("moved them to the Keychain or changed them."),
+                  fix="In File Explorer, open the folder .codec in your user folder, then its folder backups, and delete "
+                      "the old config and oauth_state copies you no longer need." if codec_portable.WINDOWS else
+                      "List them with ls -la ~/.codec ~/.codec/backups and delete the old config and "
                       "oauth_state copies you no longer need.", data=data)
 
 
@@ -353,6 +387,13 @@ def check_mcp_servers(p: Paths, **_) -> dict:
         return _check("mcp_servers", title, OK, "Not created yet.")
     data = _read_json(path)
     keys = len(key_fields(data)) if data is not None else 0
+    if codec_portable.WINDOWS:
+        info = {"open_to_others": codec_portable.open_to_others(path), "keys": keys}  # no answer: run() says so
+        if info["open_to_others"]:
+            return _check("mcp_servers", title, FAIL, f"Other accounts on this PC can read or change it. It holds {keys} "
+                          "connector keys, and a changed file can point CODEC at another server.",
+                          fix=_rights_fix("mcp_servers.json"), data=info)
+        return _check("mcp_servers", title, OK, f"Only you can read it; it holds {keys} keys.", data=info)
     info = {"mode": f"{mode:04o}", "keys": keys}
     fix = "chmod 600 ~/.codec/mcp_servers.json"
     if mode & 0o022:
@@ -419,14 +460,14 @@ def _log_counts(folder: str) -> tuple:
         if os.path.islink(full) or not os.path.isfile(full):
             continue
         files += 1
-        if (_mode(full) or 0) & 0o044:
+        if _others_can_read(full):
             readable += 1
     return files, readable
 
 
 def check_logs(p: Paths, **_) -> dict:
     title = "Service logs"
-    pm2_files, pm2_read = _log_counts(os.path.join(p.pm2_home, "logs"))
+    pm2_files, pm2_read = (0, 0) if codec_portable.WINDOWS else _log_counts(os.path.join(p.pm2_home, "logs"))
     app_files, app_read = _log_counts(p.app_logs)
     data = {"pm2_files": pm2_files, "pm2_readable_by_others": pm2_read,
             "app_files": app_files, "app_readable_by_others": app_read}
@@ -435,6 +476,9 @@ def check_logs(p: Paths, **_) -> dict:
     readable, files = pm2_read + app_read, pm2_files + app_files
     if not readable:
         return _check("logs", title, OK, f"Only you can read the {files} log files.", data=data)
+    if codec_portable.WINDOWS:
+        return _check("logs", title, WARN, f"Other accounts on this PC can read {readable} of the {files} log files; "
+                      "logs hold chat text and file paths.", fix=_rights_fix("the folder logs"), data=data)
     fixes = []
     if pm2_read:
         fixes.append("chmod 600 ~/.pm2/logs/*")
@@ -447,8 +491,27 @@ def check_logs(p: Paths, **_) -> dict:
 
 # ── Network ───────────────────────────────────────────────────────────────────
 
+def _netstat_listeners() -> Optional[list]:
+    """`netstat -ano`: protocol, own address, other side, state, pid. The state is a word in the user's language, so a
+    listening socket is known by its other side, which is nobody."""
+    out = _run([os.path.join(os.environ.get("SystemRoot", "C:\\Windows"), "System32", "netstat.exe"), "-ano"], timeout=15)
+    if out is None:
+        return None
+    rows = []
+    for line in out.splitlines():
+        part = line.split()
+        if len(part) < 4 or part[0] != "TCP" or part[2] not in ("0.0.0.0:0", "[::]:0"):
+            continue
+        host, _, port = part[1].rpartition(":")
+        if port.isdigit():
+            rows.append((int(part[-1]) if part[-1].isdigit() else None, host, int(port)))
+    return rows
+
+
 def listeners() -> Optional[list]:
     """[(pid, host, port)] for every listening TCP socket of this user's processes; None without lsof."""
+    if codec_portable.WINDOWS:
+        return _netstat_listeners()
     lsof = shutil.which("lsof") or ("/usr/sbin/lsof" if os.path.exists("/usr/sbin/lsof") else None)
     if not lsof:
         return None
@@ -487,7 +550,8 @@ def check_listeners(p: Paths, cfg: dict, procs: Optional[list], **_) -> dict:
     title = "Listening on every network interface"
     rows = listeners()
     if rows is None:
-        return _check("listeners", title, INFO, "lsof is not available here, so this was not checked.")
+        return _check("listeners", title, INFO, ("Windows' netstat" if codec_portable.WINDOWS else "lsof")
+                      + " is not available here, so this was not checked.")
     ports = codec_ports(cfg)
     names = {x.get("pid"): x.get("name") for x in procs or [] if os.path.realpath(x.get("cwd") or "/") ==
              os.path.realpath(p.repo)}
@@ -496,6 +560,8 @@ def check_listeners(p: Paths, cfg: dict, procs: Optional[list], **_) -> dict:
         if host not in ALL_INTERFACES:
             continue
         label = ports.get(port) or ("Vibe preview" if port in VIBE_PORTS else None) or names.get(pid)
+        if codec_portable.WINDOWS and pid == 4:
+            label = None  # Windows itself: its device search listens on 5357, among the Vibe ports
         if label:
             codec[port] = label
         else:
@@ -552,14 +618,17 @@ def check_code_version(p: Paths, procs: Optional[list], kind: str, cfg: Optional
     title = "Services running the newest code"
     skip = {str((cfg or {}).get("model_pm2_process") or "qwen3.6"), *PACKAGE_APPS}  # not this code
     if kind != "git":
-        return _check("code_version", title, NA, "Not a git checkout: the app updates as a whole.")
+        return _check("code_version", title, NA, "Not a git checkout: "
+                      + ("a newer CODEC comes by downloading it again and running install.ps1."
+                         if codec_portable.WINDOWS else "the app updates as a whole."))
     moved = head_moved(p.repo)
     if moved is None:
         return _check("code_version", title, INFO, "Could not tell when the code last changed (no HEAD reflog).")
     sha, ts = moved
     if procs is None:
-        return _check("code_version", title, INFO, f"PM2 is not running, so the services could not be compared "
-                      f"with the code ({sha}).", data={"head": sha})
+        return _check("code_version", title, INFO, ("CODEC's supervisor" if codec_portable.WINDOWS else "PM2")
+                      + f" is not running, so the services could not be compared with the code ({sha}).",
+                      data={"head": sha})
     here = os.path.realpath(p.repo)
     mine = [x for x in procs if x.get("status") == "online" and x.get("name") not in skip
             and os.path.realpath(x.get("cwd") or "/") == here]
@@ -572,7 +641,7 @@ def check_code_version(p: Paths, procs: Optional[list], kind: str, cfg: Optional
                       f"({sha}).", data=data)
     return _check("code_version", title, WARN, f"{len(old)} of {len(mine)} services started before the code last "
                   f"changed ({sha}), so they still run the older code: {', '.join(old)}.",
-                  fix="pm2 restart " + " ".join(old), data=data)
+                  fix=restart_hint("", kind) if codec_portable.WINDOWS else "pm2 restart " + " ".join(old), data=data)
 
 
 def check_health_beats(p: Paths, procs: Optional[list], kind: str, now: float, **_) -> dict:
@@ -601,18 +670,24 @@ def check_health_beats(p: Paths, procs: Optional[list], kind: str, now: float, *
     if silent:
         return _check("health_beats", title, FAIL, f"{', '.join(silent)} stopped reporting: it may be stuck."
                       + (f" Failing: {', '.join(failing)}." if failing else ""),
-                      fix="; ".join(restart_hint(n, kind) for n in silent) + ", then check its log.", data=data)
+                      fix=restart_hint("", kind) + " If it happens again, read its log in the folder logs inside .codec "
+                      "in your user folder." if codec_portable.WINDOWS else
+                      "; ".join(restart_hint(n, kind) for n in silent) + ", then check its log.", data=data)
     if failing:
         return _check("health_beats", title, WARN, f"{', '.join(failing)} runs but its last rounds failed.",
-                      fix="Check its log (pm2 logs " + failing[0] + ")." if kind == "git" else
+                      fix=f"Read its log, {failing[0]}.log, in the folder logs inside .codec in your user folder."
+                      if codec_portable.WINDOWS else
+                      "Check its log (pm2 logs " + failing[0] + ")." if kind == "git" else
                       "Check its log in ~/Library/Logs/CODEC.", data=data)
     return _check("health_beats", title, OK, f"{len(fine)} services report on time"
                   + (f"; {len(stopped)} stopped." if stopped else "."), data=data)
 
 
 def model_answers(base: str, timeout: float = MODEL_TIMEOUT_S) -> str:
-    """'up', 'refused', 'timeout' or 'error' for GET <base>/models, without any proxy."""
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    """'up', 'refused', 'timeout' or 'error' for GET <base>/models, without any proxy and without a key.
+    On Windows the address may be on the internet, and that one goes through the PC's proxy, as chat does."""
+    direct = [] if codec_portable.WINDOWS and not _on_this_computer(base) else [urllib.request.ProxyHandler({})]
+    opener = urllib.request.build_opener(*direct)
     try:
         with opener.open(base.rstrip("/") + "/models", timeout=timeout):
             return "up"
@@ -631,8 +706,38 @@ def model_answers(base: str, timeout: float = MODEL_TIMEOUT_S) -> str:
         return "error"
 
 
+def _on_this_computer(base: str) -> bool:
+    return (urllib.parse.urlsplit(base).hostname or "").lower() in LOCAL_HOSTS
+
+
+def _model_address(title: str, cfg: dict) -> dict:
+    """The model on Windows: CODEC runs none of its own there yet, so it is Ollama or an address on the internet."""
+    where = "Settings > Language model"
+    base = str(cfg.get("llm_base_url") or "")
+    if not base:
+        return _check("model_server", title, WARN, "No model is set up yet, so chat cannot reply.",
+                      fix=f"Open CODEC's Home page and connect an AI, or fill in {where}.")
+    try:
+        local = _on_this_computer(base)
+    except ValueError:
+        return _check("model_server", title, INFO, "llm_base_url in config.json is not a valid address.")
+    state = model_answers(base)
+    data = {"on_this_pc": local, "answer": state}
+    if state == "up":
+        return _check("model_server", title, OK, "The address of your model answers.", data=data)
+    fix = (f"Start the program that runs your model, for example Ollama. Its address is in {where}." if local else
+           f"Check your internet connection and the address in {where}.")
+    if state == "timeout":
+        return _check("model_server", title, WARN, f"The address of your model gave no answer within {MODEL_TIMEOUT_S} s.",
+                      fix=fix, data=data)
+    return _check("model_server", title, FAIL, "Nothing answers at the address of your model: chat and agents cannot "
+                  "reply.", fix=fix, data=data)
+
+
 def check_model_server(p: Paths, cfg: dict, procs: Optional[list], kind: str, now: float, **_) -> dict:
     title = "Model server"
+    if codec_portable.WINDOWS:
+        return _model_address(title, cfg)
     base = str(cfg.get("llm_base_url") or "http://localhost:8083/v1")
     try:
         u = urllib.parse.urlsplit(base)
@@ -844,7 +949,10 @@ def scrub(obj: Any, home: str) -> Any:
     text = obj
     homes = {h for h in (home, os.path.realpath(home) if home else "") if h and len(h) > 1}
     for h in sorted(homes, key=len, reverse=True):
-        text = text.replace(h, "~")
+        if codec_portable.WINDOWS:  # either slash, one or two of them, any letter case
+            text = re.sub(r"[\\/]+".join(re.escape(part) for part in re.split(r"[\\/]+", h)), "~", text, flags=re.I)
+        else:
+            text = text.replace(h, "~")
     for pat in TOKEN_SHAPES:
         text = pat.sub("<redacted>", text)
     return text
@@ -861,6 +969,8 @@ def run(paths: Optional[Paths] = None, now: Optional[float] = None) -> dict:
     procs = pm2_procs(p) if kind != "app" else None
     checks = []
     for cid, title, fn in CHECKS:
+        if codec_portable.WINDOWS and cid in MAC_ONLY:
+            continue
         try:
             got = fn(p, cfg=cfg, procs=procs, kind=kind, now=now)
             checks += got if isinstance(got, list) else [got]
@@ -872,6 +982,9 @@ def run(paths: Optional[Paths] = None, now: Optional[float] = None) -> dict:
                         "macos": platform.mac_ver()[0] or "", "arch": platform.machine(),
                         "python": platform.python_version()},
               "summary": summary, "checks": checks, "permissions_note": PERMISSIONS_NOTE}
+    if codec_portable.WINDOWS:
+        report["about"]["windows"] = platform.version()
+        report["permissions_note"] = ""
     return scrub(report, p.home)
 
 
@@ -902,8 +1015,8 @@ def build_zip(report: dict, home: str = "") -> bytes:
 
 
 def main(argv: Optional[list] = None) -> int:
-    ap = argparse.ArgumentParser(prog="doctor.py", description="Read-only check of this Mac's CODEC install. "
-                                 "Prints counts and setting names, never a key or a file's contents.")
+    ap = argparse.ArgumentParser(prog="doctor.py", description=codec_words.here("Read-only check of this Mac's CODEC "
+                                 "install. Prints counts and setting names, never a key or a file's contents."))
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     ap.add_argument("--repo", help="the CODEC checkout to compare running services with (default: this one)")
     ap.add_argument("--automation", metavar="BUNDLE_ID", help=argparse.SUPPRESS)  # automation_states' child

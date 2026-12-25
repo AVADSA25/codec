@@ -7,6 +7,8 @@ SKILL_MCP_EXPOSE = True
 import re
 import ctypes
 
+import codec_portable
+
 def run(task, app="", ctx=""):
     t = task.lower()
     if any(w in t for w in ["max", "full", "100"]):
@@ -21,6 +23,13 @@ def run(task, app="", ctx=""):
             level = min(int(nums[0]), 100) / 100
         else:
             level = 0.7
+    if codec_portable.WINDOWS:
+        import codec_win
+        percent = round(level * 100)
+        if codec_win.brightness(percent):
+            return f"Brightness set to {percent}%"
+        return ("The brightness could not be changed. Most outside screens do not let a program do it: "
+                "use the buttons on the screen.")
     try:
         CG = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
         CG.CGMainDisplayID.restype = ctypes.c_uint32

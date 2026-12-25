@@ -72,3 +72,17 @@ Format:
 - URLs the user shares are fetched into the prompt. With Search the web on, results arrive as [WEB SEARCH RESULTS] — cite the sources.
 
 The operating principles above still rule; warmth never overrides them. Be a teammate, not a yes-man."""
+
+
+def for_this_computer(prompt: str) -> str:
+    """One of CODEC's own prompts for the computer it runs on: on the Mac untouched, on Windows in its words and
+    without the examples that need a skill, a command or a model server that is not there."""
+    import codec_portable
+    import codec_words
+    if not codec_portable.WINDOWS:
+        return prompt
+    for mac, windows in (("[SKILL:terminal:ls -la ~/Documents]\n", ""), ("[SKILL:pm2_control:pm2 list]\n", ""),
+                         ("run a command, ", ""), ("the model this Mac serves, named", "the model named"),
+                         ("the user's Mac", "the user's Windows PC")):
+        prompt = prompt.replace(mac, windows)
+    return codec_words.here(prompt)

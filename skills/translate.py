@@ -4,6 +4,7 @@ import shlex
 import subprocess
 
 import codec_applescript
+import codec_portable
 import codec_terminal_text
 
 
@@ -110,13 +111,19 @@ def run(task, app="", ctx=""):
         # "Translation failed." fallback below). codec_llm strips <think>.
         import codec_llm
         import codec_models
+        base_url, model = "http://localhost:8083/v1", codec_models.local_server_model()[1]   # what the server holds (P-057)
+        if codec_portable.WINDOWS:   # no model server of CODEC's own there: what the chat uses
+            cfg = codec_models._load_config()
+            base_url, model = cfg.get("llm_base_url"), cfg.get("llm_model")
+            if not (base_url and model):
+                return "CODEC has no model yet. Enter its server address and its name in Settings, under Language model."
         result = codec_llm.call(
             [
                 {"role": "system", "content": "You are a translator. You ONLY output what is asked. NEVER explain. NEVER add notes."},
                 {"role": "user", "content": prompt + "\n\nText: " + text},
             ],
-            base_url="http://localhost:8083/v1",
-            model=codec_models.local_server_model()[1],   # the model the local server holds (P-057)
+            base_url=base_url,
+            model=model,
             max_tokens=300, temperature=0.3, timeout=30,
         )
         if result:
@@ -136,7 +143,7 @@ def run(task, app="", ctx=""):
                 if literal:
                     body_parts.append(f"  Literal: {literal}")
 
-                if _is_remote_transport():
+                if _is_remote_transport() or codec_portable.WINDOWS:
                     # claude.ai / MCP: return the full translation body
                     # joined with REAL newlines so the LLM sees it as
                     # actual multiline text. No Terminal popup.

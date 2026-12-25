@@ -155,6 +155,11 @@ def build(*, total_gb: Optional[float] = None, resident_gb: Optional[float] = No
           entries: Optional[list] = None) -> dict:
     """What Settings shows: this Mac's memory, the best fit and the others that fit."""
     mem = _memory(total_gb, resident_gb)
+    if probe.unavailable():  # Windows: the same answer with no model in it, and why
+        return {"ram_gb": round(mem["total"], 1), "reserve_gb": mem["reserve"],
+                "margin_gb": mem["margin"], "available_gb": round(max(mem["avail"], 0.0), 1),
+                "ctx": CTX, "active": _active_model(), "active_local": False, "upgrade": False,
+                "best": None, "others": [], "image_busy": "", "unavailable": probe.unavailable()}
     rows = _offered(catalog.all_entries() if entries is None else entries, mem)
     active, local = _active_model(), _local_sizes()
     image_min_free = _image_min_free_gb()
@@ -174,6 +179,8 @@ def build(*, total_gb: Optional[float] = None, resident_gb: Optional[float] = No
 def _check(model_id: str, total_gb: Optional[float] = None,
            resident_gb: Optional[float] = None) -> tuple[Optional[dict], str]:
     """(entry, "") when `model_id` is offered on this Mac, else (None, why not)."""
+    if probe.unavailable():
+        return None, probe.unavailable()
     entry = catalog.find(model_id)
     if entry is None:
         return None, f"Unknown model: {str(model_id)[:80]}"

@@ -14,6 +14,8 @@ import subprocess
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
+import codec_portable
+
 router = APIRouter()
 log = logging.getLogger("codec_dashboard")
 
@@ -42,6 +44,8 @@ async def update_download():
     any download whose signature doesn't match SUPublicEDKey."""
     try:
         import codec_update
+        if codec_portable.WINDOWS:
+            raise ValueError(codec_update.ON_WINDOWS)
         info = await asyncio.to_thread(codec_update.check_for_update)
         if info is None:
             return {"ok": False, "error": "no update available"}

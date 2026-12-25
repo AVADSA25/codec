@@ -8,8 +8,39 @@ SKILL_TRIGGERS = ["volume up", "volume down", "set volume", "mute", "unmute",
 import subprocess
 import re
 
+import codec_portable
+
+
+def _run_on_windows(low):
+    import codec_win
+    no_speaker = "The volume could not be changed. Check that a speaker is connected."
+    if "unmute" in low:
+        return "Unmuted." if codec_win.mute(False) else no_speaker
+    if "mute" in low or "silence" in low:
+        return "Muted." if codec_win.mute(True) else no_speaker
+    up = any(k in low for k in ["volume up", "louder", "turn up the volume", "turn it up"])
+    down = any(k in low for k in ["volume down", "quieter", "turn down the volume", "turn it down"])
+    num = re.search(r'volume\s*(?:to|at)?\s*(\d+)', low)
+    if "max volume" in low or up or down or num:
+        now = codec_win.volume()
+        if now is None:
+            return no_speaker
+        new = 100 if "max volume" in low else now + 15 if up else now - 15 if down else int(num.group(1))
+        new = codec_win.volume(max(0, min(100, new)))
+        if new is None:
+            return no_speaker
+        if not down:
+            codec_win.mute(False)   # as the volume keys of a keyboard do
+        return f"Volume {'up' if up else 'down' if down else 'set'} to {new}%."
+    if "brightness up" in low or "brightness down" in low:
+        return 'Say how bright, for example "set brightness to 70".'
+    return None
+
+
 def run(task, app="", ctx=""):
     low = task.lower()
+    if codec_portable.WINDOWS:
+        return _run_on_windows(low)
     # Volume
     if "mute" in low or "silence" in low:
         subprocess.run(["osascript", "-e", "set volume output volume 0"], timeout=5)

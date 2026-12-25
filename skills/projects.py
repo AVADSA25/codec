@@ -30,6 +30,8 @@ import time
 
 import codec_portable
 import codec_project_index as idx
+import codec_winpaths
+import codec_words
 
 MAX_PROJECTS = 200
 MAX_LIST = 120
@@ -96,7 +98,7 @@ def discover():
     roots, boards = _settings()
     found = []
     for root in roots:
-        for name, path in _dirs(os.path.realpath(os.path.expanduser(root))):
+        for name, path in _dirs(os.path.realpath(codec_winpaths.expand(root))):
             if name.startswith("_"):
                 if name.lower() != "_archive":
                     found += [(sub, sp, name) for sub, sp in _dirs(path)]
@@ -109,7 +111,7 @@ def discover():
     for name, _p, _g in found:
         seen[name.lower()] = seen.get(name.lower(), 0) + 1
     out = [(f"{n} ({g})" if g and seen[n.lower()] > 1 else n, p) for n, p, g in found]
-    out += [(k, os.path.expanduser(v)) for k, v in boards.items()]
+    out += [(k, codec_winpaths.expand(v)) for k, v in boards.items()]
     return sorted(out, key=lambda x: x[0].lower())
 
 
@@ -167,7 +169,8 @@ def summary(text, name=""):
 
 def _home(path):
     h = os.path.expanduser("~")
-    return "~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path
+    short = "~" + path[len(h):] if path == h or path.startswith(h + os.sep) else path
+    return short.replace("\\", "/") if codec_portable.WINDOWS else short
 
 
 def _last_change(path):
@@ -210,6 +213,8 @@ _SEARCH_RE = re.compile(r"\b(?:search|find|look\s+up|where\s+did\s+(?:i|we))\b",
 _ASK_RE = re.compile(r"\b(?:ask\s+my\s+projects|check\s+(?:in\s+)?(?:the\s+)?project)\b", re.I)
 _TELL_RE = re.compile(r"\b(?:tell\s+me\s+about|status\s+of|about\s+the\s+project|project\s+handover)\b", re.I)
 _PATH_RE = re.compile(r"(~?/\S+)")
+# a folder name there often has a space in it, so up to the ".md" of the only files that are read
+_WINDOWS_PATH_RE = re.compile(r"((?:~|\b[a-z]:|(?<![^\s\"'`(]))[\\/](?=\S)(?:.*?\.md(?![\\/\w]|[.:][\w:])|\S*))", re.I)
 _READ_FILLER = {"read", "open", "please", "the", "a", "my", "me", "in", "of", "from", "project", "projects", "file",
                 "part", "show", "codec", "note", "notes", "vault"}
 _SYSTEM = ("Answer the owner's question from the project file excerpts below and nothing else. Use at most 120 "
@@ -224,7 +229,7 @@ def _map(p, notes):
     if not isinstance(path, str) or not path.strip():
         return []
     try:
-        with open(os.path.expanduser(path)) as f:
+        with open(codec_winpaths.expand(path)) as f:
             raw = json.load(f).get("projects")
     except (OSError, ValueError, AttributeError):
         return []
@@ -235,11 +240,11 @@ def _map(p, notes):
         note = e.get("note") if isinstance(e.get("note"), str) else ""
         found = ""
         if note:
-            tries = [note] if note.startswith(("~", "/")) else [os.path.join(n, note) for n in notes]
-            found = next((os.path.expanduser(t) for t in tries if os.path.isfile(os.path.expanduser(t))), "")
+            tries = [note] if note.startswith("~") or os.path.isabs(note) else [os.path.join(n, note) for n in notes]
+            found = next((codec_winpaths.expand(t) for t in tries if os.path.isfile(codec_winpaths.expand(t))), "")
         out.append({"name": e["name"], "titles": _strs(e.get("titles")), "note": found,
-                    "paths": [os.path.realpath(os.path.expanduser(x)) for x in _strs(e.get("paths"))],
-                    "handover": [os.path.expanduser(x) for x in _strs(e.get("handover"))]})
+                    "paths": [os.path.realpath(codec_winpaths.expand(x)) for x in _strs(e.get("paths"))],
+                    "handover": [codec_winpaths.expand(x) for x in _strs(e.get("handover"))]})
     return out
 
 
@@ -326,10 +331,10 @@ def _answer(task, hits, cfg):
     """(why the matches are shown instead, answer). Only the model on this Mac writes an answer."""
     import codec_cloud_models as ccm
     if ccm.active_entry(cfg) is not None:
-        return "Chat is on a cloud model, so the project files stay on this Mac. The matches:", ""
+        return codec_words.here("Chat is on a cloud model, so the project files stay on this Mac. The matches:"), ""
     base = cfg.get("llm_base_url") or ccm.DEFAULT_LOCAL_BASE_URL
     if not ccm.is_local_url(base):
-        return "Chat is not on this Mac's model, so the project files stay here. The matches:", ""
+        return codec_words.here("Chat is not on this Mac's model, so the project files stay here. The matches:"), ""
     model = cfg.get("llm_model") or ""
     if not model:
         import codec_models
@@ -391,7 +396,7 @@ def _read_file(task, projects, mapping, sources, exclude):
     meta = {"kind": "read", "hits": 0, "chunks": 0, "answered_locally": False}
     m = re.search(r"\bpart\s+(\d+)\b", task, re.I)
     part = max(1, int(m.group(1))) if m else 1
-    explicit = _PATH_RE.search(task)
+    explicit = (_WINDOWS_PATH_RE if codec_portable.WINDOWS else _PATH_RE).search(task)
     if explicit:
         path = explicit.group(1)
     else:
@@ -410,9 +415,10 @@ def _read_file(task, projects, mapping, sources, exclude):
             path = _match_file(rest, idx.files_under(_prefixes(folder, entry)))
             if not path:
                 return f"No file like that in {name}.", meta
-    if not idx.readable(path, sources, exclude):
+    # a typed network path is refused as text: a look at it would sign in to that computer
+    if (explicit and codec_portable.WINDOWS and codec_winpaths.problem(path)) or not idx.readable(path, sources, exclude):
         return "That is not a Markdown file in your projects or notes, so CODEC does not read it.", meta
-    real = os.path.realpath(os.path.expanduser(path))
+    real = os.path.realpath(codec_winpaths.expand(path))
     try:
         with open(real, "rb") as f:
             text = f.read(idx.MAX_FILE_BYTES).decode("utf-8", "replace")

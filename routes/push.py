@@ -18,6 +18,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 import codec_push
+import codec_words
 
 router = APIRouter()
 
@@ -67,5 +68,6 @@ def push_types(payload: dict | None = None):
 @router.post("/api/push/test")
 def push_test():
     if not codec_push.enabled():
-        return JSONResponse({"error": "Push is switched off on this Mac (PUSH_ENABLED=false)."}, status_code=409)
+        return JSONResponse({"error": codec_words.here("Push is switched off on this Mac") + " (PUSH_ENABLED=false)."},
+                            status_code=409)
     return codec_push.send("test")  # {"devices", "ok", "failed", "removed"}: counts

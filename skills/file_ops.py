@@ -12,6 +12,10 @@ SKILL_TRIGGERS = [
 import os
 import re
 
+import codec_portable
+import codec_winpaths
+import codec_write_policy
+
 # ── Safety: restricted paths (D-20 closure, PR-2H) ──
 # Mirrors PR-1C's file_write blocking. The pre-PR-2H blocklist used
 # `path.startswith(bp)` on a realpath but OMITTED the ~/.codec/ tree, so a
@@ -32,6 +36,7 @@ _BLOCKED_NAMES = [
     ".aws", ".gcloud", ".kube", "id_rsa", "id_ed25519",
     ".netrc", ".npmrc", ".pypirc", "keychain",
 ]
+_WINDOWS_BLOCKED_NAMES = ["_netrc", ".ppk", "ntuser.dat"]
 _MAX_READ = 10000    # chars
 _MAX_WRITE = 50000   # chars
 
@@ -41,7 +46,8 @@ def _build_blocked_roots():
     macOS system tree + the entire ~/.codec/ state dir + the repo skills/
     dir (hash-pinned in PR-1A; defense in depth here)."""
     roots = []
-    for p in _BLOCKED_SYSTEM_ROOTS:
+    # On Windows /dev would be C:\dev, an ordinary folder. codec_write_policy.blocked_place knows the system folders there.
+    for p in [] if codec_portable.WINDOWS else _BLOCKED_SYSTEM_ROOTS:
         try:
             roots.append(os.path.realpath(p))
         except Exception:
@@ -84,13 +90,17 @@ def _emit_blocked(target_path, requested_path, reason):
         pass
 
 
-def _is_safe_path(path):
+def _is_safe_path(path, folder=False):
     """Reject system paths, the ~/.codec/ tree, repo skills/, and sensitive
     credential filenames. Realpath-resolves the candidate (and its parent,
     for not-yet-existing files) so symlink redirection is caught.
     Emits `file_ops_blocked` on refusal."""
     requested = path
-    expanded = os.path.expanduser(path)
+    refused = codec_write_policy.typed_problem(path, folder=folder)
+    if refused:
+        _emit_blocked(path, requested, refused)
+        return False, refused
+    expanded = codec_winpaths.expand(path)
     # re-audit N10: realpath the FULL path so a symlinked FINAL component
     # resolves to its (blocked) target. The old parent-only realpath let a
     # symlinked basename (x.json -> ~/.codec/oauth_state.json) slip past the
@@ -99,16 +109,23 @@ def _is_safe_path(path):
     try:
         real = os.path.realpath(expanded)
     except Exception:
+        if codec_portable.WINDOWS:
+            _emit_blocked(expanded, requested, "Windows cannot say where this path leads")
+            return False, "Blocked path: Windows cannot say where this path leads."
         real = expanded
+    refused = codec_write_policy.typed_problem(real, folder=True)
+    if refused:  # Windows: a link or a drive letter that leads to a network share
+        _emit_blocked(real, requested, refused)
+        return False, refused
 
-    import codec_write_policy
-    for bp in _BLOCKED_ROOTS_REAL:
+    place = codec_write_policy.blocked_place(real)
+    for bp in _BLOCKED_ROOTS_REAL + ([place] if place else []):
         if codec_write_policy.near(real, bp):  # ~/.CODEC is ~/.codec on a Mac
             reason = f"system/CODEC path ({bp})"
             _emit_blocked(real, requested, reason)
             return False, f"Blocked: {reason}"
     base = os.path.basename(real)
-    for bn in _BLOCKED_NAMES:
+    for bn in _BLOCKED_NAMES + (_WINDOWS_BLOCKED_NAMES if codec_portable.WINDOWS else []):
         if bn in base.lower():
             reason = f"sensitive file ({bn})"
             _emit_blocked(real, requested, reason)
@@ -138,6 +155,9 @@ def _parse_action(task):
 
 def _extract_path(text):
     """Pull a file path from the text."""
+    if codec_portable.WINDOWS:
+        action = _parse_action(text)[0]
+        return codec_write_policy.path_in(text, folder=action == "list", writing=action in ("write", "append"))
     # Try quoted path first
     m = re.search(r'["\']([^"\']+)["\']', text)
     if m:
@@ -169,7 +189,7 @@ def run(task, app="", ctx=""):
 
     if action == "list":
         dirpath = path or os.path.expanduser("~")
-        safe, reason = _is_safe_path(dirpath)
+        safe, reason = _is_safe_path(dirpath, folder=True)
         if not safe:
             return reason
         if not os.path.isdir(dirpath):
@@ -199,7 +219,7 @@ def run(task, app="", ctx=""):
     # re-audit N4/N10: operate on the realpath-resolved target (the same path
     # _is_safe_path validated) so a symlinked final component can't redirect the
     # read/write between check and open.
-    target = os.path.realpath(os.path.expanduser(path))
+    target = os.path.realpath(codec_winpaths.expand(path))
 
     if action == "read":
         if not os.path.exists(target):
@@ -218,17 +238,28 @@ def run(task, app="", ctx=""):
             return f"Error reading {path}: {e}"
 
     if action in ("write", "append"):
-        import codec_write_policy
         if codec_write_policy.in_project(target):
             _emit_blocked(target, path, "inside a project folder or CODEC's own folder")
             return codec_write_policy.PROJECT_REFUSAL
+        if codec_portable.WINDOWS:  # only where every AI write goes, and in the folder Project mode works in
+            from codec_agent_plan import _project_root
+            ok, reason = codec_write_policy.check_write(target, also=[str(_project_root())])
+            if not ok:
+                _emit_blocked(target, path, reason)
+                return reason
         content = _extract_content(task)
         if not content:
+            if codec_portable.WINDOWS:
+                return "No content provided. Use: write file '~/Documents/note.txt' content: your text here"
             return "No content provided. Use: write file '/path' content: your text here"
         # Convert literal \n escape sequences to real newlines.
         # LLMs sometimes write the two-character sequence backslash-n instead of
         # an actual newline character. Normalise both forms.
-        if '\\n' in content:
+        if codec_portable.WINDOWS:  # but not the ones in C:\Program Files\nodejs: a small letter follows there
+            folder = r"\\(?!n(?![a-z]))(?:[^\s\\.]+(?: [^\s\\.]+)+(?=\\)|[^\s\\]*)"
+            kept = rf"(?:(?<!\w)|(?<=\\n))(?:[A-Za-z]:|~)(?:{folder})+"
+            content = re.sub(rf"({kept})|\\n", lambda m: m[1] or "\n", content)
+        elif '\\n' in content:
             content = content.replace('\\n', '\n')
         if len(content) > _MAX_WRITE:
             return f"Content too large ({len(content):,} chars). Max {_MAX_WRITE:,}."
@@ -241,7 +272,7 @@ def run(task, app="", ctx=""):
                 return f"Cannot create directory {parent}: {e}"
         try:
             mode = "a" if action == "append" else "w"
-            with open(target, mode, encoding="utf-8") as f:
+            with open(target, mode, encoding="utf-8", newline="") as f:
                 f.write(content)
             verb = "Appended to" if action == "append" else "Written to"
             return f"{verb} {path} ({len(content)} chars)"

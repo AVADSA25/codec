@@ -62,7 +62,7 @@ class Spoken:
 
 def load_config() -> dict:
     try:
-        with open(config_path()) as f:
+        with open(config_path(), encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):

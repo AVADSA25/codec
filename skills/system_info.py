@@ -2,6 +2,8 @@
 import os
 import re
 
+import codec_portable
+
 SKILL_NAME = "system"
 SKILL_DESCRIPTION = "Quick system information (CPU, memory, disk, uptime)"
 SKILL_MCP_EXPOSE = True
@@ -57,8 +59,33 @@ def _memory_line(vm_stat_out, memsize_out):
     return f"Memory: {_size(used, 2**30)} used of {_size(total, 2**30)}"
 
 
+def _run_on_windows():
+    import shutil
+
+    import codec_win
+    parts = []
+    minutes = int(codec_win.uptime_seconds() // 60)
+    if minutes:
+        parts.append(f"Uptime: {minutes // 1440}d {minutes // 60 % 24}h {minutes % 60}m")
+    used, total = codec_win.memory()
+    if total:
+        parts.append(f"Memory: {_size(used, 2**30)} used of {_size(total, 2**30)}")
+    try:
+        disk = shutil.disk_usage(os.path.expanduser("~"))   # 2**30: as File Explorer counts
+        parts.append(f"Disk: {_size(disk.used, 2**30)} used of {_size(disk.total, 2**30)} "
+                     f"({disk.used * 100 // disk.total}% full)")
+    except (OSError, ZeroDivisionError):
+        pass
+    busy = codec_win.cpu_percent()
+    if busy is not None:
+        parts.append(f"CPU: {busy:.0f}%")
+    return " | ".join(parts) if parts else "Couldn't get system info."
+
+
 def run(task, app="", ctx=""):
     """Get system stats"""
+    if codec_portable.WINDOWS:
+        return _run_on_windows()
     import subprocess
     parts = []
     try:

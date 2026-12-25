@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 import requests
 
 import codec_portable
+import codec_words
 # Audit emits route through codec_audit.log_event (real adapter, not no-op)
 # per docs/PHASE1-STEP1-DESIGN.md.
 from codec_audit import log_event
@@ -160,6 +161,10 @@ def _notify(title, body, status="success", schedule_id=None):
         log.warning(f"  Failed to save notification: {e}")
     # 2. macOS notification
     mac_body = "Report ready — tap to view" if doc_url else body[:120]
+    if codec_portable.WINDOWS:
+        import codec_win
+        codec_win.notify(f"CODEC: {title}", "The report is ready. Open CODEC to read it." if doc_url else mac_body)
+        return
     try:
         import codec_applescript
         _sp.run(["osascript", "-e", codec_applescript.notification_script(
@@ -649,25 +654,27 @@ def _run_prompt(sched: dict, context: str = ""):
     user = str(sched.get("prompt") or "")
     if context:
         user += "\n\n" + context
+    model_name = "The model" if codec_portable.WINDOWS else "The local model"  # there it can be a public address
     try:
         answer = codec_llm.call(
-            [{"role": "system", "content": "You are CODEC, running a scheduled task for the owner on their Mac. "
-                                          "Answer directly and completely, with no preamble."},
+            [{"role": "system", "content": codec_words.here("You are CODEC, running a scheduled task for the owner on their Mac. ")
+                                          + "Answer directly and completely, with no preamble."},
              {"role": "user", "content": user}],
             base_url=config.get("llm_base_url", "http://localhost:8083/v1"),
             model=codec_models.resolve("chat", config),
             api_key=get_llm_api_key() or "", max_tokens=4000, temperature=0.4, timeout=300,
             extra_kwargs=config.get("llm_kwargs") or {}, raise_on_error=True)
     except Exception as e:
-        return False, f"The local model did not answer: {e}"
+        return False, f"{model_name} did not answer: {e}"
     answer = re.sub(r"<think>[\s\S]*?</think>", "", str(answer or "")).strip()
-    return (True, answer) if answer else (False, "The local model returned an empty answer.")
+    return (True, answer) if answer else (False, f"{model_name} returned an empty answer.")
 
 
 def _run_skill_job(sched: dict):
     name = str(sched.get("skill") or "")
     if not schedulable_skill(name):
-        return False, f"'{name}' cannot run on a schedule (it changes things on the Mac or needs you each time)."
+        return False, f"'{name}' cannot run on a schedule " + codec_words.here(
+            "(it changes things on the Mac or needs you each time).")
     try:
         from codec_dispatch import run_skill
         result = run_skill({"name": name}, str(sched.get("task") or ""), app="CODEC Schedule")
@@ -709,6 +716,11 @@ def _speak_on_mac(text: str) -> None:
     cut = max(words.rfind(". "), words.rfind("! "), words.rfind("? "))
     words = words[:cut + 1] if cut > 200 else words
     if not words:
+        return
+    if codec_portable.WINDOWS:
+        import codec_win
+        if not codec_win.speak(words):
+            log.warning("  Speaking the result did not work")
         return
     import subprocess
     import tempfile

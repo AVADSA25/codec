@@ -22,6 +22,8 @@ import subprocess
 import sys
 
 import codec_fence
+import codec_portable
+import codec_words
 
 log = logging.getLogger("codec_runtime_context")
 
@@ -75,6 +77,11 @@ def _product_name() -> str:
 
 
 def _probe_hardware() -> str:
+    if codec_portable.WINDOWS:
+        import codec_win
+        pc, total = codec_win.computer(), codec_win.memory()[1]
+        memory = f"{round(total / 2 ** 30)} GB memory" if total > 0 else ""
+        return ", ".join(p for p in (pc.get("model"), pc.get("processor"), memory) if p)
     if sys.platform != "darwin":
         return ""
     name = _product_name() or _sysctl("hw.model")
@@ -155,17 +162,21 @@ def chat_block(ctx: dict) -> tuple[str, int]:
     except (TypeError, ValueError):
         skills = 0
     if hw:
-        head.append(f"Hardware: {hw} (read from this Mac).")
+        head.append(f"Hardware: {hw} " + codec_words.here("(read from this Mac)."))
     if skills > 0:
         head.append(f"Skills: {skills} installed and switched on.")
     model = " ".join(str(ctx.get("model") or "").split())
     if model:
         if ctx.get("model_cloud"):
             head.append(f"Model answering: {model} (cloud, chosen in Settings).")
+        elif codec_portable.WINDOWS:  # an address of the user's own or Ollama: maybe not on this PC
+            head.append(f"Model answering: {model} (at the model address set in CODEC).")
         else:
             head.append(f"Model answering: {model} (local, on this Mac).")
     if head:
-        parts.append("## This Mac\n" + "\n".join(head))
+        if codec_portable.WINDOWS:
+            head.insert(0, "System: Windows 11, not macOS.")
+        parts.append(codec_words.here("## This Mac\n") + "\n".join(head))
     about = str(ctx.get("about_me") or "").strip()
     if about:
         if len(about) > CHAT_ABOUT_MAX_CHARS:

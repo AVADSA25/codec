@@ -15,12 +15,16 @@ secrets masked; a save merges and never deletes a key.
 """
 from __future__ import annotations
 
+import asyncio
 import json
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 import codec_hotkeys
+import codec_portable
+import codec_words
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 router = APIRouter()
@@ -37,6 +41,31 @@ def _mask_sensitive(value: str) -> str:
 
 # Fields that contain secrets and must be masked in GET responses
 _SENSITIVE_FIELDS = {"llm_api_key", "dashboard_token", "auth_pin_hash"}
+
+
+def _hide(value, name: str = ""):
+    """`value` for the Advanced editor: every text whose setting is named like a secret, at any depth, masked."""
+    if isinstance(value, dict):
+        return {k: _hide(v, k) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_hide(v, name) for v in value]
+    secret = isinstance(value, str) and (name in _SENSITIVE_FIELDS or _secret_name(name))
+    return _mask_sensitive(value) if secret else value
+
+
+def _secret_name(name) -> bool:
+    from codec_doctor import _NOT_SECRET_NAME, _SECRET_NAME
+    name = str(name)
+    return name == "license_key" or bool(_SECRET_NAME.search(name) and not _NOT_SECRET_NAME.search(name))
+
+
+def _unhide(edited, saved, name: str = ""):
+    """What the editor sent back, with each secret it left masked as it is saved."""
+    if isinstance(edited, dict) and isinstance(saved, dict):
+        return {k: _unhide(v, saved.get(k), k) for k, v in edited.items()}
+    if isinstance(edited, list) and isinstance(saved, list) and len(edited) == len(saved):
+        return [_unhide(e, s, name) for e, s in zip(edited, saved)]
+    return saved if edited == _hide(saved, name) else edited
 
 # Validation rules: field -> (type, required, extra_checks)
 # extra_checks is a callable returning (ok, error_msg)
@@ -171,8 +200,11 @@ def _login_key_refusal(request, changes: dict, current: dict):
     if never:
         return JSONResponse({"error": f"{never[0]} is not set through the config page."},
                             status_code=403)
+    if codec_portable.WINDOWS and "auth_enabled" in keys and changes["auth_enabled"] and not current.get("auth_pin_hash"):
+        return JSONResponse({"error": "No PIN is set, so nobody could log in. Run CODEC's setup again and choose one "
+                             "(README, under Windows, has the line to run)."}, status_code=409)
     if keys and _is_remote_request(request):
-        return JSONResponse({"error": "Login settings can be changed only on this Mac.",
+        return JSONResponse({"error": codec_words.here("Login settings can be changed only on this Mac."),
                              "fields": sorted(keys)}, status_code=403)
     return None
 
@@ -233,6 +265,26 @@ def _save(change):
         return None, JSONResponse({"error": str(e)}, status_code=409)
 
 
+def _server(url) -> tuple:
+    parts = urlsplit(url.strip() if isinstance(url, str) else "")
+    return parts.scheme.lower(), parts.netloc.lower()
+
+
+def _part_with_key(config: dict, changes: dict) -> bool:
+    """The stored model key goes to the server it was given for and to no other one: when the address names another
+    server the key is removed before the new address is saved. True when a key was removed."""
+    if "llm_base_url" not in changes or _server(changes["llm_base_url"]) == _server(config.get("llm_base_url")):
+        return False
+    import codec_setup
+    had_key = bool(config.get("llm_api_key") or codec_setup.get_key())
+    if codec_setup._store_key(""):
+        raise _NotSaved(JSONResponse({"error": codec_setup._KEY_NOT_REMOVED_WINDOWS if codec_portable.WINDOWS
+                                      else codec_setup._KEY_NOT_REMOVED}, status_code=409))
+    if config.get("llm_api_key"):
+        config["llm_api_key"] = ""
+    return had_key
+
+
 def _hotkey_clash(changes: dict, config: dict) -> list:
     """P-029: refuse a save that would give two hotkeys the same key."""
     if not any(k in changes for k in codec_hotkeys.FIELDS):
@@ -264,22 +316,31 @@ def _validate_config_updates(flat: dict) -> list:
     return errors
 
 
+# What a setting nobody saved means on Windows: CODEC runs no model, speech or wake word server there yet.
+_WINDOWS_DEFAULTS = {"llm_provider": "ollama", "llm_base_url": "http://localhost:11434/v1", "vision_base_url": "",
+                     "tts_engine": "disabled", "tts_url": "", "stt_engine": "disabled", "stt_url": "",
+                     "wake_word_enabled": False}
+
+
 @router.get("/api/config")
 async def get_config():
     """Return full editable config for Settings UI (sensitive fields masked)."""
+    import codec_setup
     config = {}
     try:
         with open(config_path()) as f:
             config = json.load(f)
     except Exception:
         pass
+    if codec_portable.WINDOWS:
+        config = {**_WINDOWS_DEFAULTS, **config}
     # Group into sections for the UI
     result = {
         "llm": {
             "llm_provider": config.get("llm_provider", "mlx"),
             "llm_model": config.get("llm_model", ""),
             "llm_base_url": config.get("llm_base_url", "http://localhost:8083/v1"),
-            "llm_api_key": config.get("llm_api_key", ""),
+            "llm_api_key": config.get("llm_api_key") or await asyncio.to_thread(codec_setup.get_key),
             "streaming": config.get("streaming", True),
         },
         "vision": {
@@ -338,6 +399,7 @@ async def update_config(request: Request):
         updates = await request.json()
         if not isinstance(updates, dict):
             return JSONResponse({"error": "JSON object expected"}, status_code=400)
+        import codec_setup
         # Flatten the old grouped sections for validation and merge; P2.10's
         # nested blocks are merged into their own block instead.
         flat, nested = {}, {}
@@ -347,6 +409,14 @@ async def update_config(request: Request):
             elif isinstance(section_vals, dict):
                 for k, v in section_vals.items():
                     flat[k] = v
+        # The model key is stored like every other secret, never in config.json. A masked one is not a new one.
+        new_key = flat.pop("llm_api_key", None)
+        if isinstance(new_key, str) and new_key.startswith("*"):
+            new_key = None
+        if new_key is not None:
+            if not isinstance(new_key, str) or not (new_key.strip().isascii() and new_key.strip().isprintable()):
+                return JSONResponse({"error": codec_setup._BAD_KEY}, status_code=422)
+        moved = []
 
         def _apply(config):  # runs under the config lock, on the file as it is now
             refusal = _login_key_refusal(request, flat, config)
@@ -362,6 +432,11 @@ async def update_config(request: Request):
             if errors:
                 raise _NotSaved(JSONResponse({"error": "Validation failed", "details": errors},
                                              status_code=422))
+
+            if _part_with_key(config, flat):
+                moved.append(True)
+            if new_key is not None and config.get("llm_api_key"):
+                config["llm_api_key"] = ""
 
             # Merge validated values, skipping masked sensitive fields
             changed = []
@@ -380,8 +455,14 @@ async def update_config(request: Request):
         changed_keys, not_saved = _save(_apply)
         if not_saved is not None:
             return not_saved
+        if new_key is not None:
+            problem = await asyncio.to_thread(codec_setup._store_key, new_key.strip())
+            if problem:
+                return JSONResponse({"error": problem}, status_code=409)
+            changed_keys.append("llm_api_key")
         return {
             "saved": True,
+            "key_removed": bool(moved) and not new_key,
             "message": f"Configuration saved successfully ({len(changed_keys)} field(s) updated).",
             "updated_fields": changed_keys,
         }
@@ -391,18 +472,10 @@ async def update_config(request: Request):
         return JSONResponse({"error": str(e)}, status_code=500)
 
 
-def _masked_config(config: dict) -> dict:
-    out = dict(config)
-    for key in _SENSITIVE_FIELDS:
-        if isinstance(out.get(key), str) and out[key]:
-            out[key] = _mask_sensitive(out[key])
-    return out
-
-
 @router.get("/api/config/raw")
 async def get_config_raw():
     """P2.10 Advanced editor: the whole config.json, secrets masked."""
-    return {"config": _masked_config(_read_config()), "read_only": sorted(_RAW_READ_ONLY)}
+    return {"config": _hide(_read_config()), "read_only": sorted(_RAW_READ_ONLY)}
 
 
 @router.put("/api/config/raw")
@@ -421,7 +494,8 @@ async def put_config_raw(request: Request):
         refusal = _login_key_refusal(request, edited, config)
         if refusal is not None:
             raise _NotSaved(refusal)
-        changes = {k: v for k, v in edited.items() if k not in _RAW_READ_ONLY and config.get(k) != v}
+        sent = _unhide(edited, config)
+        changes = {k: v for k, v in sent.items() if k not in _RAW_READ_ONLY and config.get(k) != v}
         errors = _validate_config_updates({k: v for k, v in changes.items() if k not in NESTED_BLOCKS})
         for block in NESTED_BLOCKS:
             if block in changes:
@@ -431,6 +505,7 @@ async def put_config_raw(request: Request):
         if errors:
             raise _NotSaved(JSONResponse({"error": "Validation failed", "details": errors},
                                          status_code=422))
+        _part_with_key(config, changes)
         config.update(changes)
         return changes
 

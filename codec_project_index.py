@@ -15,6 +15,7 @@ import time
 from datetime import date
 
 import codec_portable
+import codec_winpaths
 from codec_jsonstore import lock_fd
 
 MAX_FILE_BYTES = 512 * 1024
@@ -87,7 +88,7 @@ def walk(sources, exclude=()):
     ex = {e.lower() for e in exclude if isinstance(e, str)}
     seen = set()
     for project, src, kind in sources:
-        top = os.path.realpath(os.path.expanduser(src))
+        top = os.path.realpath(codec_winpaths.expand(src))
         if os.path.isfile(top):
             if top not in seen and _md_name_ok(os.path.basename(top), ex):
                 seen.add(top)
@@ -108,14 +109,14 @@ def readable(path, sources, exclude=()):
     """True when `path` is a Markdown file the index would read: inside a source, nothing hidden, excluded,
     secret-looking or a git worktree on the way, at most MAX_FILE_BYTES."""
     ex = {e.lower() for e in exclude if isinstance(e, str)}
-    real = os.path.realpath(os.path.expanduser(path))
+    real = os.path.realpath(codec_winpaths.expand(path))
     try:
         if not os.path.isfile(real) or os.path.getsize(real) > MAX_FILE_BYTES:
             return False
     except OSError:
         return False
     for _p, src, _k in sources:
-        top = os.path.realpath(os.path.expanduser(src))
+        top = os.path.realpath(codec_winpaths.expand(src))
         if real == top:
             return _md_name_ok(os.path.basename(real), ex)
         if real.startswith(top + os.sep):

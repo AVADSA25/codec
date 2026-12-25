@@ -23,6 +23,9 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
+import codec_portable
+import codec_words
+
 router = APIRouter()
 
 CODEC_DIR = os.path.expanduser("~/.codec")
@@ -149,19 +152,21 @@ def google_status(request: Request):
 def google_reconnect(request: Request):
     from routes._shared import _is_remote_request
     if _is_remote_request(request):
-        return JSONResponse({"error": "Reconnect works only on the Mac itself: Google's sign-in comes back to the Mac."},
-                            status_code=403)
+        return JSONResponse({"error": codec_words.here(
+            "Reconnect works only on the Mac itself: Google's sign-in comes back to the Mac.")}, status_code=403)
     with _REAUTH_LOCK:
         if _reauth_running():
-            return JSONResponse({"error": "A Google sign-in is already open on the Mac."}, status_code=409)
+            return JSONResponse({"error": codec_words.here("A Google sign-in is already open on the Mac.")}, status_code=409)
         if not os.path.exists(GOOGLE_CREDS):
-            return JSONResponse({"error": "There is no Google client file (~/.codec/google_credentials.json)."},
+            return JSONResponse({"error": "There is no Google client file (google_credentials.json, in the folder .codec "
+                                          "in your user folder)." if codec_portable.WINDOWS else
+                                          "There is no Google client file (~/.codec/google_credentials.json)."},
                                 status_code=409)
         _REAUTH["proc"] = subprocess.Popen([sys.executable, REAUTH_SCRIPT], cwd=REPO, stdin=subprocess.DEVNULL,
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                            start_new_session=True)
         _REAUTH["started"] = time.time()
-    _audit("google_reconnect_started", "Google sign-in opened on the Mac")
+    _audit("google_reconnect_started", codec_words.here("Google sign-in opened on the Mac"))
     return {"started": True}
 
 
@@ -232,11 +237,16 @@ async def revoke_app(request: Request):
 
 def pm2_status() -> dict:
     """{process name: status}; nothing else from PM2's list (it carries environments). On a Mac that
-    runs CODEC as LaunchAgents, launchd's list in the same shape (P-032, codec_supervisor)."""
+    runs CODEC as LaunchAgents, launchd's list in the same shape (P-032, codec_supervisor); on Windows the
+    list of CODEC's own supervisor."""
     try:
         import codec_supervisor
-        if codec_supervisor.kind() == "launchd":
+        kind = codec_supervisor.kind()
+        if kind == "launchd":
             procs = codec_supervisor.launchd_jlist()
+        elif kind == "windows":
+            import codec_win_supervisor
+            procs = codec_win_supervisor.jlist()
         else:
             r = subprocess.run([PM2, "jlist"], capture_output=True, timeout=5)
             procs = json.loads(r.stdout or b"[]")
@@ -305,6 +315,8 @@ def imessage_running(pm2_state):
 @router.get("/api/connections/bridges")
 def bridges():
     cfg = _config()
+    if codec_portable.WINDOWS:
+        cfg["imessage"] = {"enabled": False}  # Messages is a Mac program: nothing to show or to test
     pm2 = pm2_status()
     tg = cfg.get("telegram") or {}
     im = cfg.get("imessage") or {}
@@ -355,6 +367,8 @@ async def bridge_test(request: Request):
         if not token or not chats:
             return JSONResponse({"error": "Telegram has no bot token or no chat to send to."}, status_code=409)
         sent = await run_in_threadpool(send_telegram, token, chats[0], TEST_LINE)
+    elif bridge == "imessage" and codec_portable.WINDOWS:
+        return JSONResponse({"error": "iMessage works only on a Mac."}, status_code=409)
     elif bridge == "imessage":
         handles, idx = _imessage_handles(cfg), body.get("to", 0)
         if not handles:
@@ -385,6 +399,8 @@ PERMISSIONS_NOTE = ("These are the dashboard's own permissions: it runs Chat's s
 
 @router.get("/api/connections/permissions")
 def permissions():
+    if codec_portable.WINDOWS:
+        return {"items": [], "note": ""}  # these switches are macOS's
     import codec_doctor  # Microphone and Automation: reads that never prompt (P-022)
     from routes.skills_page import accessibility_ok, screen_recording_ok
     auto = codec_doctor.automation_states()

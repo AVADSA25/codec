@@ -16,6 +16,7 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+from codec_identity import for_this_computer
 from routes._shared import DASHBOARD_DIR
 
 router = APIRouter()
@@ -52,7 +53,7 @@ def _get_all_prompts():
             "label": "CODEC Identity (Base)",
             "description": "Core identity shared by all interfaces — who CODEC is, personality, memory rules",
             "file": "codec_identity.py",
-            "default": CODEC_IDENTITY.strip(),
+            "default": for_this_computer(CODEC_IDENTITY).strip(),
         }
     except Exception:
         pass
@@ -64,7 +65,7 @@ def _get_all_prompts():
             "label": "Voice Mode",
             "description": "Real-time voice calls — spoken output rules, concise answers, TTS formatting",
             "file": "codec_voice.py",
-            "default": CODEC_VOICE_PROMPT.strip(),
+            "default": for_this_computer(CODEC_VOICE_PROMPT).strip(),
         }
     except Exception:
         pass
@@ -77,7 +78,7 @@ def _get_all_prompts():
             "label": "Chat Mode",
             "description": "Web chat interface — skill awareness, tool calling, personality",
             "file": "codec_dashboard.py",
-            "default": CHAT_SYSTEM_PROMPT.strip(),
+            "default": for_this_computer(CHAT_SYSTEM_PROMPT).strip(),
         }
     except Exception:
         pass

@@ -10,6 +10,7 @@ import signal
 import re
 import base64
 import codec_paste
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 if __name__ == "__main__":
     signal.signal(signal.SIGINT, lambda *a: None)
@@ -48,6 +49,8 @@ def claim_draft():
     on one volume, so exactly one watcher gets the task and the other finds nothing.
     The claimed copy is read (again for up to 2 s while the writer's open handle
     still fills it) and then deleted."""
+    if codec_portable.WINDOWS:
+        return None  # a draft needs the screen, the clipboard and the paste key: not there yet
     claimed = f"{TASK_FILE}.claimed-{os.getpid()}-{os.urandom(4).hex()}"
     try:
         os.rename(TASK_FILE, claimed)
@@ -196,6 +199,9 @@ def paste_text(text):
     codec_paste.paste_clipboard(settle=0.08)
 
 def handle_draft(task, ctx, app):
+    if codec_portable.WINDOWS:
+        print("[Watcher] Drafts are not available on Windows yet.")
+        return
     print(f"[Watcher] Drafting: {task[:60]}")
     subprocess.run(["osascript", "-e",
         'display notification "Drafting..." with title "CODEC"'],
@@ -276,6 +282,8 @@ def handle_draft(task, ctx, app):
     speak("Draft pasted.")
 
 if __name__ == "__main__":
+    if codec_portable.WINDOWS:
+        raise SystemExit("Drafts are not available on Windows yet.")
     print("[CODEC Watcher v2.1] Running. Screenshot Vision for context.")
     while True:
         if os.path.exists(TASK_FILE):

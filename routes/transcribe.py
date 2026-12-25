@@ -18,7 +18,9 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile
 
 import codec_models
+import codec_portable
 from codec_voice_filters import discard_reason
+from routes.tts import SPEECH_NOT_ON_WINDOWS
 
 router = APIRouter()
 log = logging.getLogger("codec_dashboard")
@@ -59,6 +61,8 @@ async def _whisper(audio: bytes, filename: str, content_type: str) -> httpx.Resp
 
 @router.post("/api/transcribe")
 async def transcribe(request: Request):
+    if codec_portable.WINDOWS:
+        return _error(SPEECH_NOT_ON_WINDOWS, 503)
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > _BODY_LIMIT:
         return _error("The recording is too long. Keep dictation under two minutes.", 413)

@@ -24,6 +24,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 import codec_jsonstore
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 log = logging.getLogger("codec_briefing")
@@ -94,6 +95,8 @@ def update(body: Dict[str, Any]) -> Dict[str, Any]:
 
 # ── waiting while busy ────────────────────────────────────────────────────────
 def _free_gb() -> Optional[float]:
+    if codec_portable.WINDOWS:
+        return None  # no model or voice server runs beside CODEC there, and a small PC never has MIN_FREE_GB left
     try:
         out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
     except Exception:
@@ -285,7 +288,10 @@ def speak(script: str) -> str:
     _SPEAKING["stop"].clear()
     _SPEAKING["on"] = True
     try:
-        if os.path.exists(CHIME):
+        if codec_portable.WINDOWS:
+            import codec_win
+            codec_win.chime()
+        elif os.path.exists(CHIME):
             why = _play(CHIME, audit_path, audit_offset)
             if why:
                 return why
@@ -295,6 +301,10 @@ def speak(script: str) -> str:
             why = _should_stop(audit_path, audit_offset)
             if why:
                 return why
+            if codec_portable.WINDOWS:
+                if not codec_win.speak(sentence.strip()):
+                    return "no voice"
+                continue
             audio = _tts(sentence.strip())
             if not audio:
                 continue

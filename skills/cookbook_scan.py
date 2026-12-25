@@ -15,6 +15,10 @@ SKILL_MCP_EXPOSE = True  # read-only, safe to expose
 
 
 def run(task, app="", ctx=""):
+    if probe.unavailable():  # Windows: what the computer has, without the Mac's model servers
+        total, free = (gb * 1e9 / 2 ** 30 for gb in (probe.unified_total_gb(), probe.vm_free_gb()))  # as Windows counts
+        memory = f"{total:.1f} GB of memory, {free:.1f} GB free" if total else "memory unknown"
+        return f"This PC: {probe.chip() or 'processor unknown'}, {memory}.\n{probe.unavailable()}"
     s = probe.snapshot()
     lines = [
         f"🖥  {s['chip'] or 'Apple Silicon'} — {s['unified_total_gb']} GB unified",

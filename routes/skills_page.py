@@ -14,6 +14,7 @@ import sys
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+import codec_portable
 import codec_skill_switches
 
 router = APIRouter()
@@ -113,12 +114,17 @@ def catalog():
             "name": name, "label": _label(name), "description": str(registry.get_description(name) or "")[:300],
             "group": skill_group(name), "triggers": [str(t) for t in triggers][:40],
             "customized": list(triggers) != default,
-            "paths": {"chat": name in CHAT_SKILL_ALLOWLIST, "voice": name not in VOICE_SKIP,
+            # Windows has no voice call before stage 2.
+            "paths": {"chat": name in CHAT_SKILL_ALLOWLIST, "voice": name not in VOICE_SKIP and not codec_portable.WINDOWS,
                       "mcp": mcp, "mcp_asks": mcp and name in asks},
             "ready": state, "reason": reason, "on": name not in off,
         })
     skills.sort(key=lambda s: (order.index(s["group"]), s["label"].lower()))
-    return {"skills": skills, "groups": order, "permissions_note": PERMISSIONS_NOTE}
+    if codec_portable.WINDOWS:   # the name the '@' list gives this group there (routes/palette.mentions)
+        order = ["PC" if g == "Mac" else g for g in order]
+        for s in skills:
+            s["group"] = "PC" if s["group"] == "Mac" else s["group"]
+    return {"skills": skills, "groups": order, "permissions_note": "" if codec_portable.WINDOWS else PERMISSIONS_NOTE}
 
 
 @router.put("/api/skills/switch")

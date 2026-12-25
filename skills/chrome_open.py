@@ -1,6 +1,8 @@
 """Chrome Open — open URLs and new tabs via AppleScript"""
 import subprocess
 
+import codec_portable
+
 SKILL_NAME = "chrome_open"
 SKILL_DESCRIPTION = "Open URLs and websites in Google Chrome"
 SKILL_MCP_EXPOSE = True
@@ -32,6 +34,14 @@ SHORTCUTS = {
     "news": "https://news.google.com",
     "maps": "https://maps.google.com",
 }
+
+def _open_on_windows(url):
+    """Open a web address in Chrome, else in the user's own browser. Where it opened, "" when it did not."""
+    import codec_win
+    if codec_win.open_url(url, "chrome"):
+        return "Chrome"
+    return "your browser" if codec_win.open_url(url) else ""
+
 
 def run(task, app="", ctx=""):
     try:
@@ -65,6 +75,9 @@ def run(task, app="", ctx=""):
             explicit = ("new tab", "open tab", "open chrome", "open a tab")
             if not any(t in task_lower for t in explicit):
                 return None
+            if codec_portable.WINDOWS:
+                where = _open_on_windows("https://www.google.com")
+                return f"Opened a new tab in {where}." if where else "The browser could not be opened."
             script = 'tell application "Google Chrome" to activate'
             subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=5)
             script2 = 'tell application "Google Chrome" to make new tab at end of tabs of front window'
@@ -81,6 +94,10 @@ def run(task, app="", ctx=""):
         ok, refusal = codec_browser_policy.check_url(safe_url, "chrome_open")
         if not ok:
             return refusal
+
+        if codec_portable.WINDOWS:
+            where = _open_on_windows(safe_url)
+            return f"Opened {safe_url} in {where}." if where else "The browser could not be opened."
 
         # Use `open -a` for safety — no AppleScript string interpolation
         r = subprocess.run(

@@ -23,10 +23,17 @@ import shutil
 import subprocess
 import time
 
+import codec_portable
+import codec_words
+
 _APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 
 
 def _cli():
+    if codec_portable.WINDOWS:
+        import codec_win
+        usual = os.path.join(os.environ.get("ProgramFiles", "C:\\Program Files"), "Tailscale", "tailscale.exe")
+        return codec_win.program("tailscale.exe") or (usual if os.path.exists(usual) else shutil.which("tailscale"))
     return _APP_CLI if os.path.exists(_APP_CLI) else shutil.which("tailscale")
 
 
@@ -59,22 +66,26 @@ def _describe(st):
     if state == "Stopped":
         return "Tailscale is off."
     if state == "NeedsLogin":
-        return "Tailscale needs a login: open the Tailscale app on the Mac."
+        return codec_words.here("Tailscale needs a login: open the Tailscale app on the Mac.")
     return f"Tailscale state: {state}."
 
 
 def run(task, app="", ctx=""):
     cli = _cli()
     if not cli:
-        return "Tailscale is not installed on this Mac."
+        return codec_words.here("Tailscale is not installed on this Mac.")
     try:
         st = _status(cli)
         if st is None:  # the app is not running: start it, then look again
-            subprocess.run(["open", "-a", "Tailscale"], capture_output=True, timeout=15)
+            if codec_portable.WINDOWS:
+                import codec_win
+                codec_win.start("Tailscale")
+            else:
+                subprocess.run(["open", "-a", "Tailscale"], capture_output=True, timeout=15)
             time.sleep(5)
             st = _status(cli)
             if st is None:
-                return "Tailscale is not answering. Open the Tailscale app on the Mac."
+                return codec_words.here("Tailscale is not answering. Open the Tailscale app on the Mac.")
         intent = _intent(task)
         if intent == "status" or st.get("BackendState") == "NeedsLogin":
             return _describe(st)

@@ -25,6 +25,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse, Response
 
 import codec_models
+import codec_portable
 import codec_tts
 from routes._shared import get_db
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
@@ -97,6 +98,7 @@ async def get_response(session_id: str = "", after: str = "", after_id: str = ""
         return JSONResponse(content={"response": None}, headers=headers)
 
 
+SPEECH_NOT_ON_WINDOWS = "Speech is not available on Windows yet."  # dictation and calls say it too
 _DEFAULT_MODEL = codec_models.default_for("tts")
 _DEFAULT_VOICE = "am_adam"
 _DEFAULT_SPEED = 1.1
@@ -145,6 +147,8 @@ def voice_catalog(config: Optional[dict] = None) -> list:
 def _speak(text: str, voice: str, speed: float, config: dict, clone: bool = False):
     """The audio for `text` as a Response of its own, or a JSON error.
     clone=True: this is the owner's own voice setting, so voice 02 (tts_clone) may speak it; a voice picked by hand is Kokoro's."""
+    if codec_portable.WINDOWS:
+        return JSONResponse({"error": SPEECH_NOT_ON_WINDOWS}, status_code=503)
     url = config.get("tts_url", "http://localhost:8085/v1/audio/speech")
     kokoro = {"model": config.get("tts_model", _DEFAULT_MODEL), "voice": voice, "speed": speed}
     spoken = codec_tts.speak(url, text, "speak" if clone else None, kokoro, cfg=config, timeout=60)

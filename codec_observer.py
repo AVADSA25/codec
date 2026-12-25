@@ -88,6 +88,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import codec_portable
 from codec_concurrency import run_with_timeout
 from codec_jsonstore import atomic_write_json
 
@@ -191,6 +192,9 @@ def _idle_seconds() -> float:
     """CGEventSourceSecondsSinceLastEventType for HID system state.
     Covers keyboard + mouse + trackpad + Apple Pencil. Returns 0.0 on
     non-mac platforms (degrades gracefully, treats as always-active)."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        return codec_win.idle_seconds()
     if not _HAS_QUARTZ:
         return 0.0
     try:
@@ -236,6 +240,10 @@ def _get_active_window() -> Dict[str, Any]:
     attribution (the daemon's python couldn't drive System Events even after the
     operator granted it Automation, so the buffer captured nothing). Falls back to
     the osascript path if AppKit/Quartz are unavailable (headless/CI)."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        window = codec_win.active_window()
+        return {k: window[k] for k in ("app", "title", "pid")} if window else {}
     try:
         from AppKit import NSWorkspace
         app = NSWorkspace.sharedWorkspace().frontmostApplication()
@@ -284,6 +292,9 @@ def _get_active_window_osascript() -> Dict[str, Any]:
 
 def _get_clipboard_now() -> str:
     """Current clipboard content via pbpaste. Returns "" on failure."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        return codec_win.clipboard_text()
     try:
         result = subprocess.run(
             ["pbpaste"], capture_output=True, text=True, timeout=2)
@@ -409,6 +420,9 @@ def _get_recent_files(window_seconds: int = 300) -> List[Dict[str, Any]]:
         os.path.expanduser("~/Desktop"),
         os.path.expanduser("~/codec-repo"),
     ]
+    if codec_portable.WINDOWS:
+        import codec_winpaths
+        candidates = [codec_winpaths.known_folder(n) for n in ("Documents", "Downloads", "Desktop")]
     cutoff = time.time() - window_seconds
     out: List[Dict[str, Any]] = []
     for root in candidates:
@@ -630,7 +644,7 @@ def poll(buffer: Optional[RingBuffer] = None,
     # the screencapture popup storm on machines without Screen Recording
     # permission granted to the PM2 child process. Buffer still gets
     # active_window + clipboard + recent_files signals.
-    if cfg.get("ocr_enabled", True):
+    if cfg.get("ocr_enabled", True) and not codec_portable.WINDOWS:  # the screen is not read on Windows yet
         ocr_text, ocr_skipped = _timed("ocr", lambda: _get_screenshot_ocr(
             int(cfg["ocr_timeout_ms"]), int(cfg["ocr_retry_timeout_ms"])))
     else:
@@ -1040,6 +1054,8 @@ def run_daemon() -> None:
         log.info("[observer] graceful shutdown")
     import codec_lifecycle
     codec_lifecycle.install_handlers(_observer_cleanup, name="codec-observer")
+    if codec_portable.WINDOWS:
+        _wipe_disk_buffer()  # Windows ends us at sign-out without asking, so the last mirror can still be there
 
     paused = False
     while True:
@@ -1140,7 +1156,11 @@ def _maybe_fire_shift_report(idle_seconds: float) -> None:
         now = datetime.now()
         hh = int(cfg.get("daily_at_hour", 18))
         mm = int(cfg.get("daily_at_minute", 0))
-        if now.hour == hh and now.minute == mm:
+        due = now.hour == hh and now.minute == mm
+        if codec_portable.WINDOWS:
+            # The idle time is real there, so an idle PC looks every 5 minutes only, and a laptop may be off at that minute.
+            due = (now.hour, now.minute) >= (hh, mm)
+        if due:
             codec_dispatch.run_feature("shift_report", "shift report [trigger=time]", "shift_report")
             log.info("[observer] shift report fired (time trigger)")
             return

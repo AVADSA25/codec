@@ -12,6 +12,8 @@ config-agnostic — each caller passes its own `base_url` / `model` / `api_key`
 / tuning — so it's a pure "build payload → POST → parse" helper with no import
 cycle into codec_config. (Streaming SSE + the remaining call sites are migrated
 in later A-12 tranches; this PR covers the call() API + codec.py + codec_session.)
+The one setting it reads itself is the stored key, for a caller that passed none
+(_own_key), and codec_config is imported only there.
 
 NOTE: `codec_llm_proxy` is a *priority queue* (semaphore), not an HTTP proxy —
 orthogonal to this module. Callers that want prioritization still wrap the call
@@ -20,9 +22,12 @@ add queue acquisition here (none of them used it).
 """
 from __future__ import annotations
 
+import contextlib
+import itertools
 import logging
 import re
 import time
+import urllib.parse
 from typing import Any, AsyncIterator, Dict, Iterator, List, Optional
 
 log = logging.getLogger("codec.llm")
@@ -380,6 +385,143 @@ def _preflight(base_url: str, model: str):
     return None, route
 
 
+# ── A public address of the owner's own (the connect screen's "own endpoint", AVA's proxy) ──
+
+# The address the stored key was last read for. codec_config keeps a key for 30 s, so after the
+# address changed (in this process or another) the key is read again before it is sent anywhere.
+_key_read_for = ""
+
+
+def _own_key(base_url: str, model: str) -> str:
+    """The stored key, for a caller that passed none: only when `base_url` is the configured chat
+    address, not local and not a registered cloud model (that one brings its own key). "" otherwise."""
+    global _key_read_for
+    try:
+        import codec_cloud_models as ccm
+        address = ccm._norm(base_url)
+        if not address or ccm.is_local_url(address):
+            return ""
+        cfg = ccm._load_config()
+        if address != ccm._norm(cfg.get("llm_base_url")) or ccm._entry_for_url(address, model, cfg):
+            return ""
+        import codec_config
+        import codec_keychain
+        if _key_read_for != address:
+            codec_config._invalidate_secret_cache("llm_api_key")
+            _key_read_for = address
+        # Every process looks for the key when it starts and remembers "none" for five minutes. The
+        # owner enters it in the dashboard; the others must see it at their next question.
+        codec_keychain._NEGATIVE_CACHE.pop("llm_api_key", None)
+        return codec_config.get_llm_api_key()
+    except Exception as e:
+        log.warning("stored key not read: %s", type(e).__name__)
+        return ""
+
+
+def _no_key(text: Any, api_key: str) -> str:
+    """A server's or a library's own words, without the key: a server may repeat it, and the HTTP
+    library repeats a header it cannot send (a key pasted with a line break)."""
+    out, key = str(text), (api_key or "").strip()
+    for form in (key, repr(key)[1:-1]) if key else ():
+        out = out.replace(form, "<key>")
+    return out
+
+
+def _public_host(base_url: str) -> str:
+    """The host of an address outside this computer and its network, "" for every other address."""
+    try:
+        import codec_cloud_models
+        if codec_cloud_models.is_local_url(base_url):
+            return ""
+        from codec_vibe_chat import is_private_host
+        host = (urllib.parse.urlparse(base_url or "").hostname or "").lower()
+        return "" if is_private_host(host) else host
+    except Exception:
+        return ""
+
+
+_PUBLIC_MAX_TOKENS = 8192
+
+
+def _for_public(payload: Dict[str, Any], host: str, enable_thinking: bool) -> None:
+    """`chat_template_kwargs` belongs to CODEC's own model servers; a public address may refuse a
+    field it does not know. Thinking on or off goes only where the provider documents a switch.
+    Chat's default answer limit (28,000) is above what many public models take: 8,192, the limit of
+    AVA's proxy too, unless the owner set chat.max_tokens."""
+    import codec_cloud_models
+    payload.pop("chat_template_kwargs", None)
+    chat = codec_cloud_models._load_config().get("chat")
+    if payload["max_tokens"] > _PUBLIC_MAX_TOKENS and not (isinstance(chat, dict) and chat.get("max_tokens")):
+        payload["max_tokens"] = _PUBLIC_MAX_TOKENS
+    if host.endswith(".aliyuncs.com"):      # Alibaba Model Studio: only a streamed reply can think
+        payload.setdefault("enable_thinking", bool(enable_thinking and payload.get("stream")))
+    elif host == "openrouter.ai":
+        payload.setdefault("reasoning", {"enabled": True} if enable_thinking else {"effort": "none"})
+
+
+_REFUSED = (400, 422)   # the address read the request and would not take it
+
+
+def _plainer(payload: Dict[str, Any], said: str) -> Optional[Dict[str, Any]]:
+    """What to ask a public address that refused `payload` with the words `said`: the same without
+    `stream_options` and the optional fields it names, or without all of them when it names none.
+    None when there is nothing left to leave out.
+
+    shortcut: nothing is remembered, so an address that refuses a field is asked twice for every
+    reply; keep the refused names per address if that ever costs too much time."""
+    said = said.lower()
+    optional = [k for k in payload if k not in ("model", "messages", "stream", "tools")]
+    named = [k for k in optional if k == "stream_options" or k in said
+             or (k == "max_tokens" and str(payload[k]) in said)]
+    drop = named or optional
+    return {k: v for k, v in payload.items() if k not in drop} if drop else None
+
+
+@contextlib.contextmanager
+def _open_stream(requests: Any, url: str, payload: Dict[str, Any], headers: Dict[str, str],
+                 timeout: float, public: str) -> Iterator[tuple]:
+    """The streamed POST, as (status, the words of a refusal, the lines of the reply). A public
+    address that refuses is asked again (_plainer). AVA's proxy answers 200 to every streamed
+    request, with the provider's refusal as JSON in the body: read as the refusal it is."""
+    while True:
+        with requests.post(url, json=payload, headers=headers,
+                           timeout=timeout, stream=True) as r:
+            status, said, lines = r.status_code, "", ()
+            if status != 200:
+                said = getattr(r, "text", "")
+            else:
+                lines = r.iter_lines()
+                if public:
+                    first = next(lines, b"")
+                    lines = itertools.chain([first], lines)
+                    if first[:1] in (b"{", b"["):
+                        lines = list(lines)
+                        body = b"\n".join(lines).decode("utf-8", "replace")
+                        if '"error"' in body:
+                            status, said = 400, body
+            plain = _plainer(payload, said) if public and status in _REFUSED else None
+            if plain is None:
+                yield status, said, lines
+                return
+        payload = plain
+
+
+@contextlib.asynccontextmanager
+async def _aopen_stream(client: Any, url: str, payload: Dict[str, Any], headers: Dict[str, str],
+                        public: str) -> AsyncIterator[Any]:
+    """astream()'s request; a public address that refuses it is asked again (_plainer)."""
+    while True:
+        async with client.stream("POST", url, json=payload, headers=headers) as resp:
+            plain = None
+            if public and resp.status_code in _REFUSED:
+                await resp.aread()
+                plain = _plainer(payload, resp.text)
+            if plain is None:
+                yield resp
+                return
+        payload = plain
+
+
 def call(
     messages: List[Dict[str, Any]],
     *,
@@ -404,7 +546,8 @@ def call(
     and the no-answer second call run here too, under a total deadline
     (`Plan.deadline_s`, never shorter than `timeout`), and the answer is the
     content only: reasoning is never returned as the answer (the `reasoning`
-    fallback of extract_content is not used). Ignored for a cloud model.
+    fallback of extract_content is not used). Ignored for a cloud model and at a
+    public address.
 
     `usage_out`, when given, receives the server's `usage` block (token counts)
     of the successful reply, if it sent one (UI P3.10: model compare).
@@ -426,7 +569,8 @@ def call(
         if raise_on_error:
             raise LLMError(_blocked)
         return _blocked
-    if thinking is not None and _route is None:
+    _public = _public_host(base_url) if _route is None else ""
+    if thinking is not None and _route is None and not _public:
         return _call_planned(
             messages, thinking, base_url=base_url, model=model, api_key=api_key,
             max_tokens=max_tokens, temperature=temperature, timeout=timeout,
@@ -435,6 +579,8 @@ def call(
             usage_out=usage_out)
     if _route is not None:
         model, api_key, extra_kwargs = _route.model, _route.api_key, _route.kwargs(extra_kwargs)
+    elif not api_key:
+        api_key = _own_key(base_url, model)
     headers, payload = _build_request(
         messages, model=model, api_key=api_key, max_tokens=max_tokens,
         temperature=temperature, enable_thinking=enable_thinking,
@@ -442,6 +588,8 @@ def call(
     )
     if _route is not None:
         _route.shape(payload, stream=False)
+    elif _public:
+        _for_public(payload, _public, enable_thinking)
 
     attempts = max(1, retries)
     url = base_url.rstrip("/") + "/chat/completions"
@@ -450,6 +598,9 @@ def call(
         try:
             if _route is None:
                 r = requests.post(url, json=payload, headers=headers, timeout=timeout)
+                while _public and r.status_code in _REFUSED and (plain := _plainer(payload, r.text)):
+                    payload = plain
+                    r = requests.post(url, json=payload, headers=headers, timeout=timeout)
             else:
                 r = _cloud_post(requests, url, payload, headers, timeout,
                                 _route.first_reply_s)
@@ -466,17 +617,20 @@ def call(
                 if raise_on_error:
                     raise LLMError("LLM returned empty or unparseable content")
                 return ""
-            last_error = LLMError(f"LLM call returned {r.status_code}: {r.text[:200]}")
-            log.warning("LLM call %s returned %s: %s", url, r.status_code, r.text[:200])
+            _said = _no_key(r.text, api_key)[:200]
+            if _public and any(isinstance(m.get("content"), list) for m in messages):
+                _said = "(words left out: the question held a picture)"
+            last_error = LLMError(f"LLM call returned {r.status_code}: {_said}")
+            log.warning("LLM call %s returned %s: %s", url, r.status_code, _said)
         except LLMError:
             raise  # empty-200 in raise mode — propagate, don't swallow as a retry
         except Exception as e:
             last_error = e
-            log.warning("LLM call attempt %d/%d failed: %s", attempt + 1, attempts, e)
+            log.warning("LLM call attempt %d/%d failed: %s", attempt + 1, attempts, _no_key(e, api_key))
             if attempt < attempts - 1:
                 time.sleep(2 ** attempt)
     if raise_on_error:
-        raise LLMError(f"LLM call failed after {attempts} attempt(s): {last_error}")
+        raise LLMError(f"LLM call failed after {attempts} attempt(s): {_no_key(last_error, api_key)}")
     return ""
 
 
@@ -540,6 +694,7 @@ def stream(
     usage_sentinel: bool = False,
     thinking: Optional[Any] = None,
     tools: Optional[List[Dict[str, Any]]] = None,
+    error_out: Optional[Dict[str, Any]] = None,
 ) -> Iterator[Any]:
     """POST with `stream=True` and yield the RAW assistant content deltas in
     order. Centralizes the SSE plumbing: header/payload build (shared with
@@ -571,18 +726,25 @@ def stream(
     that never started after thinking gets one second call, thinking off, with the
     reasoning so far as notes. With a cut and `inline_reasoning`, one line goes at
     the end of the reasoning block (codec_thinking.LOOP_LINE). Ignored for a cloud
-    model. Without a plan the request is byte for byte what it was.
+    model and at a public address. Without a plan the request is byte for byte what
+    it was.
 
     `tools` (default None): OpenAI-style function schemas sent as the
     payload's `tools`. The streamed `delta.tool_calls` pieces are put together
     and, when the stream ends without an error, yielded once as a `ToolCalls`
     list after every text delta. Without `tools` the payload and the items
     yielded are exactly as before.
+
+    `error_out` (default None; the connect screen's test) receives why there is no
+    reply: `blocked` (the line yielded instead of one), `status` and `text`, or
+    `exception`. No key in `text`; `exception` is the library's own and may hold it.
+    With it, `timeout` is also the limit for the whole reply.
     """
     args = dict(base_url=base_url, model=model, api_key=api_key, max_tokens=max_tokens,
                 temperature=temperature, timeout=timeout, enable_thinking=enable_thinking,
                 extra_kwargs=extra_kwargs, keepalive=keepalive, error_sentinel=error_sentinel,
-                inline_reasoning=inline_reasoning, usage_sentinel=usage_sentinel, tools=tools)
+                inline_reasoning=inline_reasoning, usage_sentinel=usage_sentinel, tools=tools,
+                error_out=error_out)
     if thinking is None:
         yield from _stream_once(messages, **args)
         return
@@ -597,7 +759,7 @@ def stream(
             continue
         yield item
     if not watch.applied:
-        return   # a cloud model or a blocked call: the plan was not sent
+        return   # a cloud model, a public address or a blocked call: the plan was not sent
     if watch.signal:
         reason = "loop"
         codec_thinking.audit_loop_cut(watch)
@@ -637,6 +799,7 @@ def _stream_once(
     tools: Optional[List[Dict[str, Any]]] = None,
     plan: Optional[Any] = None,
     watch: Optional[Any] = None,
+    error_out: Optional[Dict[str, Any]] = None,
 ) -> Iterator[Any]:
     """One streamed request: stream()'s body. `plan` and `watch` are stream()'s
     thinking plan and its codec_thinking.Watch (both None without a plan)."""
@@ -644,16 +807,23 @@ def _stream_once(
     import requests
     _blocked, _route = _preflight(base_url, model)
     if _blocked is not None:
+        if error_out is not None:
+            error_out["blocked"] = _blocked
         yield _blocked
         return
+    _public = _public_host(base_url) if _route is None else ""
     if _route is not None:
         model, api_key, extra_kwargs = _route.model, _route.api_key, _route.kwargs(extra_kwargs)
+    elif not api_key:
+        api_key = _own_key(base_url, model)
     headers, payload = _build_request(
         messages, model=model, api_key=api_key, max_tokens=max_tokens,
         temperature=temperature, enable_thinking=enable_thinking,
         extra_kwargs=extra_kwargs, stream=True,
     )
-    if plan is not None and _route is None:
+    if _public:
+        _for_public(payload, _public, enable_thinking)
+    if plan is not None and _route is None and not _public:
         plan.apply(payload)
         watch.applied = True
     else:
@@ -676,22 +846,27 @@ def _stream_once(
     _out: List[str] = []
     _first_by = (time.monotonic() + min(timeout, _route.first_reply_s)
                  if _route is not None else None)
+    if error_out is not None and _route is None:
+        _first_by = time.monotonic() + timeout
     try:
-        with requests.post(url, json=payload, headers=headers,
-                           timeout=timeout, stream=True) as r:
-            if r.status_code != 200:
-                log.warning("LLM stream %s returned %s: %s",
-                            url, r.status_code, getattr(r, "text", "")[:200])
+        with _open_stream(requests, url, payload, headers, timeout, _public) as (status, said, lines):
+            if status != 200:
+                said = _no_key(said, api_key)
+                log.warning("LLM stream %s returned %s: %s", url, status, said[:200])
+                if error_out is not None:
+                    error_out.update(status=status, text=said)
                 if error_sentinel:
                     yield STREAM_ERROR
                 return
             _billable = _route is not None
             reasoning_open = False  # inline_reasoning: are we inside a synth <think>?
-            for line in r.iter_lines():
+            for line in lines:
                 if _first_by is not None and not _out and time.monotonic() > _first_by:
                     # Keep-alive newlines (see _cloud_post) would otherwise
                     # hold a reply that never starts open for minutes.
                     log.warning("cloud stream %s sent no content in time", url)
+                    if error_out is not None:
+                        error_out["exception"] = TimeoutError()
                     if error_sentinel:
                         yield STREAM_ERROR
                     return
@@ -784,7 +959,9 @@ def _stream_once(
             if _calls:
                 yield _tool_calls(_calls)
     except Exception as e:
-        log.warning("LLM stream call failed: %s", e)
+        log.warning("LLM stream call failed: %s", _no_key(e, api_key))
+        if error_out is not None:
+            error_out["exception"] = e
         if error_sentinel:
             yield STREAM_ERROR
         return
@@ -821,8 +998,11 @@ async def acall(
         if raise_on_error:
             raise LLMError(_blocked)
         return _blocked
+    _public = _public_host(base_url) if _route is None else ""
     if _route is not None:
         model, api_key, extra_kwargs = _route.model, _route.api_key, _route.kwargs(extra_kwargs)
+    elif not api_key:
+        api_key = _own_key(base_url, model)
     headers, payload = _build_request(
         messages, model=model, api_key=api_key, max_tokens=max_tokens,
         temperature=temperature, enable_thinking=enable_thinking,
@@ -830,6 +1010,8 @@ async def acall(
     )
     if _route is not None:
         _route.shape(payload, stream=False)
+    elif _public:
+        _for_public(payload, _public, enable_thinking)
     url = base_url.rstrip("/") + "/chat/completions"
     own_client = http is None
     client = http or httpx.AsyncClient(timeout=timeout)
@@ -837,6 +1019,9 @@ async def acall(
         try:
             if _route is None:
                 r = await client.post(url, json=payload, headers=headers)
+                while _public and r.status_code in _REFUSED and (plain := _plainer(payload, r.text)):
+                    payload = plain
+                    r = await client.post(url, json=payload, headers=headers)
             else:  # streamed, with a wall-clock deadline (see _cloud_post)
                 r = await _cloud_apost(client, url, payload, headers, timeout,
                                        _route.first_reply_s)
@@ -858,8 +1043,8 @@ async def acall(
             raise
         except Exception as e:
             if raise_on_error:
-                raise LLMError(f"async LLM call failed: {e}") from e
-            log.warning("async LLM call failed: %s", e)
+                raise LLMError(f"async LLM call failed: {_no_key(e, api_key)}") from e
+            log.warning("async LLM call failed: %s", _no_key(e, api_key))
             return ""
     finally:
         if own_client:
@@ -897,8 +1082,11 @@ async def astream(
     if _blocked is not None:
         yield _blocked
         return
+    _public = _public_host(base_url) if _route is None else ""
     if _route is not None:
         model, api_key, extra_kwargs = _route.model, _route.api_key, _route.kwargs(extra_kwargs)
+    elif not api_key:
+        api_key = _own_key(base_url, model)
     headers, payload = _build_request(
         messages, model=model, api_key=api_key, max_tokens=max_tokens,
         temperature=temperature, enable_thinking=enable_thinking,
@@ -906,6 +1094,8 @@ async def astream(
     )
     if _route is not None:
         _route.shape(payload, stream=True)
+    elif _public:
+        _for_public(payload, _public, enable_thinking)
     url = base_url.rstrip("/") + "/chat/completions"
     own_client = http is None
     client = http or httpx.AsyncClient(timeout=timeout)
@@ -916,7 +1106,7 @@ async def astream(
     _first_by = (time.monotonic() + min(timeout, _route.first_reply_s)
                  if _route is not None else None)
     try:
-        async with client.stream("POST", url, json=payload, headers=headers) as resp:
+        async with _aopen_stream(client, url, payload, headers, _public) as resp:
             _billable = _route is not None and getattr(resp, "status_code", 200) == 200
             async for line in resp.aiter_lines():
                 if _first_by is not None and not _out and time.monotonic() > _first_by:

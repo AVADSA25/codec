@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
 <title>CODEC</title>
-<link rel="stylesheet" href="/static/codec.css?v=18a2f029">
+<link rel="stylesheet" href="/static/codec.css?v=b6421a3c">
 <style>
 :root {
   --bg: #121215; --surface: #18181b; --surface-2: #1f1f22; --surface-3: #2a2a2f;
@@ -694,7 +694,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 </style>
 </head>
 <body>
-<script src="/static/codec-shell.js?v=f04a9dfb" data-page="home" data-title="Today" data-status></script>
+<script src="/static/codec-shell.js?v=58b51ecb" data-page="home" data-title="Today" data-status></script>
 
 <!-- ── Connect your AI (first run) ─────────────────────────────────────────
      Shown until CODEC has a VERIFIED brain. A fresh paid install had no way
@@ -730,7 +730,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
     <div class="setup-custom" id="setupCustom" hidden>
       <label>Base URL<input type="text" id="setupUrl" placeholder="http://localhost:11434/v1" autocomplete="off"></label>
       <label>Model<input type="text" id="setupModel" placeholder="llama3.1" autocomplete="off"></label>
-      <label>API key <span class="setup-opt-meta">optional — stored in your Keychain, never on disk</span>
+      <label>API key <span class="setup-opt-meta">optional — stored in your Keychain<span class="mac-only">, never on disk</span></span>
         <input type="password" id="setupKey" autocomplete="off"></label>
     </div>
 
@@ -744,7 +744,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 
     <!-- P-029: the keyboard presets (GET /api/hotkeys/presets). A MacBook stops at F12,
          so the default F13/F18/F16 keys do not exist on it. -->
-    <div class="setup-keys" id="setupKeys" hidden>
+    <div class="setup-keys mac-only" id="setupKeys" hidden>
       <span class="setup-keys-t">Your keyboard</span>
       <div class="setup-keys-opts" id="setupKeyOpts"></div>
       <div class="setup-opt-meta" id="setupKeysMeta"></div>
@@ -761,7 +761,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 <div class="app cs-main">
   <span id="e2eBadge" style="display:none !important"></span>
   <!-- Sparkle-compatible update banner (shown only when /api/update/check reports one) -->
-  <div id="updateBanner" style="display:none;align-items:center;gap:12px;margin:10px 16px 0;padding:10px 14px;background:var(--accent-dim);border:1px solid var(--accent);border-radius:var(--radius-sm);font-size:calc(13px * var(--fs-scale));color:var(--text)">
+  <div id="updateBanner" class="mac-only" style="display:none;align-items:center;gap:12px;margin:10px 16px 0;padding:10px 14px;background:var(--accent-dim);border:1px solid var(--accent);border-radius:var(--radius-sm);font-size:calc(13px * var(--fs-scale));color:var(--text)">
     <svg class="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
     <span id="updateBannerText" style="flex:1"></span>
     <button id="updateBannerBtn" class="btn btn-primary" onclick="downloadUpdate()" style="padding:6px 14px;font-size:calc(12px * var(--fs-scale));white-space:nowrap">Download &amp; open</button>
@@ -786,7 +786,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
     <button type="button" role="tab" aria-selected="false" data-sub="memory" id="subnav-memory" onclick="showTab('memory')">Memory</button>
     <button type="button" role="tab" aria-selected="false" data-sub="learning" id="subnav-learning" onclick="showTab('learning')">Learning</button>
     <button type="button" role="tab" aria-selected="false" data-sub="connector" id="subnav-connector" onclick="showTab('connector')">Connectors</button>
-    <button type="button" role="tab" aria-selected="false" data-sub="security" id="subnav-security" onclick="showTab('security')">Security</button>
+    <button type="button" role="tab" aria-selected="false" data-sub="security" id="subnav-security" class="mac-only" onclick="showTab('security')">Security</button>
     <button type="button" role="tab" aria-selected="false" data-sub="audit" id="subnav-audit" onclick="showTab('audit')">Audit</button>
     <a href="/cortex">Cortex</a>
   </div>
@@ -808,15 +808,15 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
           <div class="th-sec" id="thYesterdaySec" hidden><h3 class="today-head">Yesterday</h3><div id="thYesterday"></div></div>
         </div>
         <div class="th-tiles" role="group" aria-label="Quick actions">
-          <button type="button" class="th-tile" data-tile="now_playing"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="th-tile-t">Now playing</span><span class="th-tile-s" id="thNowPlaying"></span></button>
-          <button type="button" class="th-tile" data-tile="music_pause"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span class="th-tile-t">Pause</span></button>
-          <button type="button" class="th-tile" data-tile="music_resume"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span class="th-tile-t">Play</span></button>
+          <button type="button" class="th-tile mac-only" data-tile="now_playing"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="th-tile-t">Now playing</span><span class="th-tile-s" id="thNowPlaying"></span></button>
+          <button type="button" class="th-tile mac-only" data-tile="music_pause"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span class="th-tile-t">Pause</span></button>
+          <button type="button" class="th-tile mac-only" data-tile="music_resume"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg><span class="th-tile-t">Play</span></button>
           <button type="button" class="th-tile" data-tile="lights_relax"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span class="th-tile-t">Lights: relax</span></button>
           <button type="button" class="th-tile" data-tile="lights_off"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2zM3 3l18 18"/></svg><span class="th-tile-t">Lights off</span></button>
           <button type="button" class="th-tile" data-tile="volume_down"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM16 12h5"/></svg><span class="th-tile-t">Volume down</span></button>
           <button type="button" class="th-tile" data-tile="volume_up"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4zM16 12h5M18.5 9.5v5"/></svg><span class="th-tile-t">Volume up</span></button>
           <button type="button" class="th-tile" data-tile="timer"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg><span class="th-tile-t">Timer</span></button>
-          <button type="button" class="th-tile" data-tile="screenshot"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span class="th-tile-t">Screenshot</span></button>
+          <button type="button" class="th-tile mac-only" data-tile="screenshot"><svg class="ico ico-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg><span class="th-tile-t">Screenshot</span></button>
         </div>
       </section>
       <div class="today-cards" id="todayCards" hidden aria-label="Briefing and updates"></div>
@@ -863,7 +863,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
       <div class="skills-review-head">
         <div>
           <div class="settings-title" style="margin-bottom:0">Waiting for your review</div>
-          <div class="skills-review-sub">Skills generated by voice or chat are staged here. Review the code, then Approve to activate it or Reject to discard. Nothing runs until you approve.</div>
+          <div class="skills-review-sub">Skills generated by <span class="mac-only">voice or </span>chat are staged here. Review the code, then Approve to activate it or Reject to discard. Nothing runs until you approve.</div>
         </div>
         <button class="skills-refresh-btn" onclick="loadSkillReviews()" title="Refresh" aria-label="Refresh">
           <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
@@ -894,7 +894,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
         <div id="connApps" class="mcp-list"><div class="refreshing">Loading...</div></div>
       </section>
       <!-- Outside callers (docs/GATE-HANDSHAKE-DESIGN.md section 1): static/outside-settings.js -->
-      <section class="conn-sec" aria-labelledby="connOutsideH">
+      <section class="conn-sec mac-only" aria-labelledby="connOutsideH">
         <h2 class="mcp-intro-title" id="connOutsideH">Outside callers</h2>
         <p class="mcp-intro-sub">Programs on this Mac that may ask you to approve a website action or to clear a check, such as Gate. Add writes the program a key of its own; Remove takes it away. A key only lets the program ask: you still approve each action with your passkey.</p>
         <div id="connOutside" class="mcp-list"><div class="refreshing">Loading...</div></div>
@@ -905,16 +905,16 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
       </section>
       <section class="conn-sec" aria-labelledby="connPermsH">
         <h2 class="mcp-intro-title" id="connPermsH">macOS permissions</h2>
-        <p class="mcp-intro-sub" id="connPermsNote"></p>
-        <div id="connPerms" class="mcp-list"><div class="refreshing">Loading...</div></div>
+        <p class="mcp-intro-sub mac-only" id="connPermsNote"></p>
+        <div id="connPerms" class="mcp-list mac-only"><div class="refreshing">Loading...</div></div>
         <!-- Check my Mac (P-022; docs/DOCTOR-DESIGN.md): codec_doctor, read only -->
         <div class="mcp-state conn-doctor-actions"><button type="button" class="mcp-btn mcp-btn-primary" id="connDoctorBtn">Check my Mac</button><a class="mcp-btn" id="connDoctorZip" href="/api/connections/doctor/report" download>Copy report</a></div>
-        <p class="mcp-intro-sub conn-doctor-sub">Check my Mac looks for old copies of keys, files and logs other accounts can read, services that need a restart or stopped reporting, the model server and these permissions. It only reads. Copy report saves the result as a zip for support: counts and setting names, no keys, no file contents, no home-folder path.</p>
+        <p class="mcp-intro-sub conn-doctor-sub">Check my Mac looks for old copies of keys, files and logs other accounts can read, services that need a restart or stopped reporting, the model server<span class="mac-only"> and these permissions</span>. It only reads. Copy report saves the result as a zip for support: counts and setting names, no keys, no file contents, no home-folder path.</p>
         <div id="connDoctor" class="mcp-list" aria-live="polite"></div>
       </section>
       <div class="mcp-intro">
         <div class="mcp-intro-title">External MCP connectors</div>
-        <p class="mcp-intro-sub">Platforms CODEC can plug into as a client. Flip one on here, then drive it by voice or chat &mdash; e.g. say <span class="mcp-kbd">connect to notion</span> or <span class="mcp-kbd">list tools on github</span>.</p>
+        <p class="mcp-intro-sub">Platforms CODEC can plug into as a client. Flip one on here, then drive it by <span class="mac-only">voice or </span>chat &mdash; e.g. say <span class="mcp-kbd">connect to notion</span> or <span class="mcp-kbd">list tools on github</span>.</p>
       </div>
       <div id="connectorList" class="mcp-list">
         <div class="refreshing">Loading connectors...</div>
@@ -995,7 +995,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
       <div class="settings-section" id="memSwitchSection">
         <div class="settings-title">Learning</div>
         <div class="settings-card"><div class="push-body">
-          <label class="voice-row"><span class="push-row-name">Save facts from text<span class="mem-sub">When you ask CODEC to remember facts from a note or a chat, in chat, voice or from Claude.</span></span>
+          <label class="voice-row"><span class="push-row-name">Save facts from text<span class="mem-sub">When you ask CODEC to remember facts from a note or a chat, in chat<span class="mac-only">, voice</span> or from Claude.</span></span>
             <span class="mcp-switch"><input type="checkbox" id="memFactExtract" aria-label="Save facts from text" onchange="saveMemorySwitch('fact_extract', this.checked)"><span class="mcp-slider"></span></span></label>
           <label class="voice-row"><span class="push-row-name">Learn from each day's chats<span class="mem-sub" id="memNightlyNote">Every night, CODEC reads the last 24 hours of chats and saves the lasting facts it finds.</span></span>
             <span class="mcp-switch"><input type="checkbox" id="memNightly" aria-label="Learn from each day's chats" onchange="saveMemorySwitch('nightly', this.checked)"><span class="mcp-slider"></span></span></label>
@@ -1006,11 +1006,11 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
         <div class="settings-title">How long CODEC keeps things</div>
         <div class="settings-card"><div class="push-body">
           <p class="push-intro">Older items are deleted once a day; 0 keeps them forever. Before the first clean-up with a new number, CODEC makes a checked copy of its memory. Every deletion is counted in backup status.</p>
-          <label class="voice-row"><span class="push-row-name">Conversation memory<span class="mem-sub">Days. What CODEC recalls from past chats and voice: 0, or 7 to 3650. The chat list itself is not trimmed.</span></span>
+          <label class="voice-row"><span class="push-row-name">Conversation memory<span class="mem-sub">Days. What CODEC recalls from past chats<span class="mac-only"> and voice</span>: 0, or 7 to 3650. The chat list itself is not trimmed.</span></span>
             <input type="number" class="setting-input" id="memKeepChats" min="0" max="3650" style="max-width:90px" aria-label="Days conversation memory is kept"></label>
           <label class="voice-row"><span class="push-row-name">Clipboard history<span class="mem-sub">Days: 0, or 1 to 3650.</span></span>
             <input type="number" class="setting-input" id="memKeepClipboard" min="0" max="3650" style="max-width:90px" aria-label="Days clipboard history is kept"></label>
-          <label class="voice-row"><span class="push-row-name">Webcam photos<span class="mem-sub">Days: 0, or 1 to 3650.</span></span>
+          <label class="voice-row mac-only"><span class="push-row-name">Webcam photos<span class="mem-sub">Days: 0, or 1 to 3650.</span></span>
             <input type="number" class="setting-input" id="memKeepPhotos" min="0" max="3650" style="max-width:90px" aria-label="Days webcam photos are kept"></label>
           <div class="push-state" id="memKeepLast"></div>
           <div class="mem-row-end"><button type="button" class="mcp-btn mcp-btn-primary" id="memKeepSave" onclick="saveRetention(this)">Save</button></div>
@@ -1020,7 +1020,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
       <div class="settings-section" id="memAboutSection">
         <div class="settings-title">About me</div>
         <div class="settings-card"><div class="push-body">
-          <p class="push-intro">Chat, voice and the wake word read this at the start of every conversation. Keep it short: who you are and how you like answers.</p>
+          <p class="push-intro"><span class="mac-only">Chat, voice and the wake word read this at the start of every conversation. </span>Keep it short: who you are and how you like answers.</p>
           <textarea class="setting-input mem-about" id="memAbout" rows="5" maxlength="1500" aria-label="About me" oninput="_memAboutCount()"></textarea>
           <div class="mem-row-end"><span class="mem-count" id="memAboutCount"></span><button type="button" class="mcp-btn mcp-btn-primary" onclick="saveAbout()">Save</button></div>
           <div class="push-msg" id="memAboutMsg" role="status" aria-live="polite"></div>
@@ -1204,7 +1204,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
         <div class="settings-title">Check-ins</div>
         <div class="settings-card">
           <div class="push-body">
-            <p class="push-intro">Now and then, while you are at the Mac, CODEC's local model looks at your next two hours, due follow-ups, important unread mail, failing services and your checklist. It stays quiet unless something needs you; then it leaves a card on Flash. Nothing leaves the Mac.</p>
+            <p class="push-intro">Now and then, while you are at the Mac, CODEC's <span class="mac-only">local </span>model looks at your next two hours, due follow-ups, important unread mail, failing services and your checklist. It stays quiet unless something needs you; then it leaves a card on Flash.<span class="mac-only"> Nothing leaves the Mac.</span></p>
             <label class="voice-row"><span class="push-row-name">On</span>
               <span class="mcp-switch"><input type="checkbox" id="ckOn" aria-label="Check-ins on"><span class="mcp-slider"></span></span></label>
             <label class="voice-row"><span class="push-row-name">Every</span>
@@ -1225,7 +1225,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
           </div>
         </div>
       </div>
-      <div class="settings-section" style="margin-top:20px" id="voiceSection">
+      <div class="settings-section mac-only" style="margin-top:20px" id="voiceSection">
         <div class="settings-title">Voice</div>
         <div class="settings-card">
           <div class="push-body">
@@ -1254,13 +1254,13 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
         <p style="font-size:calc(12px * var(--fs-scale));color:var(--text-dim);margin:0 0 12px;padding:0 4px">These define CODEC's personality and behavior across all interfaces. Edit to customize.</p>
         <div id="promptsContainer"><div class="refreshing">Loading prompts...</div></div>
       </div>
-      <div class="settings-section" style="margin-top:20px">
+      <div class="settings-section mac-only" style="margin-top:20px">
         <div class="settings-title">Keyboard Shortcuts</div>
         <p style="font-size:calc(12px * var(--fs-scale));color:var(--text-dim);margin:0 0 8px;padding:0 4px">Hardcoded hotkeys — these require code changes to modify.</p>
         <div id="hotkeysList"></div>
       </div>
       <div class="settings-section" style="margin-top:20px">
-        <div class="settings-title">Voice Triggers</div>
+        <div class="settings-title"><span class="mac-only">Voice </span>Triggers</div>
         <p style="font-size:var(--fs-12);color:var(--text-dim);margin:0 0 8px;padding:0 4px">Trigger phrases now sit with each skill on the Skills page, with where it works and what it needs.</p>
         <button type="button" class="mcp-btn" onclick="showTab('skills')">Open Skills</button>
       </div>
@@ -1276,10 +1276,10 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 
   <div class="input-area">
     <div class="input-row">
-      <button class="ibtn" id="micBtn" onclick="toggleMic()" title="Voice input" aria-label="Voice input">
+      <button class="ibtn mac-only" id="micBtn" onclick="toggleMic()" title="Voice input" aria-label="Voice input">
         <svg class="ico" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
       </button>
-      <button class="ibtn phone" onclick="startLiveChat()" title="Start voice call" aria-label="Start voice call">
+      <button class="ibtn phone mac-only" onclick="startLiveChat()" title="Start voice call" aria-label="Start voice call">
         <svg class="ico" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.362 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.338 1.85.573 2.81.7A2 2 0 0122 16.92z"/></svg>
       </button>
       <textarea class="chat-input" id="cmdInput" placeholder="Flash — ask anything..." rows="1"></textarea>
@@ -1306,7 +1306,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 <script src="/static/vendor/purify.min.js"></script>
 <script src="/static/vendor/highlight.min.js"></script>
 <script src="/static/codec-md.js?v=44d1a451"></script>
-<script src="/static/outside-settings.js?v=7e8c9079"></script>
+<script src="/static/outside-settings.js?v=e6667790"></script>
 <script>
 /* Safe storage accessors — use these, never localStorage/sessionStorage directly.
 
@@ -1324,6 +1324,8 @@ function _lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
 function _ssGet(k){try{return sessionStorage.getItem(k)}catch(e){return null}}
 function _ssSet(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}
 function _ssDel(k){try{sessionStorage.removeItem(k)}catch(e){}}
+var WINDOWS = document.documentElement.dataset.os === 'windows';  // CODEC runs on Windows: the server marks the page
+if (WINDOWS) document.getElementById('memQuery').placeholder = 'Search past chats';  // no voice calls there yet
 </script>
 <script>
 // Auth + CSRF: inject session token and CSRF header on all requests
@@ -1492,7 +1494,7 @@ function _skillEmptyState() {
   return '<div class="skills-empty">' +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>' +
     '<div>No skills waiting for review.</div>' +
-    '<div style="font-size:calc(12px * var(--fs-scale));margin-top:4px;color:var(--text-dim)">Ask CODEC to "create a skill that..." by voice or chat, and it will appear here.</div>' +
+    '<div style="font-size:calc(12px * var(--fs-scale));margin-top:4px;color:var(--text-dim)">Ask CODEC to "create a skill that..." by <span class="mac-only">voice or </span>chat, and it will appear here.</div>' +
     '</div>';
 }
 async function loadSkillReviews() {
@@ -1636,7 +1638,7 @@ async function loadConnGoogle() {
   h += '<div class="mcp-state">';
   if (rc.running) h += '<span class="mcp-hint">Google\'s sign-in page is open in the Mac\'s browser. Finish it there.</span>';
   else if (!rc.allowed) h += '<span class="mcp-hint">To reconnect, open CODEC on the Mac itself (localhost): Google\'s sign-in comes back to the Mac.</span>';
-  else if (!rc.client_file) h += '<span class="mcp-hint">Reconnect needs the Google client file ~/.codec/google_credentials.json.</span>';
+  else if (!rc.client_file) h += '<span class="mcp-hint">Reconnect needs the Google client file ' + (WINDOWS ? 'google_credentials.json, in the folder .codec in your user folder' : '~/.codec/google_credentials.json') + '.</span>';
   else h += '<button type="button" class="mcp-btn' + (g.connected ? '' : ' mcp-btn-primary') + '" id="connGoogleBtn">' + (g.connected ? 'Reconnect' : 'Connect Google') + '</button>';
   box.innerHTML = h + '</div></div></div>';
   var b = document.getElementById('connGoogleBtn');
@@ -1672,7 +1674,8 @@ async function loadConnApps() {
   try { d = await _connJSON('/api/connections/apps'); }
   catch (e) { box.innerHTML = '<div class="mcp-empty">Could not list the apps: ' + escHtml(e.message) + '</div>'; return; }
   var h = '';
-  if (!d.reported) h += '<div class="mcp-empty">The MCP server has not listed its apps yet. It does once it runs this version (restart codec-mcp-http).</div>';
+  if (!d.reported) h += '<div class="mcp-empty">The MCP server has not listed its apps yet. It does once it runs this version (' +
+    (document.documentElement.dataset.os === 'windows' ? 'choose Stop CODEC in the Start menu, then open CODEC again' : 'restart codec-mcp-http') + ').</div>';
   else if (!(d.apps || []).length) h += '<div class="mcp-empty">No app has signed in to CODEC yet.</div>';
   (d.apps || []).forEach(function (a) {
     var name = a.name || a.host || 'An app';
@@ -1723,7 +1726,7 @@ async function loadConnBridges() {
     '<div class="mcp-card"><div class="mcp-card-main"><div class="mcp-card-top"><span class="mcp-name">Telegram</span>' + running(tg.running) + '</div>' +
       '<div class="mcp-note">' + escHtml(tgNote) + '</div>' +
       (tg.can_test ? '<div class="mcp-state"><button type="button" class="mcp-btn" data-test="telegram">Send a test</button></div>' : '') + '</div></div>' +
-    '<div class="mcp-card"><div class="mcp-card-main"><div class="mcp-card-top"><span class="mcp-name">iMessage</span>' + running(im.running) + '</div>' +
+    '<div class="mcp-card mac-only"><div class="mcp-card-main"><div class="mcp-card-top"><span class="mcp-name">iMessage</span>' + running(im.running) + '</div>' +
       '<div class="mcp-note">' + escHtml(imNote) + '</div>' +
       (im.can_test ? '<div class="mcp-state"><button type="button" class="mcp-btn" data-test="imessage">Send a test</button></div>' : '') + '</div></div>';
 }
@@ -1739,6 +1742,10 @@ async function loadConnPerms() {
   // Wired first: Check my Mac still works when the permission list cannot load.
   var btn = document.getElementById('connDoctorBtn');
   if (btn && !btn.__wired) { btn.__wired = true; btn.addEventListener('click', connDoctorRun); }
+  if (document.documentElement.dataset.os === 'windows') {   // no list of permissions there: only the check
+    document.getElementById('connPermsH').textContent = 'Check this PC';
+    return;
+  }
   var d;
   try { d = await _connJSON('/api/connections/permissions'); }
   catch (e) { box.innerHTML = '<div class="mcp-empty">Could not check the permissions: ' + escHtml(e.message) + '</div>'; return; }
@@ -1793,7 +1800,7 @@ async function renderConnectors() {
     var d = await r.json();
     var servers = (d && d.servers) || [];
     if (!servers.length) {
-      box.innerHTML = '<div class="mcp-empty">No MCP connectors configured yet. In chat or voice, say <span class="mcp-kbd">list mcp</span> to seed the default menu, then reopen this tab.</div>';
+      box.innerHTML = '<div class="mcp-empty">No MCP connectors configured yet. In chat<span class="mac-only"> or voice</span>, say <span class="mcp-kbd">list mcp</span> to seed the default menu, then reopen this tab.</div>';
       return;
     }
     box.innerHTML = servers.map(function(s) {
@@ -2574,7 +2581,7 @@ async function loadSettings() {
       '<div class="stat-card"><div class="stat-val" style="color:' + (status.alive ? 'var(--success)' : 'var(--danger)') + '">' + (status.alive ? 'Online' : 'Offline') + '</div><div class="stat-label">CODEC</div></div>' +
       '<div class="stat-card"><div class="stat-val">' + skills.length + '</div><div class="stat-label">Skills</div></div>' +
       '<div class="stat-card"><div class="stat-val">' + (status.config.llm_provider || '?').toUpperCase() + '</div><div class="stat-label">LLM</div></div>' +
-      '<div class="stat-card"><div class="stat-val">' + (status.config.tts_engine || '?').toUpperCase() + '</div><div class="stat-label">TTS</div></div>';
+      '<div class="stat-card mac-only"><div class="stat-val">' + (status.config.tts_engine || '?').toUpperCase() + '</div><div class="stat-label">TTS</div></div>';
 
     renderSettings(_configData);
 
@@ -2627,9 +2634,10 @@ async function loadUsage() {
   try { var r = await fetch('/api/usage'); d = await r.json(); if (!r.ok) throw new Error(d.error || r.status); }
   catch (e) { card.innerHTML = '<div class="push-body"><div class="push-empty">Usage is not available right now.</div></div>'; return; }
   var now = d.now || {}, h = '<div class="push-body">';
-  if (!now.cloud) h += '<p class="push-state">CODEC runs on the local model on this Mac.</p>';
+  var windows = document.documentElement.dataset.os === 'windows', model = windows ? 'the model you connected' : 'the local model';
+  if (!now.cloud) h += '<p class="push-state">CODEC runs on ' + model + (windows ? '' : ' on this Mac') + '.</p>';
   else if (now.auto) h += '<p class="push-state">CODEC is on ' + escHtml(now.label) + ' (cloud) since ' + escHtml(fmtTime(now.since)) +
-    ': the local model stopped answering. It goes back by itself once the local model answers twice in a row.</p>';
+    ': ' + model + ' stopped answering. It goes back by itself once ' + model + ' answers twice in a row.</p>';
   else h += '<p class="push-state">CODEC is on ' + escHtml(now.label) + ' (cloud): it was picked in the model picker.</p>';
   h += '</div><div class="push-sub">Cloud spend this month</div>';
   if (!(d.cloud || []).length) h += '<div class="push-empty">No cloud model is registered, so CODEC spends nothing.</div>';
@@ -2644,16 +2652,16 @@ async function loadUsage() {
   });
   var fb = d.fallback || {};
   h += '<div class="push-sub">Automatic cloud fallback</div><div class="use-opts" role="radiogroup" aria-label="Automatic cloud fallback">' +
-    '<label class="cs-check"><input type="radio" name="useFallback" value=""' + (fb.value ? '' : ' checked') + '> Off: when the local model stops, CODEC stops answering</label>' +
+    '<label class="cs-check"><input type="radio" name="useFallback" value=""' + (fb.value ? '' : ' checked') + '> Off: when ' + model + ' stops, CODEC stops answering</label>' +
     (fb.choices || []).map(function (c) {
       return '<label class="cs-check"><input type="radio" name="useFallback" value="' + escHtml(c.id) + '"' + (fb.value === c.id ? ' checked' : '') + '> ' + escHtml(c.label) + '</label>';
     }).join('') + '</div><div class="use-note">' + escHtml(fb.note || '') + '</div>';
   var rep = d.replies || {}, n = rep.replies || {};
   var bySrc = rep.by_source || {}, srcNames = Object.keys(bySrc).sort(function (a, b) { return bySrc[b] - bySrc[a]; });
   h += '<div class="push-sub">Replies in the last 7 days</div><div class="push-row"><div class="push-row-main"><div class="push-row-name">' +
-    (n.local || 0) + ' on this Mac · ' + (n.cloud || 0) + ' in the cloud</div>' +
+    (n.local || 0) + (windows ? ' from the model you connected · ' : ' on this Mac · ') + (n.cloud || 0) + ' in the cloud</div>' +
     (srcNames.length ? '<div class="push-row-hint">' + escHtml(srcNames.map(function (s) { return useSourceLabel(s) + ': ' + bySrc[s]; }).join(' · ')) + '</div>' : '') +
-    (rep.since ? '<div class="push-row-hint">Counted since ' + escHtml(fmtTime(rep.since)) + ' (chat, voice and Vibe).</div>' : '<div class="push-row-hint">Counting starts with the next reply.</div>') + '</div></div>';
+    (rep.since ? '<div class="push-row-hint">Counted since ' + escHtml(fmtTime(rep.since)) + ' (chat<span class="mac-only">, voice</span> and Vibe).</div>' : '<div class="push-row-hint">Counting starts with the next reply.</div>') + '</div></div>';
   h += '<div class="push-sub">Busiest skills, last 7 days</div>';
   h += (d.skills || []).length ? (d.skills || []).map(function (s) {
     return '<div class="push-row"><span class="push-row-name">' + escHtml(s.name) + '</span><span class="push-row-hint">' + s.count + (s.count === 1 ? ' run' : ' runs') + '</span></div>';
@@ -2819,7 +2827,7 @@ async function loadToday() {
       '<div class="today-card-body md"></div>' + (brief ? '<div class="today-threads"></div>' : '') +
       '<div class="today-card-actions">' +
       '<button type="button" class="mcp-btn" data-act="more">Show all</button>' +
-      (brief ? '<button type="button" class="mcp-btn" data-act="replay">Replay</button>' +
+      (brief ? '<button type="button" class="mcp-btn mac-only" data-act="replay">Replay</button>' +
                '<a class="mcp-btn" data-act="chat" href="/chat#card=' + encodeURIComponent(c.id) + '">Open in chat</a>' +
                '<button type="button" class="mcp-btn" data-act="snooze">Snooze 2 hours</button>' +
                '<button type="button" class="mcp-btn" data-act="stop" hidden>Stop speaking</button>' : '') +
@@ -3696,29 +3704,29 @@ var SETTINGS_SCHEMA = [
   { title: 'Identity', sec: 'identity', put: 'Identity', fields: [
     { k: 'agent_name', label: 'Assistant name', help: 'The name CODEC uses for itself in replies and on screen.', c: 'text' } ] },
   { title: 'Language model', sec: 'llm', put: 'LLM', modelFit: true, fields: [
-    { k: 'llm_provider', label: 'Provider', help: 'Where replies come from. "This Mac" keeps everything local.', c: 'select',
+    { k: 'llm_provider', label: 'Provider', help: 'Where replies come from. "This Mac" keeps everything local.', winHelp: 'Where replies come from.', c: 'select',
       opts: [['mlx', 'This Mac (MLX)'], ['ollama', 'Ollama'], ['lmstudio', 'LM Studio'], ['openai', 'OpenAI-compatible'], ['anthropic', 'Anthropic'], ['gemini', 'Gemini'], ['custom', 'Custom server']] },
-    { k: 'llm_model', label: 'Model', help: 'The model id the provider serves. The model picker in Chat switches local models.', c: 'text' },
+    { k: 'llm_model', label: 'Model', help: 'The model id the provider serves. The model picker in Chat switches local models.', winHelp: 'The model id the provider serves.', c: 'text' },
     { k: 'llm_base_url', label: 'Server address', help: 'The OpenAI-style address of the model server, ending in /v1.', c: 'text', url: true },
     { k: 'llm_api_key', label: 'API key', help: 'Only for a cloud provider. Kept in the macOS Keychain; shown masked.', c: 'password' },
     { k: 'streaming', label: 'Stream replies', help: 'Show a reply word by word as it is written.', c: 'switch' } ] },
   { title: 'Vision', sec: 'vision', put: 'Vision', fields: [
     { k: 'vision_base_url', label: 'Vision server address', help: 'The server that reads screenshots and photos.', c: 'text', url: true },
     { k: 'vision_model', label: 'Vision model', help: 'The model id used for images. Empty uses the server default.', c: 'text' } ] },
-  { title: 'Text-to-Speech', sec: 'tts', put: 'TTS', fields: [
+  { title: 'Text-to-Speech', sec: 'tts', macOnly: true, put: 'TTS', fields: [
     { k: 'tts_engine', label: 'Speech engine', help: 'How CODEC speaks. Kokoro runs on this Mac; macOS voice uses the system voice.', c: 'select',
       opts: [['kokoro', 'Kokoro (local)'], ['macos_say', 'macOS voice'], ['disabled', 'Off']] },
     { k: 'tts_url', label: 'Speech server address', help: 'The Kokoro server CODEC sends text to.', c: 'text', url: true },
     { k: 'tts_model', label: 'Speech model', help: 'The speech model id. Empty uses the server default. The voice and speed are in Voice below.', c: 'text' } ] },
-  { title: 'Speech-to-Text', sec: 'stt', put: 'STT', fields: [
+  { title: 'Speech-to-Text', sec: 'stt', macOnly: true, put: 'STT', fields: [
     { k: 'stt_engine', label: 'Listening engine', help: 'How CODEC turns your voice into text. Whisper runs on this Mac.', c: 'select',
       opts: [['whisper_http', 'Whisper server (local)'], ['whisper_local', 'Whisper in CODEC'], ['disabled', 'Off']] },
     { k: 'stt_url', label: 'Whisper server address', help: 'The transcription endpoint of the Whisper server.', c: 'text', url: true } ] },
-  { title: 'Hotkeys', sec: 'keys', put: 'Hotkeys', presets: true, fields: [
+  { title: 'Hotkeys', sec: 'keys', macOnly: true, put: 'Hotkeys', presets: true, fields: [
     { k: 'key_toggle', label: 'Start / stop CODEC', help: 'The key that turns CODEC on and off. New keys apply when CODEC restarts.', c: 'select', opts: _HOTKEY_OPTS },
     { k: 'key_voice', label: 'Push to talk', help: 'Hold this key to speak a command.', c: 'select', opts: _HOTKEY_OPTS },
     { k: 'key_text', label: 'Type a command', help: 'Press this key to type instead of speaking.', c: 'select', opts: _HOTKEY_OPTS } ] },
-  { title: 'Wake Word', sec: 'wake', put: 'Wake Word', fields: [
+  { title: 'Wake Word', sec: 'wake', macOnly: true, put: 'Wake Word', fields: [
     { k: 'wake_word_enabled', label: 'Always-on mode', help: 'Wake when you say "Hey CODEC". Off: use the hotkey instead.', c: 'switch' },
     { k: 'wake_phrases', label: 'Wake phrases', help: 'Other phrases that wake CODEC, separated by commas.', c: 'list' },
     { k: 'wake_energy', label: 'Microphone sensitivity', help: 'How loud a sound must be before CODEC listens. Lower hears more, higher ignores noise.', c: 'range', min: 50, max: 1000, step: 25 } ] },
@@ -3734,22 +3742,23 @@ var SETTINGS_SCHEMA = [
     { k: 'lookback_hours', label: 'Covers the last', help: 'How far back the report looks.', c: 'number', min: 1, max: 72, unit: 'hours' },
     { k: 'auto_save_path', label: 'Also save to folder', help: 'A folder for a dated Markdown copy of each report. Empty: notification only.', c: 'text', nullable: true } ] },
   { title: 'Observer', sec: 'observer', put: 'observer', fields: [
-    { k: 'enabled', label: 'Watch what I am working on', help: 'Keeps the last 10 minutes of window titles, screen text and file changes on this Mac, so "this" and "continue" make sense.', c: 'switch' },
-    { k: 'ocr_enabled', label: 'Read text on screen', help: 'Needs Screen Recording permission. Off keeps window, clipboard and file signals only.', c: 'switch' },
+    { k: 'enabled', label: 'Watch what I am working on', help: 'Keeps the last 10 minutes of window titles, screen text and file changes on this Mac, so "this" and "continue" make sense.', c: 'switch',
+      winHelp: 'Keeps the last 10 minutes of window titles and file changes on this PC, so "this" and "continue" make sense.' },
+    { k: 'ocr_enabled', label: 'Read text on screen', help: 'Needs Screen Recording permission. Off keeps window, clipboard and file signals only.', c: 'switch', macOnly: true },
     { k: 'cadence_active_s', label: 'Look every (while active)', help: 'How often it looks while you use the Mac. Not below 30 seconds.', c: 'range', min: 30, max: 600, step: 15, unit: 's' },
     { k: 'cadence_idle_s', label: 'Look every (while idle)', help: 'How often it looks while you are away.', c: 'range', min: 60, max: 1800, step: 60, unit: 's' } ] },
   { title: 'Morning briefing sources', sec: 'daybreak', put: 'daybreak', fields: [
     { k: 'include_calendar', label: 'Calendar', help: 'Events on the calendar today.', c: 'switch' },
     { k: 'include_email', label: 'Email', help: 'Important unread mail.', c: 'switch' },
     { k: 'include_weather', label: 'Weather', help: 'The forecast for today.', c: 'switch' },
-    { k: 'include_reminders', label: 'Reminders', help: 'Reminders due today.', c: 'switch' },
+    { k: 'include_reminders', label: 'Reminders', help: 'Reminders due today.', c: 'switch', macOnly: true },
     { k: 'time_budget_seconds', label: 'Time limit', help: 'Sources slower than this are left out, so the briefing is never late.', c: 'range', min: 2, max: 30, step: 1, unit: 's' } ] },
   { title: 'Questions', sec: 'ask_user', put: 'ask_user', fields: [
     { k: 'timeout_seconds', label: 'Wait for my answer', help: 'How long CODEC waits when it asks you something before it gives up.', c: 'range', min: 30, max: 3600, step: 30, unit: 's' } ] },
   { title: 'Step budget', sec: 'step_budget', put: 'step_budget', fields: [
     { k: 'chat', label: 'Chat steps per message', help: 'How many skills one chat message may run. Raise it before turning limits off.', c: 'select', num: true, opts: [[5, '5 (default)'], [8, '8'], [10, '10']] },
-    { k: 'voice', label: 'Voice steps per request', help: 'The same limit for voice.', c: 'select', num: true, opts: [[5, '5 (default)'], [8, '8'], [10, '10']] } ] },
-  { title: 'Image generation', sec: 'image', put: 'image', fields: [
+    { k: 'voice', label: 'Voice steps per request', help: 'The same limit for voice.', macOnly: true, c: 'select', num: true, opts: [[5, '5 (default)'], [8, '8'], [10, '10']] } ] },
+  { title: 'Image generation', sec: 'image', macOnly: true, put: 'image', fields: [
     { k: 'steps', label: 'Quality steps', help: 'More steps: finer images, slower. 20 takes about 46 seconds at 512 px.', c: 'range', min: 4, max: 50, step: 1 },
     { k: 'max_count', label: 'Images per request', help: 'The most images one request can make.', c: 'select', num: true, opts: [[1, '1'], [2, '2'], [3, '3'], [4, '4']] },
     { k: 'min_free_gb', label: 'Free memory needed', help: 'Image jobs start only with this much memory free (a run holds about 19 GB; short of it, the local model is paused for the job).', c: 'number', min: 8, max: 128, unit: 'GB' } ] },
@@ -3761,20 +3770,23 @@ var SETTINGS_SCHEMA = [
     { k: 'max_context_tokens', label: 'Context limit', help: 'How much the model reads at each step. Older results are shortened to fit.', c: 'number', min: 2000, max: 60000, unit: 'tokens' },
     { k: 'max_reply_tokens', label: 'Reply limit', help: 'The longest reply the model may write in one step.', c: 'number', min: 300, max: 8000, unit: 'tokens' },
     { k: 'wait_seconds', label: 'Wait for my answer', help: 'How long a run waits for your answer or approval before it stops.', c: 'number', min: 5, max: 3600, unit: 's' },
-    { k: 'allow_commands', label: 'Let the agent ask to run commands', help: 'Tests and builds, each approved by you at this Mac. Off: the agent is never offered commands.', c: 'switch' },
+    { k: 'allow_commands', label: 'Let the agent ask to run commands', help: 'Tests and builds, each approved by you at this Mac. Off: the agent is never offered commands.', c: 'switch', macOnly: true },
     { k: 'append_prompt', label: 'Standing instructions', help: 'Added to the instructions of every run, for example a style or a language. At most 1200 characters.', c: 'longtext', max: 1200 },
     { k: 'native_tools', label: 'Native tool calls', help: 'Send the agent tools to the model in its own tool format. Auto: on for the model on this Mac, off for cloud models.', c: 'select',
+      winHelp: 'Send the agent tools to the model in its own tool format. Auto: on for the model you connected, off for cloud models.',
       opts: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] } ] }
 ];
 
 function _setId(sec, k) { return 'set-' + sec + '-' + k; }
+// `macOnly` sections, fields and switches belong to parts that Windows does not have yet.
+function _offered(x) { return !(WINDOWS && x.macOnly); }
 function _setControl(sec, f, val) {
   var id = _setId(sec, f.k), a = ' id="' + id + '" data-sec="' + sec + '" data-key="' + f.k + '" aria-describedby="' + id + '-help"';
   if (f.c === 'switch') {
     return '<span class="mcp-switch"><input type="checkbox"' + a + (val ? ' checked' : '') + ' onchange="saveSetting(this)"><span class="mcp-slider"></span></span>';
   }
   if (f.c === 'select') {
-    var opts = f.opts.slice(), cur = (val === null || val === undefined) ? '' : String(val);
+    var opts = f.opts.filter(function (o) { return !(WINDOWS && o[0] === 'mlx'); }), cur = (val === null || val === undefined) ? '' : String(val);
     if (cur && !opts.some(function (o) { return String(o[0]) === cur; })) opts.push([val, cur]);
     return '<select class="setting-input set-select"' + a + ' onchange="saveSetting(this)">' + opts.map(function (o) {
       return '<option value="' + escAttr(String(o[0])) + '"' + (String(o[0]) === cur ? ' selected' : '') + '>' + escHtml(o[1]) + '</option>';
@@ -3800,15 +3812,15 @@ function _setControl(sec, f, val) {
 }
 function renderSettings(cfg) {
   var html = '';
-  SETTINGS_SCHEMA.forEach(function (sec) {
+  SETTINGS_SCHEMA.filter(_offered).forEach(function (sec) {
     var vals = cfg[sec.sec];
     if (!vals) return;
     html += '<div class="settings-section"><div class="settings-title">' + escHtml(sec.title) + '</div><div class="settings-card">';
-    sec.fields.forEach(function (f) {
+    sec.fields.filter(_offered).forEach(function (f) {
       if (!(f.k in vals)) return;
       var id = _setId(sec.sec, f.k);
       html += '<div class="setting-row set-row"><div class="set-main"><label class="setting-label" for="' + id + '">' + escHtml(f.label) + '</label>' +
-        '<div class="set-help" id="' + id + '-help">' + escHtml(f.help) + '</div><div class="set-status" role="status" aria-live="polite"></div></div>' +
+        '<div class="set-help" id="' + id + '-help">' + escHtml((WINDOWS && f.winHelp) || f.help) + '</div><div class="set-status" role="status" aria-live="polite"></div></div>' +
         _setControl(sec.sec, f, vals[f.k]) + '</div>';
     });
     if (sec.presets) {
@@ -3817,12 +3829,12 @@ function renderSettings(cfg) {
         '<div class="set-status" id="hotkeyPresetStatus" role="status" aria-live="polite"></div></div>' +
         '<div class="set-presets" id="hotkeyPresets"></div></div>';
     }
-    if (sec.doctor) {
+    if (sec.doctor && !WINDOWS) {
       html += '<div class="setting-row set-row"><div class="set-main"><span class="setting-label">Check</span>' +
         '<div class="set-help">What the agent needs on this Mac.</div>' +
         '<div class="set-help" id="vibeDoctor" role="status" aria-live="polite">Checking...</div></div></div>';
     }
-    if (sec.modelFit) {
+    if (sec.modelFit && !WINDOWS) {
       html += '<div class="setting-row set-row set-fit"><div class="set-main"><span class="setting-label">Best model for this Mac</span>' +
         '<div class="set-help" id="modelFitHelp">Checking this Mac\'s memory...</div>' +
         '<div id="modelFitBody"></div></div></div>';
@@ -3934,7 +3946,8 @@ async function saveSetting(el) {
     var d = await r.json();
     if (!r.ok || !d.saved) throw new Error((d && d.details && d.details.join('; ')) || (d && d.error) || ('HTTP ' + r.status));
     _configData[sec.sec][f.k] = v;
-    if (f.c === 'password') { loadSettings(); return; }  // show the new masked value
+    if (d.key_removed) showToast('Saved. The key of the old address was removed: enter the API key of this one.');
+    if (f.c === 'password' || d.key_removed) { loadSettings(); return; }  // show the new masked value
     if (st) { st.textContent = 'Saved'; st.className = 'set-status ok'; setTimeout(function () { if (st.textContent === 'Saved') st.textContent = ''; }, 2000); }
     if (f.k === 'wake_word_enabled') {
       showToast(v ? 'Always-on wake word: ON' : 'Always-on OFF — CODEC won’t wake on its name (use ' + String((_configData.keys && _configData.keys.key_toggle) || 'f13').toUpperCase() + ')');
@@ -4122,18 +4135,18 @@ async function saveRawConfig() {
 // ── Page Customization (UI toggles) ──
 var _uiFeatures = {
   'Global': [
-    { id: 'screenshot_btn', label: 'Screenshot button', sel: '#screenBtn', default: true },
-    { id: 'photo_btn', label: 'Webcam photo button', sel: '#photoBtn', default: true },
-    { id: 'webcam_pip_btn', label: 'Live webcam PIP button', sel: '#camBtn', default: true },
-    { id: 'voice_btn', label: 'Voice replies button', sel: '#voiceBtn', default: true },
+    { id: 'screenshot_btn', label: 'Screenshot button', sel: '#screenBtn', default: true, macOnly: true },
+    { id: 'photo_btn', label: 'Webcam photo button', sel: '#photoBtn', default: true, macOnly: true },
+    { id: 'webcam_pip_btn', label: 'Live webcam PIP button', sel: '#camBtn', default: true, macOnly: true },
+    { id: 'voice_btn', label: 'Voice replies button', sel: '#voiceBtn', default: true, macOnly: true },
     { id: 'notif_bell', label: 'Inbox in the sidebar and tab bar', sel: '#csInbox,#csTabInbox', default: true },
-    { id: 'mic_btn', label: 'Mic input button', sel: '#micBtn', default: true },
+    { id: 'mic_btn', label: 'Mic input button', sel: '#micBtn', default: true, macOnly: true },
   ],
   'Dashboard': [
     { id: 'dash_status_grid', label: 'Status grid (stats cards)', sel: '#statGrid', default: true },
     { id: 'dash_history_tab', label: 'History tab', sel: '#tab-history', default: true },
     { id: 'dash_audit_tab', label: 'Audit in Settings', sel: '#subnav-audit', default: true },
-    { id: 'dash_phone_btn', label: 'Voice call button', sel: '.ibtn.phone', default: true },
+    { id: 'dash_phone_btn', label: 'Voice call button', sel: '.ibtn.phone', default: true, macOnly: true },
   ],
   'Chat': [
     { id: 'chat_sidebar', label: 'Chat history in the sidebar', sel: '#csHist,#csHistHead', default: true },
@@ -4141,8 +4154,8 @@ var _uiFeatures = {
     { id: 'chat_agent_builder', label: 'Custom agent builder', sel: '#agentBuilder', default: true },
   ],
   'Voice': [
-    { id: 'voice_transcript', label: 'Live transcript', sel: '.transcript-wrap', default: true },
-    { id: 'voice_actions', label: 'Your Turn / Nudge buttons', sel: '#actionRow', default: true },
+    { id: 'voice_transcript', label: 'Live transcript', sel: '.transcript-wrap', default: true, macOnly: true },
+    { id: 'voice_actions', label: 'Your Turn / Nudge buttons', sel: '#actionRow', default: true, macOnly: true },
   ],
   'Tasks': [
     { id: 'tasks_heartbeat', label: 'Heartbeat tab', sel: '#tab-heartbeat', default: true },
@@ -4271,8 +4284,10 @@ function renderUIToggles() {
   var prefs = _getUIPrefs();
   var html = '';
   Object.keys(_uiFeatures).forEach(function(group) {
+    var rows = _uiFeatures[group].filter(_offered);
+    if (!rows.length) return;
     html += '<div class="ui-toggle-group"><div class="ui-toggle-group-title">' + group + '</div>';
-    _uiFeatures[group].forEach(function(f) {
+    rows.forEach(function(f) {
       var on = prefs[f.id] !== undefined ? prefs[f.id] : f.default;
       html += '<div class="ui-toggle-row"><span class="ui-toggle-label">' + f.label + '</span>'
         + '<label class="ui-switch"><input type="checkbox" data-uid="' + f.id + '" ' + (on ? 'checked' : '') + ' onchange="toggleUIFeature(this)"><span class="slider"></span></label></div>';
@@ -4556,7 +4571,8 @@ async function saveSkillTriggers(name) {
     if (d.status === 'saved') {
       loadTriggerGuide();
       loadSkillsCatalog();
-      showToast('Triggers saved. Restart CODEC (F13 off/on) to apply.');
+      if (WINDOWS) showToast('Triggers saved. Choose Stop CODEC in the Start menu, then open CODEC again to apply.');
+      else showToast('Triggers saved. Restart CODEC (F13 off/on) to apply.');
     }
   } catch(e) { showToast('Save failed: ' + e.message); }
 }
@@ -4568,7 +4584,8 @@ async function resetSkillTriggers(name) {
     await fetch('/api/voice_triggers', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
     loadTriggerGuide();
     loadSkillsCatalog();
-    showToast('Reset to defaults. Restart CODEC (F13 off/on) to apply.');
+    if (WINDOWS) showToast('Reset to defaults. Choose Stop CODEC in the Start menu, then open CODEC again to apply.');
+    else showToast('Reset to defaults. Restart CODEC (F13 off/on) to apply.');
   } catch(e) { showToast('Reset failed: ' + e.message); }
 }
 
@@ -4627,7 +4644,7 @@ function _skRow(s) {
   if (s.paths.chat) paths.push('Chat');
   if (s.paths.voice) paths.push('Voice');
   if (s.paths.mcp) paths.push(s.paths.mcp_asks ? 'Claude, asks you first' : 'Claude');
-  if (!paths.length) paths.push('Wake word only');
+  if (!paths.length) paths.push(WINDOWS ? 'Agents only' : 'Wake word only');
   paths.forEach(function (p) { var b = document.createElement('span'); b.className = 'sk-badge'; b.textContent = p; badges.appendChild(b); });
   var st = document.createElement('span');
   st.className = 'sk-badge sk-' + s.ready;
@@ -4883,7 +4900,7 @@ setInterval(checkForUpdate, 6*60*60*1000);   // re-check every 6h
 })();
 
 </script>
-<div class="webcam-pip" id="webcamPip">
+<div class="webcam-pip mac-only" id="webcamPip">
   <img id="pipVideo" alt="Mac Webcam" onclick="expandPip()" style="cursor:pointer" />
   <div class="pip-bar">
     <button class="pip-btn snap-btn" onclick="snapFromPip()" title="Snapshot + Analyze" aria-label="Snapshot + Analyze"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/></svg></button>

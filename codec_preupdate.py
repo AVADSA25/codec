@@ -148,7 +148,9 @@ def snapshot(src=None, dest_root=None, *, label: str = "", now: Optional[datetim
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(manifest, f, indent=2)
         final = root / _new_name(root, now)
-        os.rename(work, final)
+        if codec_portable.WINDOWS:
+            import codec_jsonstore  # noqa: F401  its os.replace waits while a virus scanner has a new file open
+        os.replace(work, final)
         work = None
         result.update(ok=True, path=str(final))
         return result
@@ -166,6 +168,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dest", help="where the snapshot folders go (default <src>/pre_update)")
     ap.add_argument("--label", default="", help="a note kept in manifest.json, e.g. the commit being replaced")
     args = ap.parse_args(argv)
+    if codec_portable.WINDOWS:  # a user name outside the code page must not turn a good copy into a failure
+        sys.stdout.reconfigure(errors="replace")
     res = snapshot(args.src or None, args.dest or None, label=args.label)
     if not res["ok"]:
         print(f"Could not save a copy of CODEC's data before the update: {res['error']}", flush=True)
