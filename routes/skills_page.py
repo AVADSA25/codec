@@ -114,8 +114,7 @@ def catalog():
             "name": name, "label": _label(name), "description": str(registry.get_description(name) or "")[:300],
             "group": skill_group(name), "triggers": [str(t) for t in triggers][:40],
             "customized": list(triggers) != default,
-            # Windows has no voice call before stage 2.
-            "paths": {"chat": name in CHAT_SKILL_ALLOWLIST, "voice": name not in VOICE_SKIP and not codec_portable.WINDOWS,
+            "paths": {"chat": name in CHAT_SKILL_ALLOWLIST, "voice": name not in VOICE_SKIP,
                       "mcp": mcp, "mcp_asks": mcp and name in asks},
             "ready": state, "reason": reason, "on": name not in off,
         })

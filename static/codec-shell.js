@@ -260,7 +260,7 @@
   var NAV = [
     { id: 'home', href: '/', label: 'Today', icon: 'home' },
     { id: 'chat', href: '/chat', label: 'Chat', icon: 'chat' },
-    { id: 'voice', href: '/voice', label: 'Voice', icon: 'voice', cls: ' mac-only' },
+    { id: 'voice', href: '/voice', label: 'Voice', icon: 'voice' },
     { id: 'vibe', href: '/vibe', label: 'Vibe', icon: 'vibe' },
     { id: 'tasks', href: '/tasks', label: 'Tasks', icon: 'tasks' },
     { id: 'auto', href: '/auto', label: 'Auto', icon: 'bolt' }   // last: the phone tabs pick NAV by index
@@ -359,18 +359,18 @@
           '<button type="button" class="cs-ibtn side-panel-close" onclick="closeSidePanel()" aria-label="Close quick settings" data-dialog-close>' +
           ico('close', 18) + '</button></div>' +
         '<div class="side-panel-body">' +
-          '<button type="button" class="sp-item mac-only" id="voiceBtn" onclick="CodecShell.voiceReplies()">' +
+          '<button type="button" class="sp-item" id="voiceBtn" onclick="CodecShell.voiceReplies()">' +
             '<svg class="cs-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
             ' stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P.speaker + '</svg>' +
             '<span class="sp-item-label">Voice replies</span><span class="sp-state" id="voiceState"></span></button>' +
-          '<button type="button" class="sp-item mac-only" id="wakeBtn" onclick="CodecShell.wakeWord()"' +
+          '<button type="button" class="sp-item" id="wakeBtn" onclick="CodecShell.wakeWord()"' +
             ' title="Always-on &quot;Hey CODEC&quot; wake word">' + ico('mic', 18) +
             '<span class="sp-item-label">Wake word</span><span class="sp-state" id="wakeState"></span></button>' +
-          '<button type="button" class="sp-item mac-only" id="dictBtn" hidden onclick="CodecShell.dictation.toggleMode()"' +
+          '<button type="button" class="sp-item" id="dictBtn" hidden onclick="CodecShell.dictation.toggleMode()"' +
             ' title="Off: the mic records on this page and CODEC transcribes on your Mac">' + ico('mic', 18) +
             '<span class="sp-item-label">Browser dictation<span class="sp-hint">Uses your browser\'s cloud service</span>' +
             '</span><span class="sp-state" id="dictState"></span></button>' +
-          '<button type="button" class="sp-item mac-only" id="screenBtn" data-needs="takeScreenshot"' +
+          '<button type="button" class="sp-item" id="screenBtn" data-needs="takeScreenshot"' +
             ' onclick="takeScreenshot();closeSidePanel()">' + ico('monitor', 18) +
             '<span class="sp-item-label">Screenshot</span></button>' +
           '<button type="button" class="sp-item mac-only" id="photoBtn" data-needs="takeServerPhoto"' +
@@ -379,7 +379,7 @@
           '<button type="button" class="sp-item mac-only" id="camBtn" data-needs="toggleWebcamPip"' +
             ' onclick="toggleWebcamPip();closeSidePanel()">' + ico('video', 18) +
             '<span class="sp-item-label">Live video</span></button>' +
-          '<div class="sp-divider mac-only"></div>' +
+          '<div class="sp-divider"></div>' +
           '<div class="sp-item sp-theme" id="themeBtn" role="group" aria-label="Theme">' +
             '<svg class="cs-ico" id="themeIco" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
             ' stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P.theme + '</svg>' +
@@ -1847,13 +1847,42 @@
       DICT.raf = requestAnimationFrame(tick);
     })();
   }
+  // CODEC on Windows reads WAV: 16-bit, mono, 16 kHz, the rate Whisper listens at.
+  function dictWav(blob) {
+    var ctx = new OfflineAudioContext(1, 1, 16000);
+    return blob.arrayBuffer().then(function (raw) { return ctx.decodeAudioData(raw); }).then(function (sound) {
+      var n = sound.length, view = new DataView(new ArrayBuffer(44 + n * 2)), parts = [];
+      for (var c = 0; c < sound.numberOfChannels; c++) parts.push(sound.getChannelData(c));
+      [0x52494646, 0, 0x57415645, 0x666d7420].forEach(function (v, i) { view.setUint32(i * 4, v); });
+      view.setUint32(4, 36 + n * 2, true);
+      view.setUint32(16, 16, true);
+      [1, 1].forEach(function (v, i) { view.setUint16(20 + i * 2, v, true); });
+      view.setUint32(24, 16000, true);
+      view.setUint32(28, 32000, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      view.setUint32(36, 0x64617461);
+      view.setUint32(40, n * 2, true);
+      for (var i = 0; i < n; i++) {
+        var v = parts.reduce(function (sum, p) { return sum + p[i]; }, 0) / parts.length;
+        view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true);
+      }
+      return new Blob([view], { type: 'audio/wav' });
+    });
+  }
   function dictUpload(type) {
     dictRelease();
     var blob = new Blob(DICT.chunks, { type: type });
     DICT.chunks = [];
     DICT.rec = null;
     if (blob.size < 1000) { dictUI('idle'); toast('Nothing was recorded.'); return; }
-    var ext = /mp4|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm';
+    if (!WINDOWS) return dictSend(blob, /mp4|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm');
+    dictWav(blob).then(function (wav) { dictSend(wav, 'wav'); }, function () {
+      dictUI('idle');
+      toast('This recording could not be read. Try again.');
+    });
+  }
+  function dictSend(blob, ext) {
     var fd = new FormData();
     fd.append('file', blob, 'dictation.' + ext);
     fetch('/api/transcribe', { method: 'POST', headers: csrf({}), body: fd }).then(function (r) {
@@ -2066,7 +2095,6 @@
   }
   // Read `text` (Markdown) aloud from the start; `opts.btn` gets the 'speaking' class meanwhile.
   function speak(text, opts) {
-    if (WINDOWS) return false;  // no speech server there yet
     var parts = speechChunks(speechText(text));
     sayStop();
     if (!parts.length) return false;

@@ -1,6 +1,8 @@
 """Fill web forms via Chrome DevTools Protocol"""
 import sys
 import os
+
+import codec_portable
 sys.path.insert(0, os.path.expanduser("~/codec-repo"))
 
 SKILL_NAME = "chrome_fill"
@@ -9,10 +11,12 @@ SKILL_DESCRIPTION = "Fill web form fields using Chrome DevTools Protocol for pre
 SKILL_MCP_EXPOSE = True
 
 def run(task: str, context: str = "") -> str:
-    from codec_cdp import is_cdp_available, run_cdp, ChromeCDP
+    from codec_cdp import NOTHING_OPEN, is_cdp_available, run_cdp, ChromeCDP
     import re
 
     if not is_cdp_available():
+        if codec_portable.WINDOWS:
+            return NOTHING_OPEN
         return "Chrome CDP not available. Launch Chrome with: open -a 'Google Chrome' --args --remote-debugging-port=9222"
 
     # Parse: "fill in [selector] with [value]" or "fill the [field] field with [value]"

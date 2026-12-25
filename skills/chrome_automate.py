@@ -1,6 +1,8 @@
 """Pre-built browser automation routines via CDP"""
 import sys
 import os
+
+import codec_portable
 sys.path.insert(0, os.path.expanduser("~/codec-repo"))
 
 SKILL_NAME = "chrome_automate"
@@ -34,6 +36,16 @@ def run(task: str, context: str = "") -> str:
         urls = RESEARCH_TABS
         label = "research"
     elif "close" in task_lower or "focus" in task_lower:
+        if codec_portable.WINDOWS:
+            import codec_cdp
+            try:
+                for tab in codec_cdp.pages():
+                    codec_cdp.close_page(tab)
+            except ConnectionError as e:
+                return str(e)
+            except Exception as e:
+                return f"Could not close the tabs: {e}"
+            return "Closed all tabs in CODEC's browser window"
         # Close all tabs via AppleScript
         try:  # P-087: an unanswered macOS prompt must not hold the caller
             subprocess.run(["osascript", "-e", 'tell application "Google Chrome" to close every tab of every window'],
@@ -48,6 +60,15 @@ def run(task: str, context: str = "") -> str:
     # Open tabs via AppleScript (doesn't require CDP)
     import codec_applescript
     import codec_browser_policy  # P-101
+    if codec_portable.WINDOWS:
+        import codec_win
+        for url in urls:
+            ok, refusal = codec_browser_policy.check_url(url, "chrome_automate")
+            if not ok:
+                return refusal
+        if not codec_win.open_in_own_browser(*urls):
+            return "The browser could not be opened."
+        return f"Opened {len(urls)} {label} tabs: {', '.join(u.split('/')[2] for u in urls)}"
     for n, url in enumerate(urls):
         ok, refusal = codec_browser_policy.check_url(url, "chrome_automate")
         if not ok:

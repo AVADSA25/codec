@@ -19,6 +19,8 @@ import atexit
 from datetime import datetime
 from pynput import keyboard
 
+import codec_portable
+
 log = logging.getLogger(__name__)
 
 # Audit emits route through the unified log_event adapter (real, not no-op)
@@ -27,7 +29,7 @@ from codec_audit import log_event
 
 # Ensure homebrew tools are on PATH (PM2 may not inherit full shell PATH)
 _BREW = "/opt/homebrew/bin"
-if _BREW not in os.environ.get("PATH", ""):
+if _BREW not in os.environ.get("PATH", "") and not codec_portable.WINDOWS:
     os.environ["PATH"] = _BREW + ":" + os.environ.get("PATH", "")
 
 # ── CONFIG (single source of truth: codec_config.py) ─────────────────────────
@@ -161,7 +163,11 @@ def screenshot_ctx():
     try:
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
         tmp.close()
-        subprocess.run(["screencapture", "-x", tmp.name], timeout=5)
+        if codec_portable.WINDOWS:
+            import codec_win
+            codec_win.screenshot(tmp.name)
+        else:
+            subprocess.run(["screencapture", "-x", tmp.name], timeout=5)
         if not os.path.exists(tmp.name) or os.path.getsize(tmp.name) < 1000:
             return ""
         with open(tmp.name, "rb") as f:
@@ -335,6 +341,7 @@ def close_session():
         except Exception: pass
     try: os.unlink(TASK_QUEUE_FILE)
     except Exception: pass
+    if codec_portable.WINDOWS: return  # no session window there, see _dispatch_inner
     subprocess.Popen(["osascript", "-e",
         'tell application "Terminal" to close (every window whose name contains "python3.13 /var/folders")'],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -453,9 +460,12 @@ def _dispatch_inner(task):
               f"Voice dispatch: {task[:80]}",
               extra={"task_preview": task[:200]})
     print(f"[CODEC] Task: {task[:80]} | App: {app}")
-    _safe_task = task[:50].replace('\\', '\\\\').replace('"', '\\"')
-    subprocess.Popen(["osascript", "-e", f'display notification "Heard: {_safe_task}" with title "CODEC"'],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if codec_portable.WINDOWS:
+        show_overlay(f"Heard: {task[:80]}")
+    else:
+        _safe_task = task[:50].replace('\\', '\\\\').replace('"', '\\"')
+        subprocess.Popen(["osascript", "-e", f'display notification "Heard: {_safe_task}" with title "CODEC"'],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # Check skills — canonical dispatch (A-4). check_skill returns the best
     # match with all fall-through candidates; run_skill tries them in order
@@ -469,17 +479,22 @@ def _dispatch_inner(task):
             with time_limited("wake"):  # P-087: a hung skill cannot hold the wake word
                 result = run_skill(skill, task, app, consent=_wake_consent)
             if result is not None:
-                push(lambda: show_overlay('Skill: ' + skill['name'], '#E8711A', 2000))
+                if not codec_portable.WINDOWS:  # there the notification below says it
+                    push(lambda: show_overlay('Skill: ' + skill['name'], '#E8711A', 2000))
                 global _last_tts_text
                 _last_tts_text = str(result)[:200]
+                if codec_portable.WINDOWS:
+                    import codec_win
+                    codec_win.notify("CODEC", str(result)[:250])
                 speak_text(result)
                 # D-13/D-21: escape backslash + double-quote before osascript
                 # interpolation. Skill output is AST-gated at load time (D-1)
                 # so the blast radius is limited, but this is the canonical
                 # defense-in-depth pattern (matches lines 397, 509).
-                _safe_result = str(result)[:80].replace('\\', '\\\\').replace('"', '\\"')
-                subprocess.Popen(["osascript", "-e", f'display notification "{_safe_result}" with title "CODEC Skill"'],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if not codec_portable.WINDOWS:
+                    _safe_result = str(result)[:80].replace('\\', '\\\\').replace('"', '\\"')
+                    subprocess.Popen(["osascript", "-e", f'display notification "{_safe_result}" with title "CODEC Skill"'],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 print(f"[CODEC] Skill response: {str(result)[:100]}")
                 skill_result = str(result)
                 # Add skill exchange to voice session for continuity
@@ -526,10 +541,14 @@ def _dispatch_inner(task):
     safe_sys = sys_p.replace('\n', ' ')
 
     # ── Open terminal session (the real CODEC session window) ───────────
-    with open(TASK_QUEUE_FILE, "w") as f:
-        json.dump({"task": task, "app": app, "ts": datetime.now().isoformat()}, f)
+    # Windows has none: that window runs commands, which wait for a sandbox there. The reply below is the answer.
+    if not codec_portable.WINDOWS:
+        with open(TASK_QUEUE_FILE, "w") as f:
+            json.dump({"task": task, "app": app, "ts": datetime.now().isoformat()}, f)
 
-    if terminal_session_exists():
+    if codec_portable.WINDOWS:
+        pass
+    elif terminal_session_exists():
         # Warm session: codec_session.py handles the LLM + TTS.
         # Skip the inline quick-reply to avoid double-TTS (bug fix 2026-04-16).
         print("[CODEC] Queued to existing session (inline quick-reply skipped)")
@@ -572,11 +591,15 @@ def _dispatch_inner(task):
             # Persist the turn (A-5: extracted to _persist_voice_turn)
             _persist_voice_turn(task, answer, rid)
             _last_tts_text = answer[:200]
+            if codec_portable.WINDOWS:
+                import codec_win
+                codec_win.notify("CODEC", answer[:250])
             speak_text(answer)
-            _safe_ans = answer[:80].replace('\\', '\\\\').replace('"', '\\"')
-            subprocess.Popen(["osascript", "-e",
-                f'display notification "{_safe_ans}" with title "CODEC"'],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if not codec_portable.WINDOWS:
+                _safe_ans = answer[:80].replace('\\', '\\\\').replace('"', '\\"')
+                subprocess.Popen(["osascript", "-e",
+                    f'display notification "{_safe_ans}" with title "CODEC"'],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         else:
             print("[CODEC] Voice LLM returned no response")
             speak_text("Sorry, I didn't get a response.")
@@ -589,10 +612,14 @@ def _dispatch_inner(task):
 def do_document_input():
     push(lambda: show_overlay('Select document...', '#E8711A', 3000))
     try:
-        r = subprocess.run(["osascript", "-e",
-            'set f to POSIX path of (choose file with prompt "Select a document for CODEC:" of type {"public.item"})'],
-            capture_output=True, text=True, timeout=60)
-        filepath = r.stdout.strip()
+        if codec_portable.WINDOWS:
+            import codec_win
+            filepath = codec_win.ask_file()
+        else:
+            r = subprocess.run(["osascript", "-e",
+                'set f to POSIX path of (choose file with prompt "Select a document for CODEC:" of type {"public.item"})'],
+                capture_output=True, text=True, timeout=60)
+            filepath = r.stdout.strip()
         if not filepath:
             print("[CODEC] No file selected"); return
         print(f"[CODEC] Document: {filepath}")
@@ -656,11 +683,15 @@ def do_screenshot_question():
         'end run'
     )
     try:
-        r = subprocess.run(
-            ["osascript", "-e", script, body],
-            capture_output=True, text=True, timeout=120,
-        )
-        question = r.stdout.strip()
+        if codec_portable.WINDOWS:
+            import codec_win
+            question = codec_win.ask_text(body)
+        else:
+            r = subprocess.run(
+                ["osascript", "-e", script, body],
+                capture_output=True, text=True, timeout=120,
+            )
+            question = r.stdout.strip()
         if question:
             task = question + " [SCREEN CONTEXT: " + ctx[:800] + "]"
             dispatch(task)
@@ -925,6 +956,21 @@ def wake_word_listener():
         time.sleep(0.1)
 
 # ── KEYBOARD ──────────────────────────────────────────────────────────────────
+def _key_sound(start):
+    if codec_portable.WINDOWS:
+        import codec_win
+        codec_win.beep(start)
+        return
+    subprocess.run(
+        ['afplay', '/System/Library/Sounds/Glass.aiff' if start else '/System/Library/Sounds/Pop.aiff'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def _takes(key):
+    """Windows: the keys the program in front does not get. Only the start key while CODEC is off."""
+    return key == KEY_TOGGLE or (state["active"] and key in (KEY_VOICE, KEY_TEXT))
+
+
 def on_press(key):
     now = time.time()
     _, voice_key, text_key = _key_labels()
@@ -965,9 +1011,7 @@ def on_press(key):
             # of starting a second sox into the same audio_path.
             if not _try_begin_recording():
                 return
-            threading.Thread(target=lambda: subprocess.run(
-                ['afplay', '/System/Library/Sounds/Glass.aiff'],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), daemon=True).start()
+            threading.Thread(target=_key_sound, args=(True,), daemon=True).start()
             push(do_start_recording)
             state["overlay_proc"] = show_recording_overlay(voice_key)
         return
@@ -993,7 +1037,11 @@ def on_press(key):
             print("[CODEC] Minus x2 -- live chat mode")
             voice_url = _cfg.get("voice_url", "http://localhost:8090/voice?auto=1")
             push(lambda: show_overlay('Live Chat connecting...', '#E8711A', 3000))
-            subprocess.Popen(["open", "-a", "Google Chrome", voice_url])
+            if codec_portable.WINDOWS:
+                import codec_win
+                codec_win.open_app_window(voice_url.replace("//localhost:", "//127.0.0.1:"))
+            else:
+                subprocess.Popen(["open", "-a", "Google Chrome", voice_url])
             state["last_minus"] = 0.0
             return
         state["last_minus"] = now
@@ -1008,9 +1056,7 @@ def on_release(key):
             except Exception: pass
             state["overlay_proc"] = None
         show_recording_stop()  # hide the Swift recording HUD on release
-        threading.Thread(target=lambda: subprocess.run(
-            ['afplay', '/System/Library/Sounds/Pop.aiff'],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), daemon=True).start()
+        threading.Thread(target=_key_sound, args=(False,), daemon=True).start()
         push(do_stop_voice)
 
 # ── MAIN ──────────────────────────────────────────────────────────────────────
@@ -1085,7 +1131,8 @@ def main():
 
     load_skills()
     print("[CODEC] Whisper: HTTP (port 8084)")
-    print("[CODEC] Vision: Qwen 3.6 (port 8083)")
+    if not codec_portable.WINDOWS:
+        print("[CODEC] Vision: Qwen 3.6 (port 8083)")
     mem = get_memory(3)
     if mem: print(f"[CODEC] Memory: {mem.count(chr(10))+1} sessions loaded")
     convs = get_recent_conversations(10)
@@ -1101,6 +1148,10 @@ def main():
 
     while True:
         try:
+            if codec_portable.WINDOWS:
+                import codec_win
+                codec_win.follow_keys(on_press, on_release, _takes)
+                continue
             with keyboard.Listener(on_press=on_press, on_release=on_release) as l:
                 l.join()
         except Exception as e:

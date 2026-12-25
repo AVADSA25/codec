@@ -110,6 +110,7 @@ def test_chrome_search_still_searches(env):
     assert any(c[0] == "osascript" for c in env["calls"])
 
 
+@not_on_windows("AppleScript in Chrome; Windows: tests/test_win_skills.py, CODEC's own browser window")
 def test_chrome_automate_refuses_a_private_tab(env):
     mod = _skill("chrome_automate")
     mod.WORK_TABS[:] = ["https://example.com", "http://10.0.0.7/admin"]

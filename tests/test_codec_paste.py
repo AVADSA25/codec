@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 import codec_paste
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 CMD_FLAG = 0x100000
@@ -37,6 +38,7 @@ def no_sleep(monkeypatch):
     monkeypatch.setattr(codec_paste.time, "sleep", lambda s: None)
 
 
+@not_on_windows("Ctrl+V there: tests/test_win_desktop.py")
 def test_sends_cmd_down_v_down_v_up_cmd_up(monkeypatch, no_sleep):
     q = FakeQuartz()
     monkeypatch.setattr(codec_paste, "_quartz", lambda: q)
@@ -45,6 +47,7 @@ def test_sends_cmd_down_v_down_v_up_cmd_up(monkeypatch, no_sleep):
                        (9, False, CMD_FLAG, "hid"), (55, False, 0, "hid")]
 
 
+@not_on_windows("Ctrl+V there: tests/test_win_desktop.py")
 def test_cmd_is_released_and_osascript_used_when_v_is_refused(monkeypatch, no_sleep):
     q = FakeQuartz(fail_on=(9, True))
     ran = []
@@ -55,6 +58,7 @@ def test_cmd_is_released_and_osascript_used_when_v_is_refused(monkeypatch, no_sl
     assert ran and ran[0][0] == "osascript"
 
 
+@not_on_windows("Ctrl+V there: tests/test_win_desktop.py")
 def test_falls_back_to_osascript_when_quartz_is_missing(monkeypatch, no_sleep):
     ran = []
 

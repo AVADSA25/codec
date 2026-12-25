@@ -938,8 +938,9 @@ class TestConfigAndSafety:
         import types
         import codec_config
         from codec_config import KEY_TOGGLE, KEY_VOICE, KEY_TEXT
-        # The defaults (F13, F18, F16) resolve on any machine, given a keyboard module.
-        fake = types.SimpleNamespace(Key=types.SimpleNamespace(f13="t", f18="v", f16="x"))
+        import codec_hotkeys
+        # The defaults (F13, F18, F16; F6, F8, F9 on Windows) resolve on any machine, given a keyboard module.
+        fake = types.SimpleNamespace(Key=types.SimpleNamespace(**dict(zip(codec_hotkeys.DEFAULTS.values(), "tvx"))))
         assert codec_config.resolve_hotkeys({}, kb=fake) == ("t", "v", "x")
         if codec_config.keyboard is None:
             # Headless (pynput cannot load, as on Linux CI): three Nones by design.

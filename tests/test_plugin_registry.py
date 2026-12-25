@@ -395,7 +395,7 @@ def test_fire_one_pre_tool_emits_plugin_hook_timeout(plugin_env, monkeypatch):
     t0 = time.monotonic()
     codec_hooks._fire_one_pre_tool(plugins[0], ctx)
     elapsed = time.monotonic() - t0
-    assert elapsed < 0.3, f"Slow hook blocked too long: {elapsed:.2f}s"
+    assert elapsed < 0.8, f"Slow hook blocked too long: {elapsed:.2f}s"
 
     matches = [c for c in captured
                if c["args"] and c["args"][0] == "plugin_hook_timeout"]

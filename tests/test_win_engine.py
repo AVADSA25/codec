@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -24,6 +23,7 @@ import codec_image
 import codec_keychain
 import codec_observer
 import codec_overlays
+import codec_paste
 import codec_portable
 import codec_runtime_context
 import codec_scheduler
@@ -221,19 +221,16 @@ def test_autopilot_speaks_through_windows(pc):
     assert pc.spoken == ["x" * 500]
 
 
-def test_a_draft_is_refused_and_never_taken(pc, monkeypatch, tmp_path, capsys):
+def test_a_draft_is_taken_once_and_its_text_goes_through_the_clipboard_of_windows(pc, monkeypatch, tmp_path):
     task = tmp_path / "draft_task.json"
     task.write_text('{"task": "reply to this"}')
     monkeypatch.setattr(codec_watcher, "TASK_FILE", str(task))
-    assert codec_watcher.claim_draft() is None and task.exists()
-    codec_watcher.handle_draft("reply to this", "", "")
-    assert "Drafts are not available on Windows yet." in capsys.readouterr().out
-
-
-@windows_only
-def test_the_draft_program_ends_with_a_reason():
-    out = subprocess.run([sys.executable, codec_watcher.__file__], capture_output=True, text=True, timeout=120)
-    assert out.returncode == 1 and "Drafts are not available on Windows yet." in out.stderr
+    assert codec_watcher.claim_draft()["task"] == "reply to this" and codec_watcher.claim_draft() is None and not task.exists()
+    did = []
+    monkeypatch.setattr(codec_win, "set_clipboard_text", lambda text: did.append(text) or True)
+    monkeypatch.setattr(codec_paste, "paste_clipboard", lambda **k: did.append("pasted") or True)
+    codec_watcher.paste_text("Thank you, see you on Monday.")
+    assert did == ["Thank you, see you on Monday.", "pasted"]
 
 
 def test_an_agent_reports_through_a_windows_notification(pc, monkeypatch):
@@ -276,17 +273,20 @@ def test_the_real_hardware_of_a_windows_pc():
 
 # ── Overlays ─────────────────────────────────────────────────────────────────
 
-def test_overlays_become_notifications_or_nothing(pc, monkeypatch):
+def test_overlays_become_a_line_at_the_bottom_of_the_screen(pc, monkeypatch):
+    lines = []
+    monkeypatch.setattr(codec_win, "Pill", lambda text, *a, **k: lines.append(text))
     monkeypatch.setattr(codec_overlays, "_emit", lambda event: pc.programs.append(event))    # nobody reads that file there
     assert codec_overlays._swift_alive() is False
     codec_overlays.show_overlay("Saved", "#E8711A", 2500)
-    codec_overlays.show_recording_overlay("F18")
+    codec_overlays.show_recording_overlay("F8")
     codec_overlays.show_live_overlay()
     codec_overlays.show_refining_overlay()
     codec_overlays.show_processing_overlay()
-    codec_overlays.show_toggle_overlay(True, "F18 voice")
+    codec_overlays.show_toggle_overlay(True, "F8 voice")
     codec_overlays.show_toggle_overlay(False)
-    assert pc.notes == [("CODEC", "Saved"), ("CODEC", "CODEC is on. F18 voice"), ("CODEC", "CODEC is off.")]
+    assert pc.notes == [] and len(lines) == 7 and lines[0] == "Saved" and "F8" in lines[1] and "F7" in lines[2]
+    assert "F8 voice" in lines[5] and lines[6] == "CODEC is off"
     end = time.monotonic() + 5
     while len(pc.chimes) < 2 and time.monotonic() < end:                      # a thread each plays it
         time.sleep(0.01)
@@ -312,14 +312,8 @@ def _telegram(message, **settings):
     return bot.sent
 
 
-def test_a_voice_message_gets_a_plain_answer(pc, monkeypatch):
-    say = ["Voice messages are not available on Windows yet. Please write to me instead."]
-    assert _telegram({"voice": {"file_id": "v"}}) == say and _telegram({"audio": {"file_id": "a"}}) == say
-    assert _telegram({"voice": {"file_id": "v"}}, require_trigger=True) == [], "it may not be meant for CODEC"
-    assert _telegram({"voice": {"file_id": "v"}}, allowed_chat_ids=[6]) == [], "a stranger gets no answer"
-    assert "I can handle text and photos." in _telegram({"text": "/start"})[0]
-    monkeypatch.setattr(codec_telegram, "load_config", lambda: pytest.fail("a voice note needs the Mac's voice server"))
-    assert codec_telegram._generate_voice_briefing("Good morning.", 5) is None
+def test_telegram_says_that_it_takes_voice_messages(pc):
+    assert "I can handle text, photos, and voice messages." in _telegram({"text": "/start"})[0]
 
 
 def test_a_photo_goes_to_the_model_the_owner_chose(pc, monkeypatch, tmp_path):

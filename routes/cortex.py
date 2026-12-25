@@ -19,7 +19,8 @@ from codec_audit import log_event
 router = APIRouter()
 
 # ── Windows: CODEC's own supervisor instead of PM2 ───────────────────────────
-_WINDOWS_NODES = {"codec-mcp-http": "mcp", "codec-agent-runner": "project"}  # the map's names for these two
+_WINDOWS_NODES = {"codec": "dispatch", "codec-mcp-http": "mcp", "codec-agent-runner": "project",  # the map's names for these
+                  "whisper-stt": "whisper", "kokoro-82m": "kokoro"}
 _ANSWERED = {}  # model address outside this PC: when it last answered; asked again after 10 minutes, not every 15 s
 _NO_SERVICE = "CODEC has no service of its own for this on Windows."
 
@@ -28,8 +29,11 @@ def _address_state(url: str) -> str:
     """'ok' when the owner's model address answers, 'err' when it does not, 'off' when there is none."""
     import codec_alerts
     import codec_models
-    if not url or codec_models.same_server(url, codec_models.DEFAULT_BASE_URL):  # CODEC's own: not there yet
+    if not url:
         return "off"
+    if codec_models.same_server(url, codec_models.DEFAULT_BASE_URL):
+        import codec_win_llm
+        return "off" if codec_win_llm.missing() else "ok" if codec_win_llm.up() else "err"
     outside = not codec_alerts._is_local_url(url)
     if outside and time.monotonic() - _ANSWERED.get(url, -600) < 600:
         return "ok"
@@ -50,12 +54,15 @@ def _windows_health() -> dict:
     cfg = codec_config.load_config()
     chat, pictures = (str(cfg.get(k) or "") for k in ("llm_base_url", "vision_base_url"))
     if (not pictures or codec_models.same_server(pictures, codec_models.DEFAULT_BASE_URL)) and (
-            cfg.get("vision_model") or not codec_alerts._is_local_url(chat)):
+            cfg.get("vision_model") or not codec_alerts._is_local_url(chat)
+            or codec_models.same_server(chat, codec_models.DEFAULT_BASE_URL)):
         pictures = chat  # as codec_vision: a chat model on this PC gets pictures only with vision_model set
     state = {url: _address_state(url) for url in {chat, pictures}}
     results = {"qwen": state[chat], "vision": state[pictures], "whisper": "off", "kokoro": "off"}
     running = {p["name"]: p["pm2_env"]["status"] for p in codec_win_supervisor.jlist()}
     for s in codec_win_supervisor.services():
+        if s["name"] == "qwen3.6":                    # "qwen" above says it
+            continue
         status = running.get(s["name"], "stopped")
         nid = _WINDOWS_NODES.get(s["name"], s["name"].replace("codec-", "").replace("-", "_"))
         results[nid] = "ok" if status == "online" else "off" if status == "stopped" else "err"
@@ -164,6 +171,8 @@ async def cortex_logs(service: str):
         "wake": "open-codec", "screenshot": "open-codec", "document": "open-codec",
     }
     pm2_name = PM2_MAP.get(service, f"codec-{service}")
+    if codec_portable.WINDOWS and pm2_name == "open-codec":
+        pm2_name = "codec"
     try:
         if codec_portable.WINDOWS:
             return {"service": service, "pm2_name": pm2_name, "logs": await asyncio.to_thread(_windows_log, pm2_name)}
@@ -189,7 +198,7 @@ async def cortex_restart(service: str):
     if not pm2_name:
         return {"ok": False, "error": f"Unknown service: {service}"}
     if codec_portable.WINDOWS:
-        return await asyncio.to_thread(_windows_restart, service, pm2_name)
+        return await asyncio.to_thread(_windows_restart, service, "codec" if pm2_name == "open-codec" else pm2_name)
     try:
         await asyncio.to_thread(
             subprocess.check_output,

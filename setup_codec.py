@@ -148,8 +148,8 @@ WINDOWS_MODELS = {   # the address and the model name each choice starts from (c
 WINDOWS_SETTINGS = {
     "llm_provider": "ollama", "llm_base_url": WINDOWS_MODELS[OLLAMA][0], "llm_model": WINDOWS_MODELS[OLLAMA][1],
     "llm_kwargs": {}, "auth_enabled": False,
-    "tts_engine": "disabled", "tts_url": "", "tts_model": "", "tts_voice": "",
-    "stt_engine": "disabled", "stt_url": "", "stt_model": "", "wake_word_enabled": False,
+    "tts_engine": "kokoro", "tts_url": "http://localhost:8085/v1/audio/speech", "tts_voice": "am_adam",
+    "stt_engine": "whisper_http", "stt_url": "http://localhost:8084/v1/audio/transcriptions", "wake_word_enabled": False,
 }
 
 
@@ -166,7 +166,7 @@ def main_windows():
         clear()
         print(f"\n{O}  CODEC setup{X}")
         print(f"{W}  Two steps: the model and the login. Press Enter to take what is in brackets.{X}")
-        print(f"{D}  Voice, hotkeys and dictation are not on Windows yet, so they stay off.{X}")
+        print(f"{D}  Keys: F6 on or off, hold F8 to speak, F9 to type, hold F7 to dictate. \"Hey CODEC\" is off until you turn it on in Settings.{X}")
 
         section("Language Model (LLM)", 1, 2)
         choice = ask("Which model should CODEC think with?", list(WINDOWS_MODELS), default=OLLAMA)

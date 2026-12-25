@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import codec_record
+from platform_twins import not_on_windows
 
 soundfile = pytest.importorskip("soundfile")
 RATE = 16000
@@ -68,6 +69,7 @@ def with_sox(monkeypatch):
 
 
 # ── sox installed: the old command lines, unchanged ─────────────────────────
+@not_on_windows("sounddevice records there: the tests without sox below")
 def test_sox_chunk_is_the_old_command(with_sox):
     codec_record.record_chunk("/t/a.wav", 2, 16000, "default")
     kind, cmd, kw = with_sox[0]
@@ -76,6 +78,7 @@ def test_sox_chunk_is_the_old_command(with_sox):
     assert kw == {"timeout": 5, "capture_output": True}
 
 
+@not_on_windows("sounddevice records there: the tests without sox below")
 def test_sox_follow_up_is_the_old_command(with_sox):
     codec_record.record_until_silence("/t/b.wav", 8, 16000, "MacBook Mic")
     _, cmd, kw = with_sox[0]
@@ -85,6 +88,7 @@ def test_sox_follow_up_is_the_old_command(with_sox):
     assert kw == {"timeout": 12, "capture_output": True}
 
 
+@not_on_windows("sounddevice records there: the tests without sox below")
 def test_sox_open_ended_recording_is_the_old_popen(with_sox):
     assert codec_record.start_recording("/t/c.wav", 16000) == "proc"
     _, cmd, kw = with_sox[0]
@@ -93,6 +97,7 @@ def test_sox_open_ended_recording_is_the_old_popen(with_sox):
     assert kw == {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 
 
+@not_on_windows("sounddevice records there: the tests without sox below")
 def test_sox_is_found_in_the_homebrew_folder_when_path_lacks_it(monkeypatch):
     monkeypatch.setattr(codec_record.shutil, "which", lambda name: None)
     monkeypatch.setattr(codec_record.os.path, "exists", lambda p: p == "/opt/homebrew/bin/sox")

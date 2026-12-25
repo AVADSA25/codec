@@ -1,0 +1,35 @@
+{
+  "about": "What codec_win_llm.py downloads when the user chooses a model that runs on the PC itself: fixed versions, checked by size and SHA-256 before use. 'machine' limits a file to one processor type; 'unpack' is the folder a ZIP becomes.",
+  "files": [
+    {
+      "what": "llama.cpp, runs the model (MIT)",
+      "machine": "x64",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cpu-x64.zip",
+      "size": 27791539,
+      "sha256": "bcb60afc6f5d6ef4bb534fc150429d91862a2d1596aa6a7994a03464664593b8",
+      "unpack": "llama-b13710"
+    },
+    {
+      "what": "llama.cpp, runs the model (MIT)",
+      "machine": "arm64",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-cpu-arm64.zip",
+      "size": 15611038,
+      "sha256": "0f5475e2d74f1dfc12b3f5814426c0c7ec2c2e696717a6af470192e1300b06e7",
+      "unpack": "llama-b13710"
+    },
+    {
+      "what": "Qwen3-VL 4B, its part for pictures (Apache-2.0)",
+      "url": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "size": 453974304,
+      "sha256": "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d",
+      "to": "qwen3-vl-4b-pictures.gguf"
+    },
+    {
+      "what": "Qwen3-VL 4B, the model (Apache-2.0)",
+      "url": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "size": 2497281664,
+      "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+      "to": "qwen3-vl-4b.gguf"
+    }
+  ]
+}

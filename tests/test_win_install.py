@@ -24,7 +24,6 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 import codec_config  # noqa: E402
-import codec_hotkeys  # noqa: E402
 import codec_portable  # noqa: E402
 import codec_setup  # noqa: E402
 import codec_win_supervisor  # noqa: E402
@@ -261,7 +260,7 @@ def test_a_server_of_ones_own_is_asked_for_its_address_and_key(wizard):
 def test_there_is_no_mlx_and_what_windows_lacks_is_written_as_off(wizard):
     assert not any("MLX" in choice or "Apple" in choice for choice in setup_codec.WINDOWS_MODELS)
     saved = wizard.run("", "", "2")
-    assert saved["tts_engine"] == saved["stt_engine"] == "disabled" and saved["wake_word_enabled"] is False
+    assert (saved["tts_engine"], saved["stt_engine"], saved["wake_word_enabled"]) == ("kokoro", "whisper_http", False)
     assert "dashboard_host" not in saved and "key_toggle" not in saved
     assert not (wizard.path.parent / "skills").exists()
 
@@ -342,13 +341,13 @@ def test_each_system_gets_its_own_packages():
     assert not any(name.startswith("pyobjc") for name in windows)
 
 
-def test_no_keyboard_choice_until_hotkeys_work_on_windows(monkeypatch):
-    monkeypatch.setattr(codec_portable, "WINDOWS", True)
-    there = codec_hotkeys.presets_payload({})
-    monkeypatch.setattr(codec_portable, "WINDOWS", False)
-    mac = codec_hotkeys.presets_payload({})
-    assert there["presets"] == [] and [p["id"] for p in mac["presets"]] == ["extended", "laptop"]
-    assert {k: v for k, v in there.items() if k != "presets"} == {k: v for k, v in mac.items() if k != "presets"}
+def test_the_keys_of_windows_are_on_every_laptop():
+    ask = ("import sys, json, codec_portable; codec_portable.WINDOWS = sys.argv[1] == 'yes'; import codec_hotkeys as h; "
+           "print(json.dumps([h.DEFAULTS, h.RESERVED if isinstance(h.RESERVED, dict) else sorted(h.RESERVED), [p['id'] for p in h.presets_payload({})['presets']]]))")
+    there, mac = (json.loads(subprocess.run([sys.executable, "-c", ask, w], capture_output=True, text=True, cwd=REPO, check=True).stdout)
+                  for w in ("yes", "no"))
+    assert there[0] == {"key_toggle": "f6", "key_voice": "f8", "key_text": "f9"} and list(there[1]) == ["f7"] and there[2] == ["laptop"]
+    assert mac[0] == {"key_toggle": "f13", "key_voice": "f18", "key_text": "f16"} and list(mac[1]) == ["f5"] and mac[2] == ["extended", "laptop"]
 
 
 def test_the_readme_and_the_script_name_the_same_start():

@@ -14,6 +14,33 @@ from typing import Any, Optional
 import codec_portable
 
 CDP_URL = "http://localhost:9222"
+# Windows: CODEC's own browser window (codec_win.open_in_own_browser), on a port the browser picks.
+NOTHING_OPEN = ("CODEC's browser window is not open. Ask CODEC to open a website first: it can only read and use the pages "
+                "in its own window.")
+
+
+def _ask_window(path: str):
+    import codec_win
+    where = codec_win.own_browser_address()
+    if not where:
+        raise ConnectionError(NOTHING_OPEN)
+    return httpx.get(f"{where}/json{path}", timeout=5, trust_env=False)      # this PC, never through a proxy
+
+
+def pages() -> list:
+    """Windows: the tabs of CODEC's browser window, the one in front first. ConnectionError when there is none."""
+    tabs = [t for t in _ask_window("").json() if t.get("type") == "page"]
+    if not tabs:
+        raise ConnectionError(NOTHING_OPEN)
+    return tabs
+
+
+def show_page(tab: dict) -> None:
+    _ask_window(f"/activate/{tab['id']}").raise_for_status()
+
+
+def close_page(tab: dict) -> None:
+    _ask_window(f"/close/{tab['id']}").raise_for_status()
 
 
 class ChromeCDP:
@@ -26,10 +53,11 @@ class ChromeCDP:
     async def connect(self, tab_index: int = 0):
         """Connect to Chrome's debug WebSocket (picks tab by index)."""
         if codec_portable.WINDOWS:
-            raise ConnectionError("Browser control is not available on Windows yet.")
-        async with httpx.AsyncClient() as client:
-            r = await client.get(f"{CDP_URL}/json", timeout=5)
-            tabs = r.json()
+            tabs = await asyncio.to_thread(pages)
+        else:
+            async with httpx.AsyncClient() as client:
+                r = await client.get(f"{CDP_URL}/json", timeout=5)
+                tabs = r.json()
         if not tabs:
             raise ConnectionError("No Chrome tabs. Launch: open -a 'Google Chrome' --args --remote-debugging-port=9222")
         # Pick first non-devtools tab
@@ -179,6 +207,8 @@ class ChromeCDP:
 
     async def get_tabs(self) -> list:
         """List all open Chrome tabs."""
+        if codec_portable.WINDOWS:
+            return [{k: t.get(k, "") for k in ("title", "url", "id")} for t in await asyncio.to_thread(pages)]
         async with httpx.AsyncClient() as client:
             r = await client.get(f"{CDP_URL}/json", timeout=5)
         return [{"title": t.get("title", ""), "url": t.get("url", ""), "id": t.get("id", "")}
@@ -195,6 +225,10 @@ class ChromeCDP:
 def run_cdp(coro):
     """Run a CDP coroutine from synchronous code."""
     try:
+        if codec_portable.WINDOWS:      # in a thread of its own: the caller's may run a loop, or have none
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                return pool.submit(asyncio.run, coro).result(timeout=35)
         loop = asyncio.get_event_loop()
         if loop.is_running():
             import concurrent.futures
@@ -209,9 +243,9 @@ def run_cdp(coro):
 
 def is_cdp_available() -> bool:
     """Check if Chrome is running with CDP enabled."""
-    if codec_portable.WINDOWS:
-        return False
     try:
+        if codec_portable.WINDOWS:
+            return bool(pages())
         r = httpx.get(f"{CDP_URL}/json", timeout=2)
         return r.status_code == 200 and len(r.json()) > 0
     except Exception:

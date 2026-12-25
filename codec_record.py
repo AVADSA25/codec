@@ -16,6 +16,8 @@ import shutil
 import subprocess
 import threading
 
+import codec_portable
+
 SOX_CANDIDATES = ("/opt/homebrew/bin/sox", "/usr/local/bin/sox")
 BLOCK_SECONDS = 0.1          # sounddevice read size
 SILENCE_THRESHOLD = 0.02     # 2% of full scale, the same figure as the sox silence effect
@@ -24,7 +26,9 @@ SILENCE_STOP_SECONDS = 1.5
 
 def sox_command():
     """Path of the sox program, or None. PATH first, then the Homebrew folders (a launchd
-    or PM2 service often has no Homebrew on its PATH)."""
+    or PM2 service often has no Homebrew on its PATH). None on Windows: these commands ask for coreaudio."""
+    if codec_portable.WINDOWS:
+        return None
     found = shutil.which("sox")
     if found:
         return found

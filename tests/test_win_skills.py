@@ -46,14 +46,15 @@ MAC_WORDS = re.compile(r"\bMac\b|macOS|\bpm2\b|\bMLX\b|Keychain|Spotlight|Termin
 ANSWERS = {
     "active_window": {"app": "Notepad", "title": "plan.txt - Notepad", "pid": 4321, "path": "C:\\Windows\\notepad.exe"},
     "brightness": True, "chime": True, "clipboard_text": "copied text", "cpu_percent": 12.4,
-    "memory": (6 * 2**30, 8 * 2**30), "mute": True, "notify": True, "open_picture": True, "open_url": True, "program": "",
-    "set_clipboard_text": True, "speak": True, "start": "", "switch_to": "", "uptime_seconds": 90061.0,
+    "memory": (6 * 2**30, 8 * 2**30), "mute": True, "notify": True, "open_picture": True, "open_in_own_browser": True, "open_url": True,
+    "program": "", "screenshot": True, "set_clipboard_text": True, "speak": True, "start": "", "switch_to": "", "uptime_seconds": 90061.0,
     "top_processes": [{"name": "chrome", "cpu": 12.5, "memory_mb": 900}, {"name": "python", "cpu": 3.0, "memory_mb": 80}],
     "volume": lambda percent=None: 40 if percent is None else percent, "wifi_name": "Home",
 }
 NOTHING = {
     "active_window": {}, "brightness": False, "chime": False, "clipboard_text": "", "cpu_percent": None, "memory": (0, 0),
-    "mute": False, "notify": False, "open_picture": False, "open_url": False, "program": "", "set_clipboard_text": False,
+    "mute": False, "notify": False, "open_picture": False, "open_in_own_browser": False, "open_url": False,
+    "program": "", "screenshot": False, "set_clipboard_text": False,
     "speak": False, "start": "", "switch_to": "", "uptime_seconds": 0.0, "top_processes": [], "volume": None, "wifi_name": "",
 }
 
@@ -196,7 +197,7 @@ def test_every_skill_file_can_be_imported(win, monkeypatch, tmp_path):
     assert seen - set(here.names()) == set(NOT_ON_WINDOWS)
 
 
-def test_the_skills_page_has_no_mac_note_and_no_voice_badge(monkeypatch, tmp_path):
+def test_the_skills_page_has_no_mac_note_and_shows_the_voice_badge(monkeypatch, tmp_path):
     import codec_skill_switches
     import routes.skills_page as page
     monkeypatch.setattr(codec_dispatch, "registry", _registry(monkeypatch, tmp_path, True))
@@ -207,7 +208,7 @@ def test_the_skills_page_has_no_mac_note_and_no_voice_badge(monkeypatch, tmp_pat
     seen = page.catalog()
     assert seen["permissions_note"] == ""
     assert not {s["name"] for s in seen["skills"]} & set(NOT_ON_WINDOWS)
-    assert not any(s["paths"]["voice"] for s in seen["skills"])
+    assert any(s["paths"]["voice"] for s in seen["skills"])
     assert "Mac" not in seen["groups"] and {s["group"] for s in seen["skills"]} <= set(seen["groups"])
     assert next(s for s in seen["skills"] if s["name"] == "app_switch")["group"] == "PC"
 
@@ -333,9 +334,10 @@ def test_an_address_is_checked_before_a_browser_opens_it(win, monkeypatch, skill
     checked = []
     monkeypatch.setattr(codec_browser_policy, "check_url", lambda u, who: checked.append((u, who)) or (True, ""))
     run = _load(skill).run
-    assert run(task) == said.format("Chrome") and checked == [(url, skill)] and win.asked == [("open_url", url, "chrome")]
-    win.answers["open_url"] = lambda u, browser="": not browser   # no Chrome: the user's own browser
-    assert run(task) == said.format("your browser") and win.asked[1:] == [("open_url", url, "chrome"), ("open_url", url)]
+    assert run(task) == said.format("CODEC's browser window") and checked == [(url, skill)]
+    assert win.asked == [("open_in_own_browser", url)]
+    win.answers["open_in_own_browser"] = False                    # neither Chrome nor Edge: the user's own browser
+    assert run(task) == said.format("your browser") and win.asked[1:] == [("open_in_own_browser", url), ("open_url", url)]
     win.answers["open_url"] = False
     assert run(task) == "The browser could not be opened."
     win.asked.clear()
@@ -345,9 +347,67 @@ def test_an_address_is_checked_before_a_browser_opens_it(win, monkeypatch, skill
 
 def test_an_empty_tab_opens_only_when_asked_for(win):
     run = _load("chrome_open").run
-    assert run("open a new tab") == "Opened a new tab in Chrome."
+    assert run("open a new tab") == "Opened a new tab in CODEC's browser window."
     assert run("where do you go when it rains") is None
-    assert win.asked == [("open_url", "https://www.google.com", "chrome")]
+    assert win.asked == [("open_in_own_browser", "https://www.google.com")]
+
+
+@pytest.fixture
+def window(win, monkeypatch):
+    """CODEC's browser window with three tabs."""
+    import codec_cdp
+    tabs = [{"id": "A", "type": "page", "title": "Red shoes", "url": "https://shop.example/red"},
+            {"id": "B", "type": "page", "title": "Mail", "url": "https://mail.example"},
+            {"id": "C", "type": "page", "title": "News", "url": "https://news.example"}]
+    did = []
+
+    def ask(path):
+        did.append(path) if path else None
+        return SimpleNamespace(json=lambda: [*tabs, {"id": "W", "type": "service_worker"}], raise_for_status=lambda: None)
+    monkeypatch.setattr(codec_cdp, "_ask_window", ask)
+    return SimpleNamespace(did=did, tabs=tabs)
+
+
+@pytest.mark.parametrize("skill, task, did", [
+    ("chrome_close", "close this tab", ["/close/A"]), ("chrome_close", "close all tabs", ["/close/B", "/close/C"]),
+    ("chrome_close", "quit chrome", ["/close/A", "/close/B", "/close/C"]), ("chrome_close", "close window", ["/close/A", "/close/B", "/close/C"]),
+    ("chrome_automate", "close everything", ["/close/A", "/close/B", "/close/C"]),
+    ("chrome_tabs", "switch to tab mail", ["/activate/B"]), ("chrome_tabs", "switch to tab bank", []), ("chrome_tabs", "list tabs", [])])
+def test_tabs_are_listed_closed_and_brought_to_the_front(window, skill, task, did):
+    said = _load(skill).run(task)
+    assert window.did == did and not MAC_WORDS.search(said)
+    if task == "list tabs":
+        assert "1. Red shoes (in front)\n2. Mail\n3. News" in said
+
+
+@pytest.mark.parametrize("skill, task", [
+    ("chrome_read", "read this page"), ("chrome_scroll", "scroll down"), ("chrome_extract", "extract links"), ("chrome_tabs", "list tabs"),
+    ("chrome_fill", "fill in name with Ann"), ("chrome_close", "close tab"), ("chrome_automate", "close everything")])
+def test_a_closed_window_is_said_in_one_sentence(window, skill, task):
+    import codec_cdp
+    window.tabs.clear()
+    assert _load(skill).run(task) == codec_cdp.NOTHING_OPEN
+
+
+def test_a_set_of_tabs_opens_only_when_every_address_may(win, monkeypatch):
+    monkeypatch.setattr(codec_browser_policy, "check_url", lambda u, who: (True, ""))
+    assert _load("chrome_automate").run("research mode").startswith("Opened 3 research tabs")
+    assert len(win.asked) == 1 and win.asked[0][0] == "open_in_own_browser" and len(win.asked[0]) == 4
+    monkeypatch.setattr(codec_browser_policy, "check_url", lambda u, who: ("news" not in u, "not that page"))
+    assert _load("chrome_automate").run("research mode") == "not that page" and len(win.asked) == 1
+
+
+def test_the_screen_is_read_by_the_connected_model(win, monkeypatch):
+    import codec_vision
+    kept = []
+    win.answers["screenshot"] = lambda path: Path(path).write_bytes(b"picture") and True
+    monkeypatch.setattr(codec_vision, "describe_sync", lambda b64, q, **k: kept.append(b64) or "A calendar.")
+    run = _load("screenshot_text").run
+    assert run("read my screen") == "A calendar." and kept == ["cGljdHVyZQ=="] and not Path(win.asked[0][1]).exists()
+    monkeypatch.setattr(codec_vision, "describe_sync", lambda *a, **k: "")
+    assert "cannot look at pictures" in run("read my screen")
+    win.answers["screenshot"] = False
+    assert "locked" in run("read my screen")
 
 
 # ── files and the clipboard ─────────────────────────────────────────────────

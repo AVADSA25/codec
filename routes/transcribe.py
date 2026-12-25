@@ -18,9 +18,8 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import UploadFile
 
 import codec_models
-import codec_portable
+import codec_words
 from codec_voice_filters import discard_reason
-from routes.tts import SPEECH_NOT_ON_WINDOWS
 
 router = APIRouter()
 log = logging.getLogger("codec_dashboard")
@@ -33,7 +32,7 @@ _AUDIO_TYPES = ("audio/", "video/webm", "video/mp4")  # Chrome can label WebM au
 _SUFFIX = (("mp4", ".m4a"), ("aac", ".m4a"), ("ogg", ".ogg"), ("wav", ".wav"), ("mpeg", ".mp3"), ("webm", ".webm"))
 _TRANSPORT = None  # tests swap in an httpx.MockTransport
 
-_NOT_RUNNING = "Dictation needs CODEC's speech service (whisper-stt) on the Mac, and it is not answering."
+_NOT_RUNNING = codec_words.here("Dictation needs CODEC's speech service (whisper-stt) on the Mac, and it is not answering.")
 _UNREADABLE = "The speech service could not read this recording. Try again."
 
 
@@ -61,8 +60,6 @@ async def _whisper(audio: bytes, filename: str, content_type: str) -> httpx.Resp
 
 @router.post("/api/transcribe")
 async def transcribe(request: Request):
-    if codec_portable.WINDOWS:
-        return _error(SPEECH_NOT_ON_WINDOWS, 503)
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > _BODY_LIMIT:
         return _error("The recording is too long. Keep dictation under two minutes.", 413)

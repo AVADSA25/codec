@@ -411,10 +411,15 @@ def check_services_and_alert(procs=None, now_ts: Optional[float] = None):
     all_services = {name: url_tpl.format(**ports)
                     for name, url_tpl in _SERVICES.items()}
     if codec_portable.WINDOWS and procs is not None:
-        # CODEC runs no model, speech or voice server of its own there yet: only what the list shows is watched,
-        # and the owner's model program when the chat address is on this PC (8083 is CODEC's own, not there).
+        # Only what the list shows is watched, CODEC's own model server only while chat uses it,
+        # and the owner's model program when the chat address is on this PC.
         ours = {p.get("name") for p in procs} | {"codec-dashboard"}
         all_services = {n: url for n, url in all_services.items() if _PM2_NAMES.get(n) in ours}
+        if ports["llm_port"] == "8083":
+            all_services.pop("Vision", None)         # the same server: one alert is enough
+        else:                                        # its service has nothing to do and says so by ending
+            for name in _LOCAL_MODEL_SERVICES:
+                all_services.pop(name, None)
         if _is_local_url(llm_url) and ports["llm_port"] != "8083":
             all_services[_CHAT_PROGRAM] = llm_url.rstrip("/") + "/models"
     extras = cfg.get("alerts", {}).get("extra_services", {}) or {}
