@@ -68,6 +68,19 @@ _ALWAYS = _table({
     "printenv": "shows every setting, keys as well",
 })
 
+# ── but not when they only show something ──
+_SHOWS = {name: re.compile(pattern) for name, pattern in {
+    "netsh": r"(?!.*\bkey\b)(?:\s(?!(?:add|delete|dump|exec|import|install|reset|set)\b)[a-z][\w-]*){0,3}\sshow\b",
+    "schtasks": r"\s/query\b",
+    "powercfg": r"(?!.*/output)\s[-/](?:l|list|a|q|query|batteryreport|getactivescheme|lastwake|requests)\b",
+    "vssadmin": r"\slist\b",
+    "fsutil": r"\s(?:fsinfo|volume diskfree)\b",
+    "bcdedit": r"(?:\s/enum\b.*)?\s*$",
+    "icacls": r"\s[^\s/]+\s*$",
+    "sfc": r"\s/verifyonly\b",
+    "dism": r"(?!.*\s/(?!get-|online\b|image:|english\b|format:))(?=.*\s/get-)",
+}.items()}
+
 # ── PowerShell: every command that starts with one of these verbs, but for the harmless ones ──
 _VERBS = {
     "remove": "deletes something", "clear": "empties something", "uninstall": "removes a program",
@@ -160,8 +173,8 @@ _TAKES_VALUE = frozenset(("-x", "-w", "-r", "-d", "-i", "--require", "--import",
 # ── commands that run the command in their arguments: any word can be it, or only the first one that is no switch ──
 _RUNS_OTHERS = _table({
     "cmd powershell pwsh powershell_ise conhost wt wsl ssh forfiles busybox saps start-process icm invoke-command "
-    "start-job sajb start-threadjob sal set-alias nal new-alias doskey cross-env": "any",
-    "start call ii invoke-item explorer import-module ipmo npx bunx shx xargs": "first",
+    "start-job sajb start-threadjob sal set-alias nal new-alias doskey cross-env env": "any",
+    "start call ii invoke-item explorer import-module ipmo npx bunx uvx shx xargs nohup time": "first",
 })
 _NESTS = re.compile(r"\b(?:" + "|".join(name for name, which in _RUNS_OTHERS.items() if which == "any") + r")\b")
 _WITH_VALUE = ("/d", "/node", "/affinity", "/machine")      # switches of start
@@ -193,6 +206,7 @@ _SYSTEM = (r"(?:(?:(?<=[\s=,>(])|(?<=\bcd)|(?<=chdir))(?:[a-z]:|%\w+%|\$env:\w+)
            r"|\$\{?env:(?:windir|systemroot|program|allusers|commonprogram)|system32|syswow64|[\\/]start menu"
            r"|programs[\\/]startup|(?:shell:(?:common )?|getfolderpath\s?\(\s?(?:common)?)(?:startup|system|programs)"
            r"|\$profile\b|\$pshome\b)")
+_UNPACKED = (".exe", ".bat", ".cmd", ".ps1", ".msi")
 _HOME = (r"(?:~|%userprofile%|%homepath%|\$\{?home\}?|\$\{?env:(?:userprofile|homepath)\}?"
          r"|[a-z]:[\\/]+users[\\/]+[^\\/\s]+)")
 _TARGETS = _patterns(
@@ -201,14 +215,19 @@ _TARGETS = _patterns(
     (r"\b(?:alias|function):", _HIDES),
 )
 _BY_PATH = re.compile(                                      # called by its full path, which is no target then
-    r"(^|[&|;({]|\b(?:do|else|call|start(?:\s/\w+){0,9}|cmd(?:\.exe)?(?:\s/\w){1,9}|exist\s\S+)\s)\s?"
+    r"(^|[&|;({]|\b(?:do|else|call|start(?:\s/\w+){0,9}|cmd(?:\.exe)?(?:\s/\w){1,9}|exist(?:\s\S+)?|test-path|get-filehash)\s)\s?"
     r"[^\s&|;(){}]*[\\/](?:system32|syswow64)[\\/][\w-]+(?:\.exe)?(?!\S)")
+_COPIED = re.compile(r"\b(copy|xcopy|cp|copy-item)((?:\s/\w+)*)\s(?![-/])[^\s&|;]+(?=\s(?![-/])[^\s&|;])")
 _ENTERS = re.compile(r"\b(?:cd|chdir|pushd|sl|(?:set|push)-location)\s?(?:/d\s|-\w+\s)?" + _SYSTEM)
 
 # ── looked for in the whole text, in lower case, without quotes and escapes ──
 _ANYWHERE = _patterns(
     # keys, saved sign-ins, CODEC's own folder
-    (r"(?<![\w-])\.(?:ssh|aws|codec|gnupg|azure|kube|git-credentials|netrc)(?![\w-])"
+    (r"(?<![\w-])\.(?:ssh|aws|codec|gnupg|azure|kube|git-credentials|netrc|npmrc|pypirc|docker[\\/]+config\.json)(?![\w-])"
+     r"|[\\/]huggingface[\\/]+token\b|[\\/]\.claude[\\/]+\.credentials|\bgetnetworkcredential\b"
+     r"|\b(?:type|cat|gc|get-content|more|findstr|sls|select-string)\s[^|;&]{0,200}(?<![\w-])\.env"
+     r"(?!\.(?:example|sample|template))(?![\w-])"
+     r"|\bgh auth token\b|\bprint-access-token\b|\bget-access-token\b|\bgit credential fill\b"
      r"|\bid_(?:rsa|dsa|ecdsa|ed25519|\w{0,6}[*?\[])|[\\/](?:github cli|\.config[\\/]+gh|gcloud|_netrc)\b",
      "reads or changes keys or saved sign-ins"),
     (r"[\\/*](?:login data|web data|local state|user data|network[\\/]cookies|firefox[\\/]+profiles)\b"
@@ -229,6 +248,12 @@ _ANYWHERE = _patterns(
     # dir env:  gci -Path env:*
     (r"\b(?:dir|ls|gci|gi|gc|cat|type|cd|sl|pushd|get-\w+|(?:set|push)-location)\s(?:-\w+\s){0,4}[\w.\\]{0,60}"
      r"(?:env:|environment::)[\\/]?(?:$|[^\w\\/]|\w*[*?\[])", "shows every setting, keys as well"),
+    # (Get-Service x).Stop()
+    (r"\b(?:get-service|gsv)\b[^|;]{0,300}\)\s?\.\s?(?:stop|pause|start|continue)\s?\(", _SERVICE),
+    (r"\bpsexecutionpolicypreference\b", "switches off PowerShell's check on scripts"),
+    # copy /y nul a.txt   $null > a.txt   Set-Content a.txt -Value $null
+    (r"\b(?:copy|xcopy)(?:\s/\w+)*\snul\s[^\s&|<>]|\$null\s?>\s?[^\s>&$]"
+     r"|\b(?:set-content|sc)\s[^|;&]{0,300}-v\w*[\s:]\s?\$null\b", "empties files"),
     # gci x | % Delete   (gci x).ForEach('Delete')   gci x | % $m
     (r"(?:%|\bforeach|\bforeach-object)\s?\(?\s?(?:-m\w*[\s:]\s?)?"
      r"(?:delete|kill|terminate|moveto|stop|encrypt)\b(?!\s?=)", "deletes or ends something through .NET"),
@@ -255,7 +280,8 @@ _NET_HARMLESS = (
     r"(?:system\.)?(?:math|datetime|datetimeoffset|timespan|timezoneinfo|guid|string|u?int\d*|long|double|decimal"
     r"|float|byte|char|bool|version|uri|enum|array|console|consolecolor|bitconverter|regex|environment|io\.path"
     r"|(?:text|collections|globalization)\.[\w.]+(?:\[[\w.,\s]*\])?|linq\.enumerable|net\.servicepointmanager"
-    r"|net\.securityprotocoltype|runtime\.interopservices\.runtimeinformation)\s?\]"
+    r"|net\.securityprotocoltype|runtime\.interopservices\.runtimeinformation|diagnostics\.stopwatch"
+    r"|web\.httputility|net\.webutility)\s?\]"
     r"|(?:system\.)?io\.(?:file|directory)\s?\]\s?::\s?(?:exists|read|get|enumerate)"
     r"|(?:system\.)?convert\s?\]\s?::\s?to(?!char)")
 _CODE = re.compile(
@@ -308,8 +334,8 @@ def _plain(text: str) -> str:
         text = unicodedata.normalize("NFKC", text).translate(_LOOKALIKES)       # a character can become eighteen
         text = "".join(c for c in text[:_LONGEST + 1] if unicodedata.category(c) != "Cf")
     text = re.sub(r"(?i)(?<![\w\"\\/])(del|erase|rd|rmdir|start|call|copy|move|ren)(?=\"|\\\\)", r"\1 ", text)  # del"a"
-    text = re.sub(r"(?i)\b(?:(?:uv|poetry|pdm|pipenv|hatch|pixi|(?:micro)?mamba|conda)\srun|(?:pnpm|yarn)\sdlx"
-                  r"|p?npm\sexec)\b", "npx", text)                                 # they run what follows, as npx does
+    text = re.sub(r"(?i)\b(?:(?:uv|poetry|pdm|pipenv|hatch|pixi|(?:micro)?mamba|conda|pipx)\srun|(?:pnpm|yarn)\sdlx"
+                  r"|(?:p?npm|yarn)\sexec|bun\sx)\b", "npx", text)                # they run what follows, as npx does
     text = re.sub(r"\r\n?|[\x85\u2028\u2029]|#>", "\n", text)
     text = re.sub(r"<(?=#)|[\d*]?(?:[<>]&\d|>{1,2}\s?(?:\$null|nul)(?![\w.\\/-]))|[^\S\n]+", " ", text, flags=re.I)
     text = re.sub(r"(\$\{?[\w:]+\}?)=(?!=)", r"\1 = ", text)
@@ -429,9 +455,15 @@ def _cmdlet(name: str) -> str:
     return _VERBS.get(name.partition("-")[0]) or ("changes how Windows is set up" if _SETS_UP.match(name) else "")
 
 
+def _only_shows(name: str, args: str, known: dict) -> bool:
+    """Asks for its help, or only lists something: netsh wlan show interfaces."""
+    return args.strip() in _HELP or bool(
+        name in _SHOWS and known.get(name) == _ALWAYS[name] and _SHOWS[name].match(" " + _bare(args).strip().lower()))
+
+
 def _why(name: str, args: str, piped: bool, known: dict) -> str:
     """Why the program `name` is dangerous with these arguments, or ""."""
-    if args.strip() in _HELP:
+    if _only_shows(name, args, known):
         return ""
     if name in known and (len(name) > 3 or piped or args.strip() or name not in _ALWAYS):
         return known[name]                                  # a lone "rd" or "sc" is more often a word than a command
@@ -534,7 +566,7 @@ def _any_word(text: str, known: dict, steps, runner: str = "") -> str:
             if name in known or name in _RULES or name in _INLINE or _cmdlet(name):
                 looked += 1
                 args = glued + _REST.match(text, found.end()).group()
-                reason = _why(name, args, False, known) or ("" if args.strip() in _HELP else known.get(name))
+                reason = _why(name, args, False, known) or ("" if _only_shows(name, args, known) else known.get(name))
                 if reason or looked > _MANY:
                     return reason or _TANGLED
         if names and names[0][0] in _RUNS_OTHERS:
@@ -552,7 +584,7 @@ def _any_word(text: str, known: dict, steps, runner: str = "") -> str:
 
 def _commands(text: str, known: dict, steps, depth: int = 0) -> str:
     """Why one of the commands in a text is dangerous, or "". `steps` runs out, which stops a text made to take long."""
-    looked = False
+    looked = fetched = unpacked = False
     for before, called, piece, after in _split(text):
         piece = piece.translate(_ESCAPES)
         if not piece.strip() and not called:
@@ -568,6 +600,10 @@ def _commands(text: str, known: dict, steps, depth: int = 0) -> str:
         files = {re.split(r"[\\/:=>]", re.sub(r"^-o|^https?://[^/]*|\?.*", "", word))[-1]
                  for word in _bare(piece).lower().split()}
         names = {_ENDING.sub("", file) for file in files}
+        if unpacked and names.isdisjoint(_WRITES) and any(file.endswith(_UNPACKED) for file in files):
+            return "runs a file it has just written or fetched"
+        fetched = fetched or not names.isdisjoint(("curl", "wget", "iwr", "invoke-webrequest"))
+        unpacked = unpacked or (fetched and not names.isdisjoint(("tar", "expand-archive", "7z")))
         if "git" not in names and _SHORT_NAME.search(piece):
             return "hides which file it means behind a short name"
         if ">" in piece or not names.isdisjoint(_WRITES):
@@ -600,7 +636,7 @@ def dangerous(cmd) -> str:
             return "puts a text together from pieces, which can hide what it runs"
         if ">" in low and _ENTERS.search(low):
             return _IN_WINDOWS
-        aims = _BY_PATH.sub(r"\1 ", low)
+        aims = _COPIED.sub(r"\1\2 x", _BY_PATH.sub(r"\1 ", low))
         target = next((reason for pattern, reason in _TARGETS if pattern.search(aims)), "")
         known = {**_ALWAYS, **(dict.fromkeys(_WRITES, target) if target else {})}
         # Where the two shells disagree about what is inside quotes, a quote is open at the end of its line, or a

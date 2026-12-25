@@ -796,8 +796,14 @@ def is_dangerous(cmd):
         if not norm:
             return False
 
+        # On Windows these Mac signs are part of harmless commands (Format-Table, "$(Get-Date)", x | python a.py,
+        # -Release holds "sh -c"); codec_wincommands looks for what they stand for, below.
+        win = codec_portable.WINDOWS
+
         # ── Layer A: legacy exact patterns (kept; now run on normalized text) ──
         for p in DANGEROUS_PATTERNS:
+            if win and (p == "format" or p.startswith("| ")):
+                continue
             p_lower = _normalize_command(p) if (" " in p or "|" in p) else p.lower()
             if not p_lower:
                 continue
@@ -810,7 +816,7 @@ def is_dangerous(cmd):
 
         # ── Layer B: dangerous leading binary (after wrapper/alias stripping) ──
         lead = _lead_binary(norm)
-        if lead in _DANGEROUS_LEAD_BINARIES:
+        if lead in _DANGEROUS_LEAD_BINARIES and not (win and lead == "format"):
             return True
 
         # ── Layer C: sensitive path access (read / write / move / exfil) ──
@@ -820,12 +826,12 @@ def is_dangerous(cmd):
 
         # ── Layer D: pipe-to-interpreter (pipe spacing already normalized) ──
         for p in _PIPE_TO_INTERP:
-            if p in norm:
+            if p in norm and not win:
                 return True
 
         # ── Layer E: encoding / eval evasion ──
         for p in _ENCODING_EVAL:
-            if p in norm:
+            if p in norm and not (win and p in ("$(", "`")):
                 return True
 
         # ── Layer E-bis (SR-6): env-aliased dangerous binary ──
@@ -834,7 +840,7 @@ def is_dangerous(cmd):
         # extraction doesn't match _NETWORK_BINARIES / _ENCODING_EVAL.
         # Any var assignment to a sensitive binary is suspicious even before
         # we see the dereference.
-        if re.search(
+        if not win and re.search(
             r"\b[a-z_][a-z0-9_]*\s*=\s*(base64|eval|sh|bash|zsh|curl|wget|"
             r"nc|ncat|python|python3|perl|ruby|node|osascript|xxd)\b",
             norm,
@@ -843,7 +849,7 @@ def is_dangerous(cmd):
 
         # ── Layer F: inline interpreter exec strings ──
         for p in _INLINE_EXEC:
-            if p in norm:
+            if p in norm and not win:
                 return True
 
         # ── Layer G: destructive flags regardless of (hidden) binary ──
@@ -880,9 +886,12 @@ def is_dangerous(cmd):
                     return True
 
         # ── Windows: what cmd.exe and PowerShell call these things ──
-        if codec_portable.WINDOWS:
-            import codec_wincommands
-            return bool(codec_wincommands.dangerous(cmd))
+        if win:
+            try:
+                import codec_wincommands
+                return bool(codec_wincommands.dangerous(cmd))
+            except Exception:
+                return True                                 # no check, no answer: ask
 
         return False
     except Exception:
