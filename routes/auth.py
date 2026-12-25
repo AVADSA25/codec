@@ -26,6 +26,8 @@ from routes._shared import (
     _save_sessions, _save_e2e_keys, _audit_event, _pin_attempts,
 )
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
+import codec_passkeys
+from routes.outside import _rp
 
 router = APIRouter()
 
@@ -143,6 +145,7 @@ async def auth_check(request: Request):
     The Touch ID prompt appears on this Mac, so a phone or the tunnel gets
     it only when auth_touchid_remote is on; otherwise they get the PIN."""
     result = {"touchid_available": False, "pin_available": bool(AUTH_PIN_HASH)}
+    result.update(_passkey_state(request))
 
     if _is_auth_compiled() and _touchid_allowed(request):
         try:
@@ -300,6 +303,107 @@ async def auth_pin(request: Request):
         _pin_attempts[client_ip] = attempt
         remaining_attempts = 5 - attempt["count"]
         return {"authenticated": False, "error": f"Incorrect PIN. {remaining_attempts} attempts remaining."}
+
+
+# ── Passkey login (docs/PASSKEY-LOGIN-DESIGN.md) ─────────────────────────
+# Anyone may call these two routes, so they are limited per visitor. The failed-attempt counter above does not
+# apply in either direction: a signature cannot be guessed, and rubbish sent here must not lock the PIN.
+_PASSKEY_WINDOW_S = 600
+_PASSKEY_MAX_REQUESTS = 20     # begin and finish together, per visitor
+_PASSKEY_MAX_VISITORS = 1000
+_PASSKEY_MAX_BODY = 32 * 1024
+_PASSKEY_MAX_FAIL_LINES = 30   # audit lines per hour
+_passkey_requests: dict = {}   # visitor -> request times, the most recent visitor last
+_passkey_fail_lines: list = []
+
+
+def _passkey_login_on() -> bool:
+    """config.json:auth_passkey_login, read at each request. A file that cannot be read means off: the PIN decides."""
+    try:
+        with open(config_path()) as f:
+            return json.load(f).get("auth_passkey_login", True) is True
+    except Exception:
+        return False
+
+
+def _passkey_state(request: Request) -> dict:
+    """What the login page may know: the switch, and whether this address has a passkey (never which)."""
+    state = {"passkey_login": _passkey_login_on(), "passkey_available": False}
+    if state["passkey_login"]:
+        try:
+            origin, rp_id = _rp(request)
+            state["passkey_available"] = bool(codec_passkeys.for_rp(rp_id, origin))
+        except codec_passkeys.PasskeyError:
+            pass      # an IP address cannot hold a passkey
+    return state
+
+
+def _passkey_stop(request: Request):
+    """None when the visitor may go on; else the answer to send."""
+    if not _passkey_login_on():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    now, who = time.time(), _client_key(request)
+    times = [t for t in _passkey_requests.pop(who, []) if t > now - _PASSKEY_WINDOW_S]
+    limited = len(times) >= _PASSKEY_MAX_REQUESTS
+    _passkey_requests[who] = times if limited else times + [now]
+    while len(_passkey_requests) > _PASSKEY_MAX_VISITORS:
+        del _passkey_requests[next(iter(_passkey_requests))]
+    if limited:
+        return JSONResponse({"error": "Too many passkey requests. Try again in a few minutes, or use your PIN."},
+                            status_code=429)
+    return None
+
+
+@router.post("/api/auth/passkey/begin")
+async def auth_passkey_begin(request: Request):
+    """A challenge for this address. It is signed, not stored, and names no passkey."""
+    stop = _passkey_stop(request)
+    if stop is not None:
+        return stop
+    try:
+        origin, rp_id = _rp(request)
+    except codec_passkeys.PasskeyError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    return codec_passkeys.login_options(rp_id, origin)
+
+
+@router.post("/api/auth/passkey/finish")
+async def auth_passkey_finish(request: Request):
+    """Check the passkey's answer and log in. Every refusal reads the same; the reason goes to the audit log."""
+    stop = _passkey_stop(request)
+    if stop is not None:
+        return stop
+    client_ip = _client_key(request)
+    try:
+        raw = b""
+        async for chunk in request.stream():
+            raw += chunk
+            if len(raw) > _PASSKEY_MAX_BODY:
+                raise ValueError("the request is too large")
+        body = json.loads(raw)
+        if not isinstance(body, dict):
+            raise ValueError("the body must be a JSON object")
+        origin, rp_id = _rp(request)
+        credential = await asyncio.to_thread(codec_passkeys.verify, codec_passkeys.LOGIN, "", rp_id, origin, body)
+    except (ValueError, RecursionError, codec_passkeys.PasskeyError) as e:
+        now = time.time()
+        _passkey_fail_lines[:] = [t for t in _passkey_fail_lines if t > now - 3600]
+        if len(_passkey_fail_lines) < _PASSKEY_MAX_FAIL_LINES:
+            _passkey_fail_lines.append(now)
+            _audit_event("auth_failed", outcome="error", level="warning", method="passkey",
+                         error=getattr(e, "code", "invalid"), ip=client_ip)
+        return JSONResponse({"authenticated": False, "error": "That passkey was not accepted. Use your PIN."},
+                            status_code=403)
+    _audit_event("auth_success", method="passkey", credential=credential[:16], ip=client_ip)
+    token = secrets.token_hex(32)
+    with _auth_lock:
+        _auth_sessions[token] = {"created": datetime.now(), "ip": client_ip, "method": "passkey"}
+        _save_sessions()
+    return _login_response(request, token, {
+        "authenticated": True,
+        "method": "passkey",
+        "expires_hours": AUTH_SESSION_HOURS,
+    })
 
 
 @router.post("/api/auth/totp/setup")

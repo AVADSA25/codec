@@ -291,6 +291,8 @@ Emitted by `codec_outside` and `codec_outside_live` (source `codec-outside`) and
 | `passkey_added` | `credential`, `rp_id`, `alg` (-7 or -257) |
 | `passkey_removed` | `credential` |
 
+Passkey logins (docs/PASSKEY-LOGIN-DESIGN.md) use the existing `auth_success` and `auth_failed` events with `method` `passkey`: `credential` (first 16 characters) on success, the reason code in `error` on a refusal (at most 30 refusal lines an hour), and `ip`.
+
 ### Crew shell and custom-agent tool events (2026-10, P-030 parts 2-4)
 
 Emitted by `codec_agents` (docs/CREW-SHELL-SANDBOX-DESIGN.md), source `codec-agents`, transport `crew`. Lengths, counts and reasons only: never the command text or a dropped tool name. An owner approval or refusal of a flagged command is the `local_consent_decision` line above; a refusal by the tool itself is `shell_blocked`. A command that runs gets no extra line: the agent's existing `tool_call` / `tool_result` lines cover it (`tool_call` still keeps the first 200 characters of every tool's input, the shell command included: an open follow-up, see the design doc).

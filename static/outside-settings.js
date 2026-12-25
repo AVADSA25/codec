@@ -1,6 +1,7 @@
 /* Settings > Security > Passkeys and Settings > Connectors > Outside callers (docs/GATE-HANDSHAKE-DESIGN.md,
-   sections 1 and 3). A passkey approves a website action an outside program (Gate) asks for; an outside caller
-   is a program that may ask. The WebAuthn helpers are the shell's (window.CodecOutside, static/codec-shell.js).
+   sections 1 and 3). A passkey logs the owner in (docs/PASSKEY-LOGIN-DESIGN.md) and approves a website action an
+   outside program (Gate) asks for; an outside caller is a program that may ask. The WebAuthn helpers are the
+   shell's (window.CodecOutside, static/codec-shell.js).
 
    The top half is plain functions, so Node can test them. The bottom half draws the two lists. Names, origins
    and paths go in with textContent, never as HTML. */
@@ -106,7 +107,7 @@
       var where = $('pkWhere');
       if (where) where.textContent = d.rp_id ? 'This page is at ' + d.rp_id + ': a passkey added here works at this address only.' : '';
       var list = d.passkeys || [];
-      if (!list.length) { empty(box, 'No passkey yet. Until you add one, nothing can be approved.'); return; }
+      if (!list.length) { empty(box, 'No passkey yet. Until you add one, log in with your PIN; no website action can be approved.'); return; }
       box.textContent = '';
       list.forEach(function (p) {
         box.appendChild(card(p.name || 'Passkey', (p.origin ? p.origin + '. ' : '') + passkeyNote(p),
@@ -149,7 +150,7 @@
   }
 
   function removePasskey(p, b) {
-    ask({ title: 'Remove this passkey?', message: '"' + (p.name || 'Passkey') + '" can no longer approve website actions. Your devices get a notice.',
+    ask({ title: 'Remove this passkey?', message: '"' + (p.name || 'Passkey') + '" can no longer log in or approve website actions. Your devices get a notice.',
           confirm: 'Remove', danger: true }).then(function (ok) {
       if (!ok) return;
       b.disabled = true;

@@ -1,6 +1,6 @@
 # Log in to CODEC with a passkey
 
-Status: design, 25 Dec 2026. Waiting for the owner's OK before any code (AGENTS.md section 11).
+Status: built, 25 Dec 2026, on the owner's go the same day (AGENTS.md section 11).
 
 ## Why
 
@@ -65,7 +65,8 @@ be guessed; a signature cannot.
 the passkey itself, which needs a passkey stored *with* its name on the device (a discoverable one). Adding a passkey
 asks for that as "preferred" today; it becomes "required" (`createOptions` in `static/codec-shell.js`). No passkey is
 stored yet, so nothing needs to be redone. `GET /api/auth/check` gains `passkey_available`: true when the switch is on
-and at least one passkey exists for this address. It says no more than `pin_available` does today.
+and at least one passkey exists for this address. It says no more than `pin_available` does today. It also gains `passkey_login`, the switch alone, because the setup link shows
+before the first passkey exists.
 
 **Audit.** `auth_success` with method `passkey` and the credential id's first 16 characters. `auth_failed` with method
 `passkey` and the reason code, at most 30 lines an hour, so a stranger cannot fill the log. No new event names.

@@ -137,8 +137,17 @@ def test_owner_routes_404_with_the_kill_switch(outside, monkeypatch):
     aid = ask(outside)["id"]
     monkeypatch.setenv("OUTSIDE_APPROVALS_ENABLED", "false")
     assert outside.owner.post(f"/api/outside/approvals/{aid}/decline", json={}).status_code == 404
-    assert outside.owner.get("/api/passkeys").status_code == 404
     assert outside.owner.get(f"/outside/live/{'a' * 32}").status_code == 404
+
+
+def test_a_lost_passkey_can_be_removed_with_outside_approvals_off(outside, monkeypatch):
+    """A passkey also logs in (docs/PASSKEY-LOGIN-DESIGN.md), so its routes do not follow the outside switch."""
+    key = SoftKey()
+    sign_in_passkey(outside, key)
+    monkeypatch.setenv("OUTSIDE_APPROVALS_ENABLED", "false")
+    assert outside.owner.get("/api/passkeys").json()["passkeys"][0]["id"] == key.id
+    assert outside.client.delete(f"/api/passkeys/{key.id}").status_code == 401
+    assert outside.owner.delete(f"/api/passkeys/{key.id}").json() == {"ok": True}
 
 
 # ── approve ──
