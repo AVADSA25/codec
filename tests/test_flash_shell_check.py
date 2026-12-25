@@ -17,6 +17,7 @@ import pytest
 import codec_config
 import codec_dashboard
 import codec_llm
+import codec_portable
 from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
@@ -66,6 +67,9 @@ def test_flash_text_with_shell_characters_reaches_the_model(flash, text):
 @pytest.mark.parametrize("body", [
     {"command": "echo `whoami`", "source": "heartbeat"},  # a drafted task the heartbeat queues
     {"command": "echo $(whoami)"},                        # no source: still checked
+] if not codec_portable.WINDOWS else [                    # there $( ) and a backtick are in harmless texts too
+    {"command": "echo a & del a.txt", "source": "heartbeat"},
+    {"command": "echo $(del a.txt)"},
 ])
 def test_other_sources_are_still_refused(flash, body):
     send, prompts = flash

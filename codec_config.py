@@ -840,8 +840,9 @@ def is_dangerous(cmd):
         # extraction doesn't match _NETWORK_BINARIES / _ENCODING_EVAL.
         # Any var assignment to a sensitive binary is suspicious even before
         # we see the dereference.
-        if not win and re.search(
-            r"\b[a-z_][a-z0-9_]*\s*=\s*(base64|eval|sh|bash|zsh|curl|wget|"
+        # PowerShell's  $v = python --version  only keeps what a program says; codec_wincommands reads that.
+        if re.search(
+            (r"(?<!\$)" if win else "") + r"\b[a-z_][a-z0-9_]*\s*=\s*(base64|eval|sh|bash|zsh|curl|wget|"
             r"nc|ncat|python|python3|perl|ruby|node|osascript|xxd)\b",
             norm,
         ):

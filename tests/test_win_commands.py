@@ -1615,6 +1615,12 @@ def test_what_the_mac_asks_about_asks_on_windows_too(system):
         assert codec_config.is_dangerous(cmd) is True, cmd
 
 
+def test_a_program_hidden_behind_a_name_asks_on_windows(system):
+    system(True)
+    for cmd in ("X=bash; echo bad | $X", "B=base64; echo cm0gLXJmIC8= | $B -d", "a & S=sh; echo bad | $S"):
+        assert codec_config.is_dangerous(cmd) is True, cmd
+
+
 def test_without_the_windows_check_every_command_asks(system, monkeypatch):
     monkeypatch.setattr(w, "dangerous", lambda cmd: 1 / 0)
     system(True)

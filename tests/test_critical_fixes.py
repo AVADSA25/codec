@@ -20,10 +20,13 @@ def test_fastmcp_in_requirements():
 
 def test_is_dangerous_blocks_full_list():
     """is_dangerous() should block all 30+ patterns, not just 6."""
+    import codec_portable
     from codec_config import is_dangerous, DANGEROUS_PATTERNS
     assert len(DANGEROUS_PATTERNS) >= 25, f"Expected 25+ patterns, got {len(DANGEROUS_PATTERNS)}"
     # Test every pattern is actually caught
     for pat in DANGEROUS_PATTERNS:
+        if pat == "format" and codec_portable.WINDOWS:
+            pat = "format d:"           # the disk tool wants a drive; the word alone is in Format-Table, git log --format
         assert is_dangerous(pat), f"is_dangerous() missed pattern: {pat}"
 
 
