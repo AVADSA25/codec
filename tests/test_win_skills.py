@@ -6,6 +6,7 @@ codec_win with arguments it does not take. What needs the real Windows is marked
 """
 from __future__ import annotations
 
+import ctypes.util
 import importlib.util
 import inspect
 import ipaddress
@@ -89,6 +90,7 @@ def win(monkeypatch):
 
     monkeypatch.delenv("CODEC_MCP_TRANSPORT", raising=False)   # another test may have loaded codec_mcp_http
     monkeypatch.setattr(codec_portable, "WINDOWS", True)
+    monkeypatch.setattr(ctypes.util, "find_library", lambda name: None)     # as on Windows; on Linux it starts gcc and ld
     monkeypatch.setattr(subprocess, "run", no_program)
     monkeypatch.setattr(subprocess, "Popen", no_program)
     monkeypatch.setattr(codec_terminal_text, "write_private", lambda *a: wrong.append("wrote a text for a Terminal window"))

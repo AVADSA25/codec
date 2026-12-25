@@ -19,12 +19,13 @@ import requests
 
 import codec_cloud_models
 import codec_config
+import codec_dpapi
 import codec_keychain
 import codec_llm
 import codec_portable
 import codec_setup
 import codec_vision
-from platform_twins import windows_only
+from platform_twins import WINDOWS, windows_only
 from test_thinking_payload import env  # noqa: F401  (the harness that runs the real /api/chat)
 
 KEY = "sk-made-up-one"
@@ -109,6 +110,9 @@ def home(tmp_path, monkeypatch):
 @pytest.fixture
 def windows(monkeypatch):
     monkeypatch.setattr(codec_portable, "WINDOWS", True)
+    if not WINDOWS:                    # Linux has no Keychain and no DPAPI: the temporary store holds the made-up key as it is
+        monkeypatch.setattr(codec_dpapi, "protect", lambda data, name: data)
+        monkeypatch.setattr(codec_dpapi, "unprotect", lambda blob, name: blob)
 
 
 def _ask(way, url, **kw):
