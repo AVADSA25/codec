@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import stat
 import subprocess
 import time
 from datetime import datetime, timedelta, timezone
@@ -21,6 +20,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = (REPO / "codec_dashboard.html").read_text(encoding="utf-8")
@@ -50,7 +50,7 @@ def test_a_reply_line_holds_metadata_only(log):
     assert a == {"ts": 1000.0, "source": "chat", "model": "mlx-community/Qwen3.6-35B-A3B-4bit", "cloud": False,
                  "tokens": 50, "tok_s": 25.5, "elapsed_s": 2.1}
     assert b == {"ts": 1001.0, "source": "voice", "model": "mimo-test", "cloud": True}
-    assert stat.S_IMODE(log.path.stat().st_mode) == 0o600
+    assert_private(log.path)
 
 
 def test_writing_never_breaks_a_reply_and_the_log_is_trimmed(log, monkeypatch, tmp_path):
@@ -63,7 +63,7 @@ def test_writing_never_breaks_a_reply_and_the_log_is_trimmed(log, monkeypatch, t
     monkeypatch.setattr(log.u, "MAX_BYTES", 600)
     log.u.record_reply("new", "http://localhost:8083/v1", None, now=now)
     assert [x["model"] for x in _lines(log.path)] == ["new"], "lines older than 30 days go once it is too big"
-    assert stat.S_IMODE(log.path.stat().st_mode) == 0o600
+    assert_private(log.path)
 
 
 def test_the_summary_counts_replies_and_averages_speed_per_day(log):

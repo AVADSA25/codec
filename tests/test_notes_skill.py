@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 import codec_notes
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -80,6 +81,7 @@ def test_the_voice_and_the_bridges_save_the_same_way(skill):
     assert shelf()["total"] == 4 and skill.calls == []
 
 
+@not_on_windows("Apple Notes is a Mac app; tests/test_win_skills.py has the twin")
 @pytest.mark.parametrize("phrase", ["save a note in Apple Notes: lemons", "take a note in the apple notes app: lemons",
                                     "save a note in apple notes lemons"])
 def test_apple_notes_only_when_the_message_says_so(skill, phrase):
@@ -129,6 +131,7 @@ def test_show_my_notes_points_to_the_tab_and_never_reads_a_note_out(skill):
     assert skill.calls == []
 
 
+@not_on_windows("Apple Notes is a Mac app; tests/test_win_skills.py has the twin")
 def test_show_my_apple_notes_still_opens_the_app(skill):
     assert skill.run("show my apple notes") == "Opening Apple Notes."
     assert skill.calls == [["open", "-a", "Notes"]]
@@ -139,6 +142,7 @@ def test_with_the_shelf_switched_off_show_my_notes_says_so(skill, monkeypatch):
     assert skill.run("show my notes") == "Notes are switched off."
 
 
+@not_on_windows("Apple Notes is a Mac app; tests/test_win_skills.py has the twin")
 def test_over_claude_ai_nothing_changes_it_still_uses_apple_notes(skill, monkeypatch):
     monkeypatch.setenv("CODEC_MCP_TRANSPORT", "http")
     assert skill.run("save a note: lemons").startswith("Saved to Apple Notes")

@@ -225,6 +225,27 @@ def test_a_store_that_cannot_be_opened_is_never_written_over(tmp_path, monkeypat
     assert kc._fallback_get("two") == "2"
 
 
+@pytest.mark.parametrize("damaged", [b'{"one": {"d": "x', b"", b"[]"])
+def test_a_damaged_store_is_never_written_over(tmp_path, monkeypatch, damaged):
+    """Saving one key used to replace a damaged file by a file with that one key: every other secret was gone, and
+    the audit log got a new one, which makes every line before it look forged."""
+    monkeypatch.setattr(kc, "is_keychain_available", lambda: False)
+    monkeypatch.setattr(kc, "_FALLBACK_KEY_PATH", tmp_path / "secret.key")
+    monkeypatch.setattr(kc, "_FALLBACK_STORE_PATH", tmp_path / "secrets.enc.json")
+    kc._FALLBACK_STORE_PATH.write_bytes(damaged)
+    assert kc._fallback_set("new", "1") is False and kc._fallback_delete("one") is False
+    assert kc._fallback_get("one") is None
+    assert kc._audit_secret_read() == ("down", None)
+    assert kc._FALLBACK_STORE_PATH.read_bytes() == damaged
+
+
+@only_windows
+def test_localhost_is_asked_over_ipv4_first():
+    import socket
+    found = socket.getaddrinfo("localhost", 8090, type=socket.SOCK_STREAM)
+    assert found[0][0] == socket.AF_INET
+
+
 # ── Windows' own encryption ──────────────────────────────────────────────────
 
 @only_windows

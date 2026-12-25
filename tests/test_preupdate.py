@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-import stat
 import subprocess
 import sys
 import tarfile
@@ -16,12 +15,9 @@ from pathlib import Path
 
 import codec_backup
 import codec_preupdate
+from platform_twins import WINDOWS, assert_private
 
 REPO = Path(__file__).resolve().parent.parent
-
-
-def _mode(p: Path) -> int:
-    return stat.S_IMODE(p.stat().st_mode)
 
 
 def _db(path: Path, rows: int = 50) -> sqlite3.Connection:
@@ -75,9 +71,11 @@ def test_snapshot_copies_databases_and_state_private(tmp_path):
     manifest = json.loads((snap / "manifest.json").read_text())
     assert manifest["label"] == "git abc123" and manifest["databases"]["memory.db"]["check"] == "ok"
     assert manifest["databases"]["memory.db"]["sha256"] == codec_backup.sha256_file(snap / "memory.db")
-    assert _mode(home / "pre_update") == 0o700 and _mode(snap) == 0o700
-    assert {p.name: _mode(p) for p in snap.iterdir()} == {
-        "memory.db": 0o600, "qchat.db": 0o600, "state.tar.gz": 0o600, "manifest.json": 0o600}
+    assert_private(home / "pre_update", 0o700)
+    assert_private(snap, 0o700)
+    assert {p.name for p in snap.iterdir()} == {"memory.db", "qchat.db", "state.tar.gz", "manifest.json"}
+    for p in snap.iterdir():
+        assert_private(p)
     assert [p.name for p in (home / "pre_update").iterdir()] == ["20261103-093000"]  # no .partial left
 
 
@@ -160,12 +158,15 @@ def test_the_command_line_reports_the_folder_and_fails_with_exit_1(tmp_path):
     assert "Saved a copy of CODEC's data before the update: " + str(home / "pre_update") in ok.stdout
     none = run("--src", str(tmp_path / "missing"))
     assert none.returncode == 0 and "nothing to copy" in none.stdout
-    os.chmod(home / "pre_update", 0o500)  # cannot create the work folder
-    try:
-        bad = run("--src", str(home))
-    finally:
-        os.chmod(home / "pre_update", 0o700)
+    bad = run("--src", str(home), "--dest", str(home / "config.json"))  # a file where the folder should be
     assert bad.returncode == 1 and "Could not save a copy" in bad.stdout
+    if not WINDOWS:  # no mode keeps a user out of their own folder there
+        os.chmod(home / "pre_update", 0o500)  # cannot create the work folder
+        try:
+            bad = run("--src", str(home))
+        finally:
+            os.chmod(home / "pre_update", 0o700)
+        assert bad.returncode == 1 and "Could not save a copy" in bad.stdout
 
 
 def test_the_privacy_page_names_the_snapshot_folder():

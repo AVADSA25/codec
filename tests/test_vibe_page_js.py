@@ -155,3 +155,53 @@ def test_the_page_script_runs_on_when_the_editor_does_not_load():
     assert "The editor could not load." in guard and "textContent" in guard and "innerHTML" not in guard
     assert re.search(r"function setDetectedLang\(lang\) \{\n  if \(!ed\) return;", PAGE)
     assert "if (ed && ed.getValue().trim() !== code.trim())" in PAGE
+
+
+# ── an answer that is still arriving ────────────────────────────────────
+
+LEAVING = r"""
+const fs = require('fs'), vm = require('vm'), root = process.argv[1], on = {}, calls = [];
+const node = () => new Proxy(function () {}, {
+  get: (t, k) => k === 'dataset' ? {} : k === Symbol.toPrimitive ? () => '' : k === 'offsetHeight' ? 0
+    : k === 'classList' ? { add() {}, remove() {}, toggle() {} } : k in t ? t[k] : (t[k] = node()),
+  set: (t, k, v) => (t[k] = v, true), apply: () => node() });
+const model = (v) => ({ getValue: () => v, setValue(x) { v = x; }, pushEditOperations(a, e) { v = e[0].text; },
+  pushStackElement() {}, getFullModelRange: () => 0, dispose() {}, isDisposed: () => false, onDidChangeContent() {} });
+const w = { monaco: { editor: { createModel: model, setModelLanguage() {} } }, addOut() {}, addEventListener() {},
+  ed: { getModel: () => null, setModel() {}, getDomNode: () => null, updateOptions() {} } };
+const document = { hidden: true, readyState: 'loading', documentElement: { dataset: {} }, getElementById: node, createElement: node,
+  querySelector: node, querySelectorAll: () => [], addEventListener(n, f) { on[n] = f; } };
+const fetch = (url, o) => { calls.push([o && o.method, url.split('/').pop()]);
+  return Promise.resolve({ ok: !/apply/.test(url), status: 400, json: () => Promise.resolve({ error: 'refused' }) }); };
+const ctx = vm.createContext({ window: w, document, location: { hostname: 'localhost' }, fetch, console, setTimeout, clearTimeout,
+  setInterval, clearInterval, URL, encodeURIComponent, Promise });
+for (const f of ['vibe-files.js', 'vibe-projects.js']) vm.runInContext(fs.readFileSync(root + '/static/' + f, 'utf8'), ctx);
+const V = w.VibeProj, P = V._state, file = (t) => ({ model: model(t), base: t, fresh: false });
+P.id = 'site-aaaaaa'; P.active = 'app.js'; P.files = { 'app.js': file('mine\n'), 'notes.txt': file('old\n') };
+P.files['notes.txt'].model.setValue('typed by me\n');
+(async () => {
+  const answer = '```js file:app.js\nthe AI wrote this\n```\n';
+  V.live(answer);
+  on.visibilitychange();
+  await new Promise((r) => setTimeout(r, 20));
+  const left = calls.splice(0), saved = P.files['notes.txt'].base;
+  await V.finish(answer, 'x').catch((e) => calls.push(e.message));
+  console.log(JSON.stringify({ left, saved, calls, back: P.files['app.js'].model.getValue() }));
+  process.exit(0);
+})();
+"""
+
+
+@node
+def test_leaving_the_page_saves_the_owners_edit_and_not_an_answer_that_is_still_arriving():
+    """What an answer has written so far may only be saved by /apply, which checks the names and keeps the version before."""
+    out = subprocess.run(["node", "-e", LEAVING, str(REPO)], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == {"left": [["PUT", "file"]], "saved": "typed by me\n",
+                                      "calls": [["POST", "apply"], "refused"], "back": "mine\n"}
+
+
+def test_an_answer_whose_files_were_refused_stays_in_the_chat():
+    refused = PAGE[PAGE.index("try { done = await VibeProj.finish(rp, t); }"):]
+    refused = refused[:refused.index("return;")]
+    assert "addMsg('assistant', rp);" in refused and "hist.push({role: 'assistant', content: rp});" in refused

@@ -27,15 +27,18 @@ import codec_google_auth  # noqa: E402
 import codec_heartbeat  # noqa: E402
 import codec_license  # noqa: E402
 import codec_overlays  # noqa: E402
+import codec_portable  # noqa: E402
 import routes._shared as shared  # noqa: E402
 import routes.prompts as prompts  # noqa: E402
 import shift_report  # noqa: E402  (the skill module)
+from platform_twins import WINDOWS, assert_private  # noqa: E402
 
 JSON_WRITERS = ("sessions", "e2e_keys", "google_token", "license_state", "prompt_overrides")
 
 
-def _mode(path) -> int:
-    return stat.S_IMODE(os.stat(path).st_mode)
+def _access(path):
+    """Who may use `path`: its mode, and on Windows its list of rights."""
+    return codec_portable._rights(path) if WINDOWS else stat.S_IMODE(os.stat(path).st_mode)
 
 
 @pytest.fixture
@@ -116,14 +119,15 @@ def test_created_0600_before_it_is_in_place(name, tmp_path, monkeypatch, umask_0
     real_replace = os.replace
 
     def watching(src, dst):
-        seen.append(_mode(src))
+        assert_private(src)  # a writer that logs this and carries on leaves `seen` empty
+        seen.append(src)
         return real_replace(src, dst)
 
     monkeypatch.setattr(os, "replace", watching)
     target = tmp_path / f"{name}.json"
     _write_with(name, target, monkeypatch)
-    assert seen == [0o600]
-    assert _mode(target) == 0o600
+    assert len(seen) == 1, "not put in place once, or its temp file was open to others"
+    assert_private(target)
 
 
 def _overlay_via_emit(path, monkeypatch):
@@ -185,13 +189,14 @@ def test_overlay_events_created_0600(writer, tmp_path, monkeypatch, umask_022):
     path = tmp_path / "overlay_events.jsonl"
     writer(path, monkeypatch)
     assert path.read_text().strip(), "nothing was written"
-    assert _mode(path) == 0o600
+    assert_private(path)
 
 
 def test_google_token_created_0600_in_a_new_0700_folder(tmp_path, monkeypatch, umask_022):
     target = tmp_path / "codec" / "google_token.json"
     _write_with("google_token", target, monkeypatch)
-    assert _mode(target) == 0o600 and _mode(target.parent) == 0o700
+    assert_private(target)
+    assert_private(target.parent, 0o700)
     data = json.loads(target.read_text())
     assert data["token"] == "token-v1" and data["scopes"] == codec_google_auth.ALL_SCOPES
 
@@ -216,12 +221,13 @@ def test_folder_mode_new_0700_existing_untouched(name, tmp_path, monkeypatch, um
 
     new = tmp_path / "new" / "state.json"
     write(new)
-    assert _mode(new.parent) == 0o700
+    assert_private(new.parent, 0o700)
     existing = tmp_path / "existing"
     existing.mkdir()
     os.chmod(existing, 0o755)
+    before = _access(existing)
     write(existing / "state.json")
-    assert _mode(existing) == 0o755
+    assert _access(existing) == before
 
 
 # ── Files written by the old code still load ──────────────────────────────────
@@ -325,7 +331,7 @@ def _big_events_file(path, size=2 * 1024 * 1024):
         lines.append(line)
         total += len(line)
         i += 1
-    path.write_text("".join(lines))
+    path.write_text("".join(lines), newline="\n")
     return lines
 
 
@@ -333,9 +339,11 @@ def test_overlay_trim_cuts_an_old_2mb_file_to_its_last_100_lines(tmp_path, umask
     folder = tmp_path / "codec"
     folder.mkdir()
     os.chmod(folder, 0o755)
+    before = _access(folder)
     path = folder / "overlay_events.jsonl"
     lines = _big_events_file(path)
-    assert path.stat().st_size >= 2 * 1024 * 1024 and _mode(path) == 0o644
+    os.chmod(path, 0o644)
+    assert path.stat().st_size >= 2 * 1024 * 1024
     old = time.time() - 3600
     os.utime(path, (old, old))
     inode = path.stat().st_ino
@@ -344,7 +352,8 @@ def test_overlay_trim_cuts_an_old_2mb_file_to_its_last_100_lines(tmp_path, umask
     assert len(path.read_text().splitlines()) == 100
     assert removed == len("".join(lines)) - path.stat().st_size > 0
     assert path.stat().st_ino != inode, "not replaced"
-    assert _mode(path) == 0o600 and _mode(folder) == 0o755
+    assert_private(path)
+    assert _access(folder) == before
     assert [p.name for p in folder.iterdir()] == ["overlay_events.jsonl"]
 
 

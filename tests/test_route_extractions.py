@@ -244,15 +244,16 @@ class TestH1ChatExtraction:
         assert "def chat_completion(" not in src
 
 
-def test_dashboard_loc_below_1400():
+def test_dashboard_loc_below_1430():
     """After H1 (chat_completion + helper cluster extracted), codec_dashboard.py
-    should be well under 1,400 lines (down from 3,912 pre-B6 — a ~65% cut).
+    should be well under 1,430 lines (down from 3,912 pre-B6 — a ~65% cut;
+    1,400 before the Windows branches of the pages, /static and the start-up).
 
     What's left is genuinely dashboard-resident: /api/command, /api/services/status,
     the page renderers, startup/shutdown hooks, and the _bg_* background daemons."""
     from pathlib import Path
     lines = (Path(__file__).resolve().parent.parent / "codec_dashboard.py").read_text().count("\n")
-    assert lines < 1400, f"codec_dashboard.py still has {lines} lines"
+    assert lines < 1430, f"codec_dashboard.py still has {lines} lines"
 
 
 # ── I1 (SR-60): auto-escalate classifier cluster → codec_chat_pipeline ─────

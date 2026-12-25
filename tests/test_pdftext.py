@@ -7,6 +7,7 @@ import sys
 import pytest
 
 import codec_pdftext
+from platform_twins import not_on_windows
 
 # A one-page PDF with the text "Hello PDFKit". Hand-written; PDFKit rebuilds the xref.
 PDF = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
@@ -26,6 +27,7 @@ def _no_poppler(monkeypatch):
     monkeypatch.setattr(codec_pdftext.shutil, "which", lambda name: None)
 
 
+@not_on_windows("another PDF reader there; tests/test_win_engine_routes.py has the twins")
 def test_poppler_stays_first_when_installed(monkeypatch):
     monkeypatch.setattr(codec_pdftext.shutil, "which", lambda name: "/opt/homebrew/bin/pdftotext")
     seen = {}
@@ -56,6 +58,7 @@ def test_a_file_that_is_not_a_pdf_is_a_clear_error(monkeypatch, tmp_path):
         codec_pdftext.extract_text(str(p))
 
 
+@not_on_windows("another PDF reader there; tests/test_win_engine_routes.py has the twins")
 def test_without_pdfkit_or_poppler_the_error_names_both(monkeypatch, tmp_path):
     _no_poppler(monkeypatch)
     monkeypatch.setitem(sys.modules, "Quartz", None)
@@ -81,6 +84,7 @@ def _post(client, data):
     return client.post("/api/upload", json={"filename": "doc.pdf", "data": base64.b64encode(data).decode()})
 
 
+@not_on_windows("another PDF reader there; tests/test_win_engine_routes.py has the twins")
 def test_route_without_any_extractor_answers_422_not_500(client, monkeypatch):
     _no_poppler(monkeypatch)
     monkeypatch.setitem(sys.modules, "Quartz", None)

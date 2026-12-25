@@ -11,7 +11,6 @@ Reference: docs/PR4C-JSON-WRITE-SAFETY-DESIGN.md.
 from __future__ import annotations
 
 import json
-import stat
 import sys
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -20,6 +19,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 import codec_jsonstore  # noqa: E402
+from platform_twins import assert_private  # noqa: E402
 
 
 # ── codec_jsonstore.atomic_write_json ─────────────────────────────────────────
@@ -36,7 +36,7 @@ def test_atomic_write_json_roundtrip(tmp_path):
 def test_atomic_write_json_mode_0600(tmp_path):
     p = tmp_path / "d.json"
     codec_jsonstore.atomic_write_json(p, {"x": 1})
-    assert stat.S_IMODE(p.stat().st_mode) == 0o600
+    assert_private(p)
 
 
 def test_atomic_write_json_overwrites(tmp_path):

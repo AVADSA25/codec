@@ -7,8 +7,6 @@ Reference: docs/PR7J-STATE-HARDENING-DESIGN.md.
 from __future__ import annotations
 
 import contextlib
-import os
-import stat
 import sys
 from pathlib import Path
 
@@ -20,6 +18,7 @@ sys.path.insert(0, str(REPO))
 
 import codec_agent_plan as cap  # noqa: E402
 import codec_agent_messaging as cam  # noqa: E402
+from platform_twins import assert_private  # noqa: E402
 
 
 @pytest.fixture
@@ -33,10 +32,6 @@ def temp_codec_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(cam, "_NOTIFICATIONS_PATH", tmp_path / "notifications.json")
     monkeypatch.setattr(codec_audit, "_AUDIT_LOG", tmp_path / "audit.log")
     return tmp_path
-
-
-def _mode(path: Path) -> int:
-    return stat.S_IMODE(os.stat(path).st_mode)
 
 
 def test_plan_state_files_are_0600(temp_codec_dir):
@@ -56,25 +51,25 @@ def test_plan_state_files_are_0600(temp_codec_dir):
                            "auto_approved": {}})
     d = temp_codec_dir / "agents" / "a1"
     for fname in ("plan.json", "manifest.json", "state.json", "grants.json"):
-        assert _mode(d / fname) == 0o600, f"{fname} must be 0600 (B-10), got {oct(_mode(d / fname))}"
+        assert_private(d / fname)       # B-10
 
 
 def test_messages_jsonl_is_0600(temp_codec_dir):
     cam.post_message(agent_id="a2", type="agent_update", title="t", body="b")
     p = temp_codec_dir / "agents" / "a2" / "messages.jsonl"
-    assert _mode(p) == 0o600, f"messages.jsonl must be 0600 (B-10), got {oct(_mode(p))}"
+    assert_private(p)       # B-10
 
 
 def test_notifications_json_is_0600(temp_codec_dir):
     cam.post_message(agent_id="a3", type="agent_update", title="t", body="b")
     p = temp_codec_dir / "notifications.json"
-    assert _mode(p) == 0o600, f"notifications.json must be 0600 (B-10), got {oct(_mode(p))}"
+    assert_private(p)       # B-10
 
 
 def test_agent_silence_json_is_0600(temp_codec_dir):
     cam.set_silenced("a4", True)
     p = temp_codec_dir / "agent_silence.json"
-    assert _mode(p) == 0o600, f"agent_silence.json must be 0600 (B-10), got {oct(_mode(p))}"
+    assert_private(p)       # B-10
 
 
 def test_notifications_write_uses_cross_process_flock(monkeypatch, temp_codec_dir):

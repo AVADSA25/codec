@@ -3,6 +3,7 @@
 Every path is a temp folder given to codec_doctor through a Paths object: never a fake HOME, never the
 live ~/.codec. PM2, lsof, the model server and the macOS permission reads are replaced by fakes, except
 in the two tests that call a local socket and the Mac's own permission reads (which cannot prompt).
+What is different on Windows is in tests/test_win_engine_doctor.py; the rest of this file runs there too.
 Fixture keys are built at run time, so this file holds no token-shaped text.
 """
 from __future__ import annotations
@@ -25,9 +26,12 @@ from types import SimpleNamespace
 import pytest
 
 import codec_doctor as cd
+import codec_words
+from platform_twins import WINDOWS, not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 NOW = 1_800_000_000.0
+not_as_root = pytest.mark.skipif(not WINDOWS and os.geteuid() == 0, reason="file modes")
 
 # Fixture keys, assembled so no literal token sits in the repo.
 ANTHROPIC = "sk-" + "ant-" + "api03-" + "Q7" * 20
@@ -48,10 +52,17 @@ def _shape_hits(text: str) -> int:
     return sum(len(p.findall(text)) for p in SHAPES)
 
 
+def _in_json(path) -> str:
+    """A path as JSON text holds it: Windows' backslashes are doubled there."""
+    return json.dumps(str(path))[1:-1]
+
+
 def _write(path: Path, data, mode: int = 0o600) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
     path.chmod(mode)
+    if WINDOWS and mode & 0o044:  # it keeps no file modes: other accounts read a file because its rights list says so
+        subprocess.run(["icacls", str(path), "/grant", "*S-1-1-0:R"], check=True, capture_output=True)
     return path
 
 
@@ -116,7 +127,8 @@ def test_finds_keys_in_config_and_oauth_copies_and_reports_names_only(mac):
             "clients.client-a.client_secret"} == set(d["fields"])
     text = json.dumps(c)
     assert not any(v in text for v in PLANTED) and "chat_id" not in text and "not-needed" not in text
-    assert "Keychain" in c["detail"] and c["fix"].startswith("List them")
+    assert codec_words.here("moved them to the Keychain") in c["detail"]
+    assert c["fix"].startswith("In File Explorer" if WINDOWS else "List them")
     assert "token_endpoint_auth_method" not in text, "a setting about keys is no key"
 
 
@@ -128,7 +140,9 @@ def test_finds_nothing_in_clean_copies(mac):
     assert c["status"] == cd.OK and c["data"]["files"] == 1 and c["data"]["with_keys"] == 0
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="file modes")
+@not_as_root
+@not_on_windows("file modes and ~/.zshrc; test_win_engine_doctor.py::test_every_trouble_says_what_to_do_on_windows, "
+                "test_files_only_the_owner_can_read_are_fine and test_the_whole_check_on_a_real_pc check the rights list")
 def test_finds_mcp_servers_and_zshrc_modes(mac):
     ids = _by_id(cd.run(mac.p, now=NOW))
     assert ids["mcp_servers"]["status"] == cd.OK and ids["zshrc"]["status"] == cd.OK, "neither file exists yet"
@@ -153,7 +167,9 @@ def test_finds_mcp_servers_and_zshrc_modes(mac):
     assert _by_id(cd.run(mac.p, now=NOW))["zshrc"]["status"] == cd.OK, "readable, but it sets no key"
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="file modes")
+@not_as_root
+@not_on_windows("file modes and PM2's folder; test_win_engine_doctor.py::test_every_trouble_says_what_to_do_on_windows and "
+                "test_files_only_the_owner_can_read_are_fine check the rights list of the logs")
 def test_finds_logs_other_accounts_can_read(mac):
     assert _by_id(cd.run(mac.p, now=NOW))["logs"]["status"] == cd.OK
     _plant_everything(mac)
@@ -185,6 +201,7 @@ def test_finds_codec_ports_on_every_interface(mac, monkeypatch):
     assert _by_id(cd.run(mac.p, now=NOW))["listeners"]["status"] == cd.INFO, "no lsof: not checked"
 
 
+@not_on_windows("no lsof; test_win_engine_doctor.py::test_open_ports_are_read_in_any_language_of_windows checks netstat")
 def test_finds_listeners_from_lsof_output(monkeypatch):
     seen = []
     monkeypatch.setattr(cd.shutil, "which", lambda name: "/usr/sbin/lsof" if name == "lsof" else None)
@@ -216,7 +233,8 @@ def test_finds_services_started_before_the_code_changed(mac, monkeypatch):
     monkeypatch.setattr(cd, "pm2_procs", lambda paths: procs)
     c = _by_id(cd.run(mac.p, now=NOW))["code_version"]
     assert c["status"] == cd.WARN and c["data"] == {"head": "f00dbab", "services": 2, "started_before": ["codec-dashboard"]}
-    assert c["fix"] == "pm2 restart codec-dashboard", "the model and kokoro-82m run installed packages, not this code"
+    assert c["fix"] == ("Choose Stop CODEC in the Start menu, then open CODEC again." if WINDOWS else "pm2 restart codec-dashboard"), \
+        "the model and kokoro-82m run installed packages, not this code"
     assert "someone@example.com" not in json.dumps(c) and "Some One" not in json.dumps(c)
     procs[0]["started"] = moved + 5
     assert _by_id(cd.run(mac.p, now=NOW))["code_version"]["status"] == cd.OK
@@ -250,7 +268,9 @@ def test_finds_silent_and_failing_health_beats(mac, monkeypatch):
     assert c["status"] == cd.FAIL
     assert c["data"] == {"silent": ["codec-telegram"], "failing": ["codec-imessage"], "ok": ["codec-autopilot"],
                          "stopped": ["codec-old"]}
-    assert c["fix"] == "pm2 restart codec-telegram, then check its log."
+    assert c["fix"] == ("Choose Stop CODEC in the Start menu, then open CODEC again. If it happens again, read its log in the folder "
+                        "logs inside .codec in your user folder." if WINDOWS else
+                        "pm2 restart codec-telegram, then check its log.")
     online = [{"name": n, "pid": i, "status": "online", "started": NOW - 9000, "cwd": ""}
               for i, n in enumerate(("codec-imessage", "codec-autopilot"))]
     monkeypatch.setattr(cd, "pm2_procs", lambda paths: online)
@@ -262,6 +282,8 @@ def test_finds_silent_and_failing_health_beats(mac, monkeypatch):
     assert "codec-telegram" not in json.dumps(c["data"]), "in its start grace: skipped this time"
 
 
+@not_on_windows("CODEC runs no model server there; test_win_engine_doctor.py::test_the_model_is_asked_wherever_it_runs checks "
+                "the four answers")
 def test_finds_the_model_server_down(mac, monkeypatch):
     (mac.repo / ".git").mkdir()  # a checkout: the fix names PM2
     _write(mac.codec / "config.json", {"llm_base_url": "http://localhost:8083/v1"})
@@ -280,12 +302,15 @@ def test_finds_the_model_server_down(mac, monkeypatch):
     assert _by_id(cd.run(mac.p, now=NOW))["model_server"]["status"] == cd.INFO, "still loading"
 
 
+@not_on_windows("the address is asked there wherever it is; test_win_engine_doctor.py::test_the_model_is_asked_wherever_it_runs "
+                "checks that the row does not name it")
 def test_finds_nothing_to_check_for_a_cloud_model_and_calls_nothing(mac):
     _write(mac.codec / "config.json", {"llm_base_url": "https://api.example.com/v1"})
     c = _by_id(cd.run(mac.p, now=NOW))["model_server"]
     assert c["status"] == cd.NA and mac.calls["model"] == [] and "example.com" not in c["detail"]
 
 
+@not_on_windows("macOS permissions; test_win_engine_doctor.py::test_a_healthy_pc checks that there is no row for them")
 def test_finds_missing_permissions_with_links_and_a_fix(mac, monkeypatch):
     monkeypatch.setattr(cd, "permission_states", lambda paths: {
         "screen": True, "accessibility": None, "full_disk": None, "microphone": False, "automation": False,
@@ -302,6 +327,8 @@ def test_finds_missing_permissions_with_links_and_a_fix(mac, monkeypatch):
     assert {c["status"] for c in cd.check_permissions(mac.p)} == {cd.NA}
 
 
+@not_on_windows("the .app and launchctl; test_win_engine_doctor.py::test_every_trouble_says_what_to_do_on_windows checks the "
+                "fixes there")
 def test_app_install_code_version_is_na_and_fixes_name_launchctl(mac, monkeypatch):
     app = mac.tmp / "Sovereign AI Workstation.app" / "Contents" / "Resources" / "app"
     app.mkdir(parents=True)
@@ -323,6 +350,7 @@ def test_app_install_code_version_is_na_and_fixes_name_launchctl(mac, monkeypatc
 
 # ── Read only, never raises ───────────────────────────────────────────────────
 
+@not_on_windows("no PM2; test_win_engine_doctor.py::test_services_come_from_the_supervisor checks the list there")
 def test_pm2_list_only_from_a_live_daemon_and_without_env(tmp_path, monkeypatch):
     calls = []
     jlist = [{"name": "codec-dashboard", "pid": 77, "pm2_env": {"status": "online", "pm_uptime": 1_700_000_000_000,
@@ -357,11 +385,12 @@ def test_pm2_list_only_from_a_live_daemon_and_without_env(tmp_path, monkeypatch)
 def test_run_never_raises_when_a_check_breaks(mac, monkeypatch):
     def broken(p, **_):
         raise RuntimeError(f"{ANTHROPIC} at {mac.home}")
-    monkeypatch.setattr(cd, "CHECKS", [("zshrc", "~/.zshrc", broken)] + [c for c in cd.CHECKS if c[0] != "zshrc"])
+    monkeypatch.setattr(cd, "CHECKS", [("logs", "Service logs", broken)] + [c for c in cd.CHECKS if c[0] != "logs"])
     r = cd.run(mac.p, now=NOW)
-    z = _by_id(r)["zshrc"]
+    z = _by_id(r)["logs"]
     assert z["status"] == cd.INFO and z["detail"] == "This check could not run (RuntimeError)."
-    assert len(r["checks"]) == 13 and sum(r["summary"].values()) == 13
+    rows = 7 if WINDOWS else 13  # ~/.zshrc and the five macOS permissions have no row there
+    assert len(r["checks"]) == rows and sum(r["summary"].values()) == rows
 
 
 def test_model_answers_on_a_real_local_socket():
@@ -384,7 +413,7 @@ def test_model_answers_on_a_real_local_socket():
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    assert cd.model_answers(f"http://127.0.0.1:{port}/v1", timeout=2) == "refused"
+    assert cd.model_answers(f"http://127.0.0.1:{port}/v1", timeout=10) == "refused"  # Windows tries for about 2 s
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS permission reads")
@@ -400,6 +429,8 @@ def test_the_permission_reads_answer_on_a_mac_without_prompting():
     assert cd.screen_recording_ok() in (True, False) and cd.accessibility_ok() in (True, False)
 
 
+@not_on_windows("a shell script stands in for the Mac's own question; test_win_engine_doctor.py::"
+                "test_the_whole_check_on_a_real_pc checks that no app is asked there")
 def test_an_app_that_never_answers_does_not_hold_the_check(monkeypatch, tmp_path):
     fake = tmp_path / "python"
     fake.write_text('#!/bin/sh\n[ "$3" = com.apple.Notes ] && exec sleep 60\necho allowed\n')
@@ -418,9 +449,9 @@ def test_an_app_that_never_answers_does_not_hold_the_check(monkeypatch, tmp_path
 
 def test_scrub_replaces_the_home_folder_and_token_shapes(tmp_path):
     raw = {"a": f"{ANTHROPIC} {TELEGRAM} Bearer {GITHUB}", f"{tmp_path}/x": [f"{tmp_path}/Documents", OAUTH_AT]}
-    assert _shape_hits(json.dumps(raw)) >= 4 and str(tmp_path) in json.dumps(raw), "negative control"
+    assert _shape_hits(json.dumps(raw)) >= 4 and _in_json(tmp_path) in json.dumps(raw), "negative control"
     out = json.dumps(cd.scrub(raw, str(tmp_path)))
-    assert _shape_hits(out) == 0 and str(tmp_path) not in out and "~/Documents" in out
+    assert _shape_hits(out) == 0 and _in_json(tmp_path) not in out and "~/Documents" in out
 
 
 def test_the_zip_holds_no_token_shape_and_no_home_path(mac, monkeypatch):
@@ -436,10 +467,12 @@ def test_the_zip_holds_no_token_shape_and_no_home_path(mac, monkeypatch):
     for name in z.namelist():
         text = z.read(name).decode("utf-8")
         assert _shape_hits(text) == 0, name
-        assert str(mac.home) not in text and os.path.realpath(mac.home) not in text, name
+        for home in (str(mac.home), os.path.realpath(mac.home)):
+            assert home not in text and _in_json(home) not in text, name
         assert not any(v in text for v in PLANTED), name
     rep = json.loads(z.read("codec-doctor.json"))
-    assert rep["summary"]["FAIL"] >= 3 and "telegram.bot_token" in json.dumps(rep), "names stay, values go"
+    fails = 2 if WINDOWS else 3  # no ~/.zshrc there
+    assert rep["summary"]["FAIL"] >= fails and "telegram.bot_token" in json.dumps(rep), "names stay, values go"
 
 
 def test_cli_json_lists_every_check_without_values(mac, monkeypatch, capsys):
@@ -451,13 +484,19 @@ def test_cli_json_lists_every_check_without_values(mac, monkeypatch, capsys):
     out = capsys.readouterr().out
     rep = json.loads(out)
     assert stop.value.code == 1, "a FAIL exits 1"
-    assert [c["id"] for c in rep["checks"]] == ["config_backups", "mcp_servers", "zshrc", "logs", "listeners",
-                                                "code_version", "health_beats", "model_server", "perm_screen",
-                                                "perm_accessibility", "perm_full_disk", "perm_microphone",
-                                                "perm_automation"]
-    assert rep["permissions_note"].endswith("the dashboard cannot read their grants.")
-    assert not any(v in out for v in PLANTED) and str(mac.home) not in out and _shape_hits(out) == 0
-    assert rep["checks"][0]["data"]["fields"] and rep["checks"][2]["data"]["key_lines"] == 1, "counts and names"
+    if WINDOWS:
+        assert [c["id"] for c in rep["checks"]] == ["config_backups", "mcp_servers", "logs", "listeners", "code_version",
+                                                    "health_beats", "model_server"]
+        assert rep["permissions_note"] == "" and rep["checks"][1]["data"]["keys"] == 1, "counts and names"
+    else:
+        assert [c["id"] for c in rep["checks"]] == ["config_backups", "mcp_servers", "zshrc", "logs", "listeners",
+                                                    "code_version", "health_beats", "model_server", "perm_screen",
+                                                    "perm_accessibility", "perm_full_disk", "perm_microphone",
+                                                    "perm_automation"]
+        assert rep["permissions_note"].endswith("the dashboard cannot read their grants.")
+        assert rep["checks"][2]["data"]["key_lines"] == 1, "counts and names"
+    assert not any(v in out for v in PLANTED) and _in_json(mac.home) not in out and _shape_hits(out) == 0
+    assert rep["checks"][0]["data"]["fields"], "counts and names"
     for f in [mac.codec / "config.json.bak-1", mac.codec / "oauth_state.json.bak-2", mac.codec / "mcp_servers.json",
               Path(mac.p.zshrc)]:
         f.unlink()

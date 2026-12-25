@@ -18,9 +18,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+import codec_words
 
 REPO = Path(__file__).resolve().parent.parent
 CHAT = (REPO / "codec_chat.html").read_text(encoding="utf-8")
+LOCAL = "Qwen3.6 35B A3B " + codec_words.here("(this Mac)")
 CLOUD = {"id": "mimo-test", "label": "MiMo test (cloud)", "base_url": "https://api.example-cloud.test/v1",
          "key_slot": "mimo_test_key", "price_in_per_m": 0.4, "price_out_per_m": 0.8, "monthly_cap_usd": 10}
 
@@ -91,7 +93,7 @@ def cmp(tmp_path, monkeypatch):
 
 def test_the_targets_are_cookbook_and_registered_cloud_models_only(cmp):
     d = cmp.client.get("/api/compare/targets").json()
-    assert d["local"] == {"id": "local", "label": "Qwen3.6 35B A3B (this Mac)", "model": "mlx-community/Qwen3.6-35B-A3B-4bit"}, \
+    assert d["local"] == {"id": "local", "label": LOCAL, "model": "mlx-community/Qwen3.6-35B-A3B-4bit"}, \
         "Chat is on the cloud: the local leg is the model a switch back restores"
     assert [(t["id"], t["kind"]) for t in d["targets"]] == [("cookbook-gemma", "local"), ("cloud:mimo-test", "cloud")]
     cloud = d["targets"][1]
@@ -116,7 +118,7 @@ def test_a_run_compares_two_legs_and_the_cloud_needs_the_tick(cmp, monkeypatch):
     assert c.post("/api/compare", json={"prompt": "x" * 8001, "target": "cookbook-gemma"}).status_code == 400
     assert c.post("/api/compare", json={"prompt": "q", "target": "ava:gemini-2.5-pro"}).status_code == 400
     res = c.post("/api/compare", json={"prompt": "Why is the sky blue?", "target": "cookbook-gemma"}).json()["results"]
-    assert [x["label"] for x in res] == ["Qwen3.6 35B A3B (this Mac)", "gemma 3 12b it (Cookbook)"]
+    assert [x["label"] for x in res] == [LOCAL, "gemma 3 12b it (Cookbook)"]
     assert called == [("http://localhost:8083/v1", "mlx-community/Qwen3.6-35B-A3B-4bit"),
                       ("http://127.0.0.1:8111/v1", "google/gemma-3-12b-it-4bit")]
     assert all(x["ok"] and x["tokens"] == 10 and x["tokens_estimated"] is False for x in res)

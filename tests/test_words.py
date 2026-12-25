@@ -19,6 +19,8 @@ SCRIPTS = sorted((REPO / "static").glob("*.js"))
 @pytest.mark.parametrize("mac, windows", [
     ("Running code works only on this Mac.", "Running code works only on this PC."),
     ("This Mac has 16 GB of memory.", "This PC has 16 GB of memory."),
+    ("Push is switched off on this Mac (PUSH_ENABLED=false).", "Push is switched off on this PC (PUSH_ENABLED=false)."),
+    ("This Mac (MLX)", "Local server"),
     ("Checking this Mac's memory...", "Checking this PC's memory..."),
     ("You are running on a Mac Studio M1 Ultra.", "You are running on a PC."),
     ("The key could not be saved in the macOS Keychain. Unlock this Mac and try again.",

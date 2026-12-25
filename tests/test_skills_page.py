@@ -14,6 +14,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import WINDOWS, not_on_windows
+from codec_skill_registry import NOT_ON_WINDOWS
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = (REPO / "codec_dashboard.html").read_text(encoding="utf-8")
@@ -45,6 +47,7 @@ def _by_name(d):
     return {s["name"]: s for s in d["skills"]}
 
 
+@not_on_windows("no Mac permissions there and 18 skills fewer; tests/test_win_skills.py has the twin")
 def test_catalog_groups_paths_and_readiness(sk):
     d = sk.client.get("/api/skills/catalog").json()
     s = _by_name(d)
@@ -157,5 +160,6 @@ def test_the_page_count_is_the_registry_count(sk):
     d = sk.client.get("/api/skills/catalog").json()
     assert sorted(s["name"] for s in d["skills"]) == sorted(registry.names())
     files = [p for p in Path(registry.skills_dir).glob("*.py") if not p.name.startswith("_")]
-    assert len([n for n in registry.names() if n not in registry._user_names]) == len(files)
+    hidden = len(NOT_ON_WINDOWS) if WINDOWS else 0
+    assert len([n for n in registry.names() if n not in registry._user_names]) == len(files) - hidden
     assert "all.length + ' skills'" in HOME, "the page counts the catalog it was given"

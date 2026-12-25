@@ -25,6 +25,7 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "skills"))
 
 import file_write  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 
 HOME = os.path.expanduser("~")
@@ -178,6 +179,7 @@ def test_accepts_desktop_dir():
     assert safe, f"~/Desktop must remain writable: {reason}"
 
 
+@not_on_windows("no /tmp there: tests/test_win_write_guards.py refuses it")
 def test_accepts_tmp_dir():
     safe, reason = file_write._is_safe_target("/tmp/codec-tmp.log")
     assert safe, f"/tmp must remain writable: {reason}"
@@ -299,6 +301,7 @@ def test_safe_targets_still_allowed(path):
     assert safe, f"{path} must stay writable: {reason}"
 
 
+@not_on_windows("no /tmp there: tests/test_win_write_guards.py saves real files in a made-up Documents folder")
 @pytest.mark.parametrize("name", ["note.txt", "scratch.md", "plan.md"])
 def test_skill_saves_into_an_allowed_folder(name):
     import shutil

@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import WINDOWS
+
 _REPO = Path(__file__).resolve().parents[1]
 if str(_REPO) in sys.path:
     sys.path.remove(str(_REPO))
@@ -78,7 +80,8 @@ def test_keychain_state_is_ok_without_legacy_file(mcp_http, keychain, tmp_path):
 def test_fallback_store_reported_when_keychain_unavailable(mcp_http, keychain, tmp_path):
     keychain["blob"] = _state_blob()
     keychain["available"] = False
-    assert mcp_http._oauth_state_status(state_file=str(tmp_path / "x.json")) == ("ok", "fallback")
+    # Windows has no Keychain: its store file, closed by Windows itself (DPAPI), is the normal place there.
+    assert mcp_http._oauth_state_status(state_file=str(tmp_path / "x.json")) == ("ok", "dpapi" if WINDOWS else "fallback")
 
 
 def test_legacy_plaintext_file_still_counts(mcp_http, keychain, tmp_path):

@@ -13,7 +13,6 @@ import os
 import re
 import shutil
 import sqlite3
-import stat
 import subprocess
 from pathlib import Path
 
@@ -22,6 +21,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import routes.qchat as qchat
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 SHELL = (REPO / "static" / "codec-shell.js").read_text(encoding="utf-8")
@@ -68,7 +68,8 @@ def test_migration_backs_up_once_and_keeps_rows(db, monkeypatch):
     _legacy_db(db)
     conn = qchat.qchat_db()
     backup = Path(str(db) + ".bak-p2.2")
-    assert backup.exists() and stat.S_IMODE(backup.stat().st_mode) == 0o600
+    assert backup.exists()
+    assert_private(backup)
     b = sqlite3.connect(backup)
     assert b.execute("SELECT COUNT(*) FROM qchat_messages").fetchone()[0] == 2
     assert "pinned" not in {r[1] for r in b.execute("PRAGMA table_info(qchat_sessions)")}, "the copy is taken before the change"

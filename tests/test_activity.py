@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import stat
 import subprocess
 import time
 from datetime import datetime, timedelta
@@ -20,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from platform_twins import WINDOWS, assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 TASKS = (REPO / "codec_tasks.html").read_text(encoding="utf-8")
@@ -111,7 +111,7 @@ def test_crew_runs_are_kept_and_come_back_interrupted_after_a_restart(ag):
                                   "doc_url": "javascript:alert(1)"}
     sh._save_agent_jobs()
     path = Path(sh.AGENT_JOBS_PATH)
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert_private(path)
     on_disk = json.loads(path.read_text())
     assert len(on_disk["live1"]["progress"]) == 50 and on_disk["live1"]["progress"][-1] == "step 79"
     # The dashboard restarts: memory is empty and the file is read on first use.
@@ -169,12 +169,12 @@ def test_the_global_list_refuses_unsafe_folders(ag):
             r = c.post("/api/agent_global_grants", json={"kind": kind, "value": bad})
             assert r.status_code == 400 and "refused" in r.json()["detail"], (kind, bad)
     assert c.get("/api/agent_global_grants").json().get("read_paths", []) == []
-    assert "/tmp/agent-work" in c.post("/api/agent_global_grants",
-                                        json={"kind": "read_paths", "value": "/tmp/agent-work"}).json()["read_paths"]
+    work = "~/Documents/agent-work" if WINDOWS else "/tmp/agent-work"  # a path without a drive is refused there
+    assert work in c.post("/api/agent_global_grants", json={"kind": "read_paths", "value": work}).json()["read_paths"]
     assert "example.com" in c.post("/api/agent_global_grants",
                                    json={"kind": "network_domains", "value": "example.com"}).json()["network_domains"]
-    gone = c.request("DELETE", "/api/agent_global_grants", json={"kind": "read_paths", "value": "/tmp/agent-work"}).json()
-    assert "/tmp/agent-work" not in gone["read_paths"]
+    gone = c.request("DELETE", "/api/agent_global_grants", json={"kind": "read_paths", "value": work}).json()
+    assert work not in gone["read_paths"]
 
 
 def test_tasks_has_the_activity_tab_with_its_sections_and_actions():

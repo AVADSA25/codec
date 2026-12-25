@@ -20,6 +20,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from platform_twins import not_on_windows
+
 import codec_config
 import codec_models
 
@@ -27,6 +29,7 @@ REPO = Path(__file__).resolve().parents[1]
 LABEL = "ai.avadigital.codec.qwen3.6"
 UID = 501
 TARGET = f"gui/{UID}/{LABEL}"
+off_windows = not_on_windows("launchd and PM2 are the Mac's; on Windows a model switch restarts nothing")
 
 
 @pytest.fixture(autouse=True)
@@ -262,6 +265,7 @@ def test_restart_reports_a_port_that_never_opens(cfg, monkeypatch, audits):
     assert [a["extra"]["reason"] for a in audits] == ["not_ready"]
 
 
+@off_windows
 def test_restart_runs_a_launchctl_program_with_one_argv_list(cfg, monkeypatch, tmp_path, audits):
     """The real subprocess path, against a fake launchctl script: each argument arrives on its own."""
     fake = tmp_path / "fake-launchctl"
@@ -292,6 +296,7 @@ def _cfg_model(cfg):
     return json.loads(cfg.read_text())["llm_model"]
 
 
+@off_windows
 def test_switch_on_launchd_restarts_the_launch_agent_after_writing_config(cfg, monkeypatch, audits):
     seen = []
     fake = FakeLaunchctl(on_kick=lambda: seen.append(("kick", _cfg_model(cfg))))
@@ -306,6 +311,7 @@ def test_switch_on_launchd_restarts_the_launch_agent_after_writing_config(cfg, m
     assert [k[-1] for k in fake.kicks()] == [f"gui/{os.getuid()}/{LABEL}"]
 
 
+@off_windows
 def test_failed_switch_on_launchd_kicks_again_with_the_old_model(cfg, monkeypatch, audits):
     seen = []
     fake = FakeLaunchctl(on_kick=lambda: seen.append(("kick", _cfg_model(cfg))))
@@ -321,6 +327,7 @@ def test_failed_switch_on_launchd_kicks_again_with_the_old_model(cfg, monkeypatc
                                  if a["event"] == "model_server_restarted"} == {"ok"}
 
 
+@off_windows
 def test_switch_on_launchd_survives_a_refused_restart(cfg, monkeypatch, audits):
     """No model LaunchAgent: the switch goes on in place, as a missing PM2 does today."""
     fake = FakeLaunchctl(loaded=False)
@@ -357,6 +364,7 @@ def test_setup_restart_on_launchd_stays_in_place(cfg, monkeypatch, audits):
     assert "codec_models.restart_server()" in (REPO / "codec_setup.py").read_text()
 
 
+@off_windows
 def test_switch_on_pm2_calls_restart_server_as_before(tmp_path, monkeypatch, audits):
     """The Studio: no `supervisor` in config, a checkout, so PM2; launchd is never touched."""
     path = tmp_path / "config.json"
@@ -377,6 +385,7 @@ def test_switch_on_pm2_calls_restart_server_as_before(tmp_path, monkeypatch, aud
     assert audits and all(a["event"] != "model_server_restarted" for a in audits)
 
 
+@off_windows
 def test_pm2_restart_commands_are_pinned(tmp_path, monkeypatch):
     """The Studio's stop-then-start: pm2 stop qwen3.6, wait, pm2 restart qwen3.6 --update-env."""
     path = tmp_path / "config.json"

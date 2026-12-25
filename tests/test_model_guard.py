@@ -12,6 +12,7 @@ import pytest
 
 import codec_model_guard as guard
 from codec_jsonstore import lock_fd
+from platform_twins import assert_private
 
 GB = 1e9
 MODEL = 20.4 * GB             # the Studio's Qwen3.6-35B-A3B-4bit
@@ -282,7 +283,7 @@ def test_audit_lines_alerts_and_state_hold_figures_only(rig):
     text = json.dumps([rig.alerts, rig.audits, rig.state()])
     for leak in ("Qwen", "mlx-community", "/Users/", "voice_session"):
         assert leak not in text
-    assert oct(os.stat(guard.state_path()).st_mode & 0o777) == "0o600"
+    assert_private(guard.state_path())
 
 
 def test_status_reads_the_state_file(rig):

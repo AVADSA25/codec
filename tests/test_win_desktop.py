@@ -84,14 +84,9 @@ def test_the_clipboard_gives_back_what_it_took():
 
 @windows_only
 def test_what_a_password_manager_put_on_the_clipboard_is_not_read():
-    assert codec_win.set_clipboard_text("made-up-password")
-    kind = ctypes.windll.user32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing")
-    owner = codec_win._hidden_window()
-    assert codec_win._open_clipboard(owner)
-    handle = codec_win._api("kernel32", "GlobalAlloc", ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t)(2, 4)
-    codec_win._api("user32", "SetClipboardData", ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p)(kind, handle)
-    codec_win._close_clipboard()
-    codec_win._destroy_window(owner)
+    assert codec_win.set_clipboard_text("made-up-password", private=True)
+    there = ctypes.windll.user32.IsClipboardFormatAvailable
+    assert there(13) and there(ctypes.windll.user32.RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing"))
     assert codec_win.clipboard_text() == ""
     assert codec_win.set_clipboard_text("plain") and codec_win.clipboard_text() == "plain"
 

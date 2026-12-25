@@ -17,6 +17,7 @@ import pytest
 import codec_config
 import codec_dashboard
 import codec_llm
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -72,6 +73,7 @@ def test_other_sources_are_still_refused(flash, body):
     assert resp.status_code == 403 and prompts == []
 
 
+@not_on_windows("the terminal skill runs nothing at all there; tests/test_win_skills.py checks that")
 def test_the_terminal_skill_still_refuses_and_runs_nothing(monkeypatch):
     spec = importlib.util.spec_from_file_location("_r04_terminal", REPO / "skills" / "terminal.py")
     term = importlib.util.module_from_spec(spec)

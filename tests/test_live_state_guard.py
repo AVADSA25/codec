@@ -7,6 +7,7 @@ the real files without O_CREAT or read-only, expecting the guard to refuse.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sqlite3
@@ -17,7 +18,10 @@ from pathlib import Path
 import pytest
 
 import live_state_guard as lsg
+from platform_twins import assert_private, not_on_windows, windows_only
 
+mac_keychain = not_on_windows("the Mac's `security` program: Windows keeps the secrets in a file, "
+                              "see test_windows_secret_lands_encrypted_in_the_temp_store")
 LIVE = os.path.realpath(os.path.expanduser("~/.codec"))
 
 
@@ -29,6 +33,7 @@ def _under_live(path) -> bool:
 # ── Fake `security` ──────────────────────────────────────────────────────────
 
 
+@mac_keychain
 def test_fake_security_answers_like_the_tool(tmp_path):
     fake = str(lsg.write_fake_security(tmp_path))
     item = ["-s", "ai.avadigital.codec._test_p009.k", "-a", "codec-test"]
@@ -71,6 +76,21 @@ def test_keychain_roundtrip_lands_in_the_fake(monkeypatch):
     assert kc.keychain_get("roundtrip") == "fake-only"
     assert kc.keychain_delete("roundtrip")
     assert kc.keychain_get("roundtrip") is None
+
+
+@windows_only
+def test_windows_secret_lands_encrypted_in_the_temp_store():
+    """Its own key, not another prefix: the prefix opens the entries, and the audit secret of this run is one of them."""
+    import codec_keychain as kc
+    key = "_test_p009_roundtrip"
+    store = kc._FALLBACK_STORE_PATH
+    assert kc.store_name() == "dpapi" and not _under_live(store)
+    assert kc.keychain_set(key, "fake-only")
+    assert b"fake-only" not in base64.b64decode(json.loads(store.read_text())[key]["d"])
+    assert_private(store)
+    assert kc.keychain_get(key) == "fake-only"
+    assert kc.keychain_delete(key)
+    assert kc.keychain_get(key) is None and key not in json.loads(store.read_text())
 
 
 # ── Redirected notification paths ────────────────────────────────────────────
@@ -168,7 +188,8 @@ def test_guard_refuses_the_protected_names_and_nothing_else(tmp_path):
                  "memory.db-wal", "shift_report_state.json", "qchat.db", "qchat.db.bak-voice",
                  "vibe.db", "vibe.db-wal", "vibe.db.pre-v4-20261104-073552.bak",
                  "overlay_events.jsonl", "license_pubkey.pem", ".license_state.json",
-                 "config.json", "config.json.tmp", "config.json.lock"):
+                 "config.json", "config.json.tmp", "config.json.lock", "Config.JSON",
+                 "secrets.enc.json", "secrets.enc.json.lock", "supervisor_commands.json", "supervisor.lock"):
         assert g.protected(tmp_path / name), name
     for name in ("notes", "memory.dbx/../x", "reply_stats.jsonl", "vibe_playbooks_approved.json",
                  "overlay_mark.png", "overlay_input_ab12.json", "config.yaml", "mcp_servers.json"):
@@ -183,6 +204,7 @@ def test_guard_refuses_the_protected_names_and_nothing_else(tmp_path):
     assert g.hits == [("open for write", "audit.log")]
 
 
+@mac_keychain
 def test_guard_knows_the_real_security_program(tmp_path):
     g = lsg.Guard(tmp_path)
     fake = str(lsg.write_fake_security(tmp_path / "kc"))
@@ -217,14 +239,22 @@ def test_installed_guard_refuses_live_path_opens():
             open(os.path.join(LIVE, name), "r+").close()
     with guard.expected(), pytest.raises(lsg.LiveStateRefused):
         sqlite3.connect(f"file:{os.path.join(LIVE, 'memory.db')}?mode=ro", uri=True).close()
-    if not guard.allow_real_keychain:  # CODEC_REAL_KEYCHAIN_TESTS=1 lets it run
-        with guard.expected(), pytest.raises(lsg.LiveStateRefused):
-            subprocess.run(["/usr/bin/security", "-h"], capture_output=True)
     with guard.expected(), pytest.raises(lsg.LiveStateRefused):
         os.replace(os.path.join(LIVE, "no-such-p009-file"), os.path.join(LIVE, "notifications.json"))
     # Reading stays allowed.
     with open(os.devnull) as f:
         f.read()
+
+
+@needs_owner_home
+@mac_keychain
+def test_installed_guard_refuses_the_real_security_program():
+    guard = lsg.ACTIVE
+    assert guard is not None, "tests/conftest.py did not install the live-state guard"
+    if guard.allow_real_keychain:
+        pytest.skip("CODEC_REAL_KEYCHAIN_TESTS=1 lets it run")
+    with guard.expected(), pytest.raises(lsg.LiveStateRefused):
+        subprocess.run(["/usr/bin/security", "-h"], capture_output=True)
 
 
 def test_a_swallowed_refusal_is_still_reported(tmp_path):

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import threading
 
 import pytest
@@ -15,6 +14,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import codec_notes as notes
+from platform_twins import assert_private
 from routes.notes import router
 
 
@@ -42,10 +42,6 @@ def client(folder):
     return TestClient(app)
 
 
-def mode(path) -> int:
-    return stat.S_IMODE(os.stat(path).st_mode)
-
-
 # ── the store ────────────────────────────────────────────────────────────────
 
 def test_create_makes_a_private_file_and_a_title_from_the_first_line(folder):
@@ -55,8 +51,8 @@ def test_create_makes_a_private_file_and_a_title_from_the_first_line(folder):
     assert n["source"] == "chat" and n["created"] == n["updated"]
     f = folder / f"{n['id']}.json"
     assert json.loads(f.read_text())["body"].startswith("## **Lunch menu**")
-    assert mode(f) == 0o600
-    assert mode(folder) == 0o700
+    assert_private(f)
+    assert_private(folder, 0o700)
 
 
 def test_an_explicit_title_is_kept_and_tidied(folder):
@@ -182,7 +178,8 @@ def test_trash_moves_the_file_and_nothing_is_erased(folder):
     notes.trash(a["id"])
     assert not (folder / f"{a['id']}.json").exists()
     kept = list((folder / ".trash").glob(f"{a['id']}-*.json"))
-    assert len(kept) == 1 and mode(kept[0]) == 0o600
+    assert len(kept) == 1
+    assert_private(kept[0])
     assert json.loads(kept[0].read_text())["body"] == "keep me in the trash"
     assert notes.list_notes()["total"] == 0
     for call in (lambda: notes.get(a["id"]), lambda: notes.trash(a["id"])):

@@ -23,6 +23,7 @@ import codec_alerts
 import codec_heartbeat
 import codec_jsonstore
 import codec_watcher
+from platform_twins import assert_private, not_on_windows
 
 SWAP_HIGH = ("vm.swapusage: total = 11264.00M  used = 10218.00M  free = 1046.00M  (encrypted)\n")
 SWAP_LOW = "vm.swapusage: total = 1024.00M  used = 100.00M  free = 924.00M  (encrypted)\n"
@@ -101,7 +102,8 @@ def test_a_fresh_stamp_skips_and_an_old_broken_or_future_stamp_runs(guard):
     assert guard.runs == 3
     written = json.loads(guard.stamp.read_text())
     assert abs(written["started_at"] - time.time()) < 5 and written["pid"] == os.getpid()
-    assert oct(guard.stamp.stat().st_mode & 0o777) == "0o600" and oct(guard.lock.stat().st_mode & 0o777) == "0o600"
+    assert_private(guard.stamp)
+    assert_private(guard.lock)
     assert codec_heartbeat.heartbeat() is None and guard.runs == 3, "its own new stamp skips the next call"
 
 
@@ -178,6 +180,7 @@ def two_writers(monkeypatch, tmp_path):
         return "Found 3 emails:\n* Ana: lunch"
     monkeypatch.setattr(codec_dispatch, "run_feature", mail)
     monkeypatch.setattr(codec_heartbeat.subprocess, "run", lambda *a, **k: None)  # no macOS banner
+    monkeypatch.setattr("codec_win.notify", lambda *a: True)  # and none on Windows
     return w
 
 
@@ -233,6 +236,9 @@ def test_check_alerts_saves_to_the_same_file_as_codec_alerts(monkeypatch, tmp_pa
 
 # ── draft_task.json: claimed by rename ──────────────────────────────────────
 
+_no_drafts = not_on_windows("no drafts there yet (they need the screen and the paste key); test_a_draft_is_refused_and_never_taken "
+                            "in tests/test_win_engine.py checks that a task is left alone")
+
 
 @pytest.fixture
 def draft(monkeypatch, tmp_path):
@@ -241,6 +247,7 @@ def draft(monkeypatch, tmp_path):
     return path
 
 
+@_no_drafts
 def test_two_watchers_claim_a_pending_draft_exactly_once(draft):
     for i in range(25):
         draft.write_text(json.dumps({"task": f"reply to Ana {i}", "ctx": "", "app": "Mail"}))
@@ -259,6 +266,7 @@ def test_two_watchers_claim_a_pending_draft_exactly_once(draft):
     assert sorted(os.listdir(draft.parent)) == [], "no draft and no claimed copy left"
 
 
+@_no_drafts
 def test_a_draft_claimed_while_the_writer_is_still_writing_is_read_whole(draft):
     f = open(draft, "w")                # codec.py writes the file in place
     f.write('{"task": "reply to Ana", "ct')
@@ -281,6 +289,7 @@ def test_a_draft_claimed_while_the_writer_is_still_writing_is_read_whole(draft):
     assert os.listdir(draft.parent) == []
 
 
+@_no_drafts
 def test_a_draft_that_never_becomes_json_is_dropped(draft, monkeypatch):
     monkeypatch.setattr(codec_watcher, "_CLAIM_READ_TRIES", 2)
     draft.write_text("{not json")
@@ -288,6 +297,7 @@ def test_a_draft_that_never_becomes_json_is_dropped(draft, monkeypatch):
     assert codec_watcher.claim_draft() is None, "nothing pending"
 
 
+@_no_drafts
 def test_the_dashboard_watcher_and_the_hotkey_watcher_draft_a_task_once(draft, monkeypatch):
     import inspect
     import codec_dashboard
@@ -384,7 +394,7 @@ def test_mem_pressure_alerts_on_the_second_tick_with_swap_above_80_percent(mem):
     ok = codec_heartbeat.memory_check([])
     assert ok["level"] == "ok" and ok["high_ticks"] == 0
     assert mem.alerts[-1] == ("recovery", "CODEC RECOVERED: memory is back to normal.")
-    assert oct(mem.state.stat().st_mode & 0o777) == "0o600"
+    assert_private(mem.state)
 
 
 def test_mem_pressure_alerts_on_a_footprint_above_1_5x_the_model(mem):

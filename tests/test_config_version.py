@@ -20,6 +20,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 import codec_config  # noqa: E402
+from platform_twins import assert_private  # noqa: E402
 
 
 @pytest.fixture
@@ -116,8 +117,7 @@ def test_load_config_corrupt_file_not_overwritten(tmp_config):
 def test_written_config_is_0600(tmp_config):
     tmp_config.write_text(json.dumps({"foo": "bar"}))
     codec_config.load_config()
-    mode = os.stat(tmp_config).st_mode & 0o777
-    assert mode == 0o600, f"migrated config must be 0600, got 0o{mode:o}"
+    assert_private(tmp_config)
 
 
 def test_written_config_is_valid_json(tmp_config):

@@ -9,6 +9,10 @@ import importlib
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from platform_twins import WINDOWS, not_on_windows, windows_only
+
+_NOT_ON_WINDOWS = not_on_windows("the feed holds the Mac app; test_windows_reads_no_feed_and_downloads_nothing checks the refusal")
+
 
 @pytest.fixture
 def upd():
@@ -112,6 +116,7 @@ def test_check_returns_none_when_not_newer(upd, monkeypatch):
     monkeypatch.setattr(upd.urllib.request, "urlopen", lambda *a, **k: _R())
     assert upd.check_for_update("http://feed") is None
 
+@_NOT_ON_WINDOWS
 def test_check_returns_info_when_newer(upd, monkeypatch):
     monkeypatch.setattr(upd, "_current_version", lambda: "3.1.0")
     xml = _appcast("3.2.0", "https://x/a.dmg", "sig", 1)
@@ -175,6 +180,7 @@ def _left(folder: Path) -> list:
     return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
 
 
+@_NOT_ON_WINDOWS
 def test_download_streams_verifies_and_snapshots_before_handing_over(upd, keypair, tmp_path, monkeypatch):
     priv, pub = keypair
     dmg = _dmg(tmp_path / "feed" / "CODEC-3.9.0.dmg", 3 * MB + 123)
@@ -200,6 +206,7 @@ def test_download_streams_verifies_and_snapshots_before_handing_over(upd, keypai
     assert sorted(p.name for p in snap.iterdir()) == ["manifest.json", "memory.db", "state.tar.gz"]
 
 
+@_NOT_ON_WINDOWS
 def test_download_with_a_bad_signature_leaves_no_file(upd, keypair, tmp_path):
     priv, pub = keypair
     dmg = _dmg(tmp_path / "feed" / "CODEC-3.9.0.dmg", MB)
@@ -212,6 +219,7 @@ def test_download_with_a_bad_signature_leaves_no_file(upd, keypair, tmp_path):
     assert _left(dl) == [] and _left(snaps) == []  # nothing at the final path, no .partial, no snapshot
 
 
+@_NOT_ON_WINDOWS
 def test_download_with_a_wrong_length_leaves_no_file(upd, keypair, tmp_path):
     priv, pub = keypair
     dmg = _dmg(tmp_path / "feed" / "CODEC-3.9.0.dmg", 2 * MB)
@@ -225,6 +233,7 @@ def test_download_with_a_wrong_length_leaves_no_file(upd, keypair, tmp_path):
         assert _left(dl) == []
 
 
+@_NOT_ON_WINDOWS
 def test_download_with_a_failed_snapshot_keeps_no_dmg(upd, keypair, tmp_path, monkeypatch):
     import codec_preupdate
     priv, pub = keypair
@@ -244,6 +253,7 @@ def test_download_with_a_failed_snapshot_keeps_no_dmg(upd, keypair, tmp_path, mo
     assert seen["src"] == tmp_path / "codec" and seen["label"].endswith("-> 3.9.0")
 
 
+@_NOT_ON_WINDOWS
 def test_download_without_a_signature_is_refused_before_downloading(upd, tmp_path, monkeypatch):
     def no_network(*a, **k):
         raise AssertionError("downloaded an unsigned update")
@@ -255,6 +265,7 @@ def test_download_without_a_signature_is_refused_before_downloading(upd, tmp_pat
     assert _left(tmp_path / "dl") == []
 
 
+@_NOT_ON_WINDOWS
 def test_download_removes_only_old_partial_files(upd, keypair, tmp_path):
     priv, pub = keypair
     dmg = _dmg(tmp_path / "feed" / "CODEC-3.9.0.dmg", MB)
@@ -272,17 +283,35 @@ def test_download_removes_only_old_partial_files(upd, keypair, tmp_path):
     assert _left(dl) == [".CODEC-3.9.0.dmg.bbbb.partial", ".other.dmg.cccc.partial", "CODEC-3.9.0.dmg"]
 
 
+@windows_only
+@pytest.mark.parametrize("signed", [True, False])
+def test_windows_reads_no_feed_and_downloads_nothing(upd, keypair, tmp_path, monkeypatch, signed):
+    priv, pub = keypair
+    dmg = _dmg(tmp_path / "feed" / "CODEC-3.9.0.dmg", MB)
+    info = _feed_item(upd, dmg, _sign(priv, dmg) if signed else base64.b64encode(b"x" * 64).decode(), dmg.stat().st_size)
+    asked = []
+    monkeypatch.setattr(upd.urllib.request, "urlopen", lambda *a, **k: asked.append(a))
+    monkeypatch.setattr(upd, "_current_version", lambda: "3.1.0")
+    assert upd.check_for_update("http://feed") is None
+    dl, snaps = tmp_path / "dl", tmp_path / "snaps"
+    with pytest.raises(ValueError, match="run install.ps1 again"):
+        upd.download_and_verify(info, dest_dir=dl, cfg={"sparkle_public_ed_key": pub},
+                                state_dir=_state(tmp_path / "codec"), snapshot_dir=snaps)
+    assert asked == [] and _left(dl) == [] and _left(snaps) == []
+
+
 def test_a_wildcard_in_the_url_name_removes_only_its_own_partials(upd, tmp_path):
     # The name comes from the appcast URL: "*" must not turn the clean-up into a sweep of other .partial files.
+    name = "CODEC-[3].dmg" if WINDOWS else "CODEC-*.dmg"  # Windows takes no "*" in a file name, and "[3]" is a wildcard too
     dl = tmp_path / "dl"
     dl.mkdir()
-    other, own = dl / ".other.dmg.cccc.partial", dl / ".CODEC-*.dmg.aaaa.partial"
+    other, own = dl / ".other.dmg.cccc.partial", dl / f".{name}.aaaa.partial"
     for p in (other, own):
         p.write_bytes(b"x")
         os.utime(p, (1, 1))
     upd._remove_stale_partials(dl, "*")
     assert other.exists()
-    upd._remove_stale_partials(dl, "CODEC-*.dmg")
+    upd._remove_stale_partials(dl, name)
     assert _left(dl) == [".other.dmg.cccc.partial"]
 
 

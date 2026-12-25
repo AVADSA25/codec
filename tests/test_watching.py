@@ -11,7 +11,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import time
 from datetime import datetime, timedelta
@@ -21,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 SHELL = (REPO / "static" / "codec-shell.js").read_text(encoding="utf-8")
@@ -66,7 +66,7 @@ def test_pause_writes_the_flag_and_resume_removes_it(obs):
     r = c.post("/api/observer/pause", json={"minutes": 15}).json()
     left = datetime.fromisoformat(r["paused_until"]) - datetime.now()
     assert timedelta(minutes=14) < left <= timedelta(minutes=15)
-    assert stat.S_IMODE(os.stat(obs.tmp / "observer_paused_until").st_mode) == 0o600
+    assert_private(obs.tmp / "observer_paused_until")
     assert c.get("/api/observer/state").json()["paused_until"] == r["paused_until"]
     tomorrow = c.post("/api/observer/pause", json={"until": "tomorrow"}).json()["paused_until"]
     assert tomorrow.endswith("T06:00:00") and tomorrow[:10] == (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")

@@ -4,7 +4,9 @@
 Nine auth events were the only UNSIGNED lines in the log — precisely the ones an
 intruder would want to edit — and they made `verify_audit_log()` report the
 operator's own log as tampered. conftest isolates the audit path, so these
-tests write to a throwaway log and verify it the way the operator would.
+tests write to a throwaway log of their own and verify it the way the operator
+would (the log all tests share can hold lines another test signed with its own
+secret).
 """
 from __future__ import annotations
 
@@ -13,12 +15,22 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 import codec_audit  # noqa: E402
+import codec_keychain  # noqa: E402
 from routes import _shared  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _own_log(monkeypatch, tmp_path):
+    monkeypatch.setattr(codec_audit, "_AUDIT_DIR", tmp_path)
+    monkeypatch.setattr(codec_audit, "_AUDIT_LOG", tmp_path / "audit.log")
+    codec_keychain._invalidate_audit_hmac_cache()  # an earlier test may have left "no secret for 30 s" behind
 
 
 def _lines():

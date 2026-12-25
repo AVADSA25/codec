@@ -22,6 +22,7 @@ if str(REPO) not in sys.path:
 
 import codec_config
 import codec_models  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 KEYS = {"chat": "llm_model", "agent": "llm_model", "plan": "llm_model", "voice": "voice_model",
         "vision": "vision_model", "ui_tars": "ui_tars_model", "stt": "stt_model", "tts": "tts_model"}
@@ -164,6 +165,7 @@ QWEN4 = "lmstudio-community/Qwen4-35B-A3B-MLX-4bit"
 Q27 = "mlx-community/Qwen3.8-27B-4bit"
 
 
+@not_on_windows("crews use the model of the settings there; tests/test_win_service_callers.py checks that")
 def test_research_35b_is_the_allowed_35b_the_server_holds():
     """docs/QWEN4-RESEARCH-THINK-DESIGN.md: the pinned server answers 409 to any
     other id, so "35b" names the 35B it holds; "27b" is unchanged."""
@@ -188,6 +190,7 @@ def test_research_model_reads_config_path_when_no_cfg_is_given(config_file):
     assert codec_models.research_model("35b") == QWEN4
 
 
+@not_on_windows("crews use the model of the settings there; tests/test_win_service_callers.py checks that")
 def test_deep_research_resolver_never_names_a_35b_the_server_does_not_hold(monkeypatch):
     import codec_agents
     on4 = {"llm_model": QWEN4}
@@ -238,6 +241,7 @@ def _skill(name):
     return mod
 
 
+@not_on_windows("no model server of CODEC's there; tests/test_win_skills.py has the twin")
 def test_translate_names_the_model_the_local_server_holds(config_file, monkeypatch):
     import codec_llm
     sent = []

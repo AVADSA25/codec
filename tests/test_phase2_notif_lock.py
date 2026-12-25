@@ -9,9 +9,11 @@ import json
 
 def test_scheduler_notify_holds_file_lock(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # the home folder on Windows
     (tmp_path / ".codec").mkdir(parents=True, exist_ok=True)
-    # don't fire a real macOS notification during the test
+    # don't fire a real macOS or Windows notification during the test
     monkeypatch.setattr("subprocess.run", lambda *a, **k: None)
+    monkeypatch.setattr("codec_win.notify", lambda *a, **k: True)
 
     import codec_jsonstore
     import codec_scheduler

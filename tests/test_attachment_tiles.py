@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import stat
 from pathlib import Path
 
 import pytest
@@ -16,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import routes.qchat as qchat
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 PAGE = (REPO / "codec_chat.html").read_text(encoding="utf-8")
@@ -93,7 +93,8 @@ def test_backup_before_the_column_on_a_database_with_rows(tmp_path, monkeypatch)
     try:
         conn = qchat.qchat_db()
         bak = Path(str(path) + ".bak-p2.12")
-        assert bak.exists() and stat.S_IMODE(bak.stat().st_mode) == 0o600
+        assert bak.exists()
+        assert_private(bak)
         b = sqlite3.connect(bak)
         assert "attachments" not in {r[1] for r in b.execute("PRAGMA table_info(qchat_messages)")}
         b.close()

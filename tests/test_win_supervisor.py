@@ -105,6 +105,13 @@ def test_a_service_runs_and_its_output_is_kept(fleet, home):
     assert ws.jlist()[0]["pid"] > 0
 
 
+def test_another_programs_python_folders_do_not_reach_a_service(fleet, home, monkeypatch):
+    monkeypatch.setenv("PYTHONPATH", str(home / "theirs"))
+    monkeypatch.setenv("CODEC_TEST_KEPT", "yes")
+    fleet(one="import os\nprint(os.environ.get('PYTHONPATH'), os.environ.get('CODEC_TEST_KEPT'), flush=True)\n" + SLEEPER)
+    _wait(lambda: "None yes" in ws.tail("one") if os.path.exists(ws.log_path("one")) else False)
+
+
 def test_a_service_that_dies_comes_back(fleet, home):
     fleet(one=SLEEPER)
     pid = _wait(lambda: ws.jlist() and ws.jlist()[0]["pid"])
@@ -128,6 +135,7 @@ def test_one_that_has_nothing_to_do_is_stopped_not_errored(fleet, home):
     fleet(idle="print('no token')")
     env = _wait(lambda: _env("idle") if _env("idle").get("status") == "stopped" else None)
     assert env["exit_code"] == 0 and env["restart_time"] == 0                 # so no restart storm is reported
+    assert ws.tail("idle").count("no token") == 1                             # not tried again at once
 
 
 def test_the_delay_grows_and_a_long_run_takes_it_back(home, monkeypatch):
@@ -185,12 +193,12 @@ def test_a_service_can_ask_for_its_own_restart(fleet, home):
             began = time.monotonic()
             done = w.restart("one")
             with open({str(said)!r}, "w") as f:
-                f.write(f"{{done}} {{time.monotonic() - began < 3}}")
+                f.write(f"{{done}} {{time.monotonic() - began < 3}} {{os.getpid()}}")
         time.sleep(600)
         """)
-    first = _wait(lambda: ws.jlist() and ws.jlist()[0]["pid"])
-    _wait(lambda: ws.jlist()[0]["pid"] not in (0, first))
-    assert said.read_text() == "True True"
+    done, quick, first = _wait(lambda: said.exists() and said.read_text().split())
+    _wait(lambda: ws.jlist()[0]["pid"] not in (0, int(first)))
+    assert (done, quick) == ("True", "True")
 
 
 def test_a_request_can_only_name_a_known_service(fleet, home):

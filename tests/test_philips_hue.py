@@ -22,6 +22,7 @@ import requests  # noqa: E402
 
 import codec_hue_discovery  # noqa: E402
 import philips_hue  # noqa: E402
+from platform_twins import not_on_windows, windows_only  # noqa: E402
 
 
 def test_wake_word_codec_does_not_hijack_off():
@@ -153,6 +154,7 @@ def test_put_falls_back_to_launchctl_relay_on_connection_error(monkeypatch):
     assert captured["body"] == body  # the PUT body is relayed through
 
 
+@not_on_windows("the relay is for a network rule of macOS; test_windows_starts_no_relay checks what happens there")
 def test_relay_prefers_granted_python_over_sys_executable(monkeypatch):
     """The final-mile fix: the relay must launch via a Local-Network-granted
     python path, not the raw Cellar sys.executable."""
@@ -186,6 +188,25 @@ def test_relay_prefers_granted_python_over_sys_executable(monkeypatch):
     # argv = [launchctl, asuser, <uid>, <python>, -c, code, method, url, payload, out]
     assert argv[:3] == ["launchctl", "asuser", str(os.getuid())]
     assert argv[3] == granted, f"relay launched ungranted python: {argv[3]}"
+
+
+@windows_only
+def test_windows_starts_no_relay(monkeypatch):
+    import subprocess
+
+    def boom(*a, **k):
+        raise requests.ConnectionError("no route to host")
+
+    started = []
+    monkeypatch.setattr(requests, "get", boom)
+    monkeypatch.setattr(requests, "put", boom)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: started.append(a))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: started.append(a))
+    with pytest.raises(requests.ConnectionError):
+        philips_hue._get("192.168.1.81", "user", "/lights")
+    with pytest.raises(requests.ConnectionError):
+        philips_hue._put("192.168.1.81", "user", "/groups/0/action", {"on": False})
+    assert started == []
 
 
 def test_relay_propagates_bridge_error_as_connection_error(monkeypatch):

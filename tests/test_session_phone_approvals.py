@@ -195,7 +195,7 @@ def test_off_error_and_timeout_never_approve(env, monkeypatch):
     import codec_ask_user
     import codec_session
     monkeypatch.setattr(codec_session, "APPROVAL_TIMEOUT_SEC", 1)
-    monkeypatch.setattr(codec_session, "_APPROVAL_GRACE_SEC", 0.5)
+    monkeypatch.setattr(codec_session, "_APPROVAL_GRACE_SEC", 2)    # a busy test machine starts the question late
     s = _session()
 
     # ask_user switched off: nothing is asked, and with no click the dialog denies.

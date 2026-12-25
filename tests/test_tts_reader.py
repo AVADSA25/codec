@@ -18,6 +18,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 SHELL = (REPO / "static" / "codec-shell.js").read_text(encoding="utf-8")
@@ -59,6 +60,7 @@ def tts(tmp_path, monkeypatch):
     return TestClient(app), calls, reply, custom
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_post_returns_its_own_audio_with_the_chosen_voice_and_speed(tts):
     client, calls, _, _ = tts
     r = client.post("/api/tts", json={"text": "Hello there. " * 50, "voice": "bf_emma", "speed": 1.3})
@@ -68,6 +70,7 @@ def test_post_returns_its_own_audio_with_the_chosen_voice_and_speed(tts):
     assert body["voice"] == "bf_emma" and body["speed"] == 1.3 and body["input"] == "Hello there. " * 50
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_defaults_come_from_the_config_and_get_still_works(tts):
     client, calls, _, _ = tts
     assert client.post("/api/tts", json={"text": "Hi."}).status_code == 200
@@ -93,6 +96,7 @@ def test_bad_requests_never_reach_kokoro(tts, body, status):
     assert calls == []
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_kokoro_down_or_failing_gives_a_clear_error(tts):
     import requests
     client, _, reply, _ = tts
@@ -103,6 +107,7 @@ def test_kokoro_down_or_failing_gives_a_clear_error(tts):
     assert client.post("/api/tts", json={"text": "Hi."}).status_code == 502
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_voice_list_labels_built_in_and_custom_voices(tts):
     client, calls, _, custom = tts
     d = client.get("/api/tts/voices").json()

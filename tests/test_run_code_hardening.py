@@ -15,12 +15,20 @@ the limits + stripped env); the compiler/bash paths are validated structurally.
 from __future__ import annotations
 
 import asyncio
+import json
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
+
+from platform_twins import not_on_windows, windows_only
 
 _REPO = Path(__file__).resolve().parents[1]
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
+
+needs_run = not_on_windows("/api/run_code: off until stage 3")
 
 
 class _FakeReq:
@@ -63,6 +71,7 @@ class TestHardenedEnv:
         monkeypatch.setenv("SSH_AUTH_SOCK", "/tmp/ssh.sock")
         assert ve._hardened_run_env().get("SSH_AUTH_SOCK") == "/tmp/ssh.sock"
 
+    @needs_run
     def test_secrets_not_in_child_environ(self, monkeypatch):
         """End-to-end: code run via /api/run_code must NOT see a secret env var."""
         monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-MUSTNOTLEAK")
@@ -73,6 +82,7 @@ class TestHardenedEnv:
 
 # ── resource limits ─────────────────────────────────────────────────────────
 class TestResourceLimits:
+    @needs_run
     def test_cpu_and_fsize_enforced_in_child(self):
         out = _run({
             "code": "import resource as r; "
@@ -83,6 +93,7 @@ class TestResourceLimits:
         assert int(cpu) == 25, f"RLIMIT_CPU not applied (got {cpu})"
         assert int(fsize) == 64 * 1024 * 1024, f"RLIMIT_FSIZE not applied (got {fsize})"
 
+    @needs_run
     def test_nofile_enforced_in_child(self):
         out = _run({
             "code": "import resource as r; print(r.getrlimit(r.RLIMIT_NOFILE)[0])",
@@ -97,12 +108,35 @@ class TestResourceLimits:
 
 
 # ── the feature still works ─────────────────────────────────────────────────
+@needs_run
 def test_python_still_runs():
     out = _run({"code": "print(6 * 7)", "language": "python"})
     assert out["stdout"].strip() == "42"
     assert out["exit_code"] == 0
 
 
+@needs_run
 def test_bash_still_runs():
     out = _run({"code": "echo hardened", "language": "bash"})
     assert "hardened" in out["stdout"]
+
+
+@windows_only
+@pytest.mark.parametrize("code,language", [
+    ("print(6 * 7)", "python"),
+    ("echo hardened", "bash"),
+    ("import os; print(os.environ.get('ANTHROPIC_API_KEY'))", "python"),
+    ("while True: pass", "python"),
+    ("rm -rf /", "bash"),
+])
+def test_windows_runs_no_code_at_all(code, language, monkeypatch):
+    """Without limits and a process group there, nothing is started: no secret to leak, no loop to stop."""
+    started = []
+
+    def refuse(_self, *a, **_k):        # subprocess.run and asyncio's go through Popen too
+        started.append(a)
+        pytest.fail(f"a program was started: {a}")
+    monkeypatch.setattr(subprocess.Popen, "__init__", refuse)
+    r = _run({"code": code, "language": language})
+    assert r.status_code == 501 and json.loads(r.body) == {"error": "Running code is not available on Windows yet."}
+    assert started == []

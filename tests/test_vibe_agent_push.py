@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 import codec_push
 import codec_vibe_agent as va
 import codec_vibe_agent_cmd as cmd
+import codec_words
 from test_push import _decrypt, _device, push  # noqa: F401  (push is a fixture, used by name)
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     agent_env, audits, cfg, end_of, kinds, make_project, scripted, thread_clock, wait_finished, wait_for,
@@ -100,7 +101,7 @@ def test_three_vibe_kinds_with_fixed_short_lines_on_the_existing_switches():
         assert switch in codec_push.SWITCHES and url == "/vibe"
         assert 0 < len(title) <= 60 and 0 < len(body) <= 60, kind
         assert not re.search(r"[{}%<>$\[\]]", title + body), "no placeholder in a fixed line"
-        assert codec_push.payload(kind) == {"kind": kind, "title": title, "body": body, "url": url}
+        assert codec_push.payload(kind) == {"kind": kind, "title": title, "body": codec_words.here(body), "url": url}
 
 
 # ── a run pushes, with nothing of the run in it ──
@@ -114,7 +115,7 @@ def test_a_run_pushes_once_at_the_approval_the_question_and_the_end(phone, scrip
     assert [p["kind"] for p in got] == ORDER
     for p in got:
         _switch, title, body, url, ttl, urgency = codec_push.KINDS[p["kind"]]
-        assert p == {"kind": p["kind"], "title": title, "body": body, "url": url}
+        assert p == {"kind": p["kind"], "title": title, "body": codec_words.here(body), "url": url}
     private = [GOAL, "Larkspur", TITLE, "Quillwort", pid, run_id, "index.html", "app.js", "marigold", "greenhouse",
                "npm test", QUESTION, ANSWER, "teal", "Made the heading"]
     for (_endpoint, data, headers), p in zip(phone.posts, got):
@@ -254,7 +255,7 @@ def test_the_worker_shows_each_vibe_line_and_a_tap_opens_vibe():
                          capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     r = json.loads(out.stdout.strip().splitlines()[-1])
-    assert r["shown"] == [{"title": VIBE[k][1], "body": VIBE[k][2], "tag": "codec-" + k, "url": "/vibe"} for k in ORDER]
+    assert r["shown"] == [{"title": VIBE[k][1], "body": codec_words.here(VIBE[k][2]), "tag": "codec-" + k, "url": "/vibe"} for k in ORDER]
     assert r["navigated"] == ["/vibe"] * 3 and r["focused"] == ["https://codec.test/chat"] * 3
     assert r["opened"] == ["/vibe"] * 3
 

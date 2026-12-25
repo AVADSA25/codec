@@ -19,6 +19,8 @@ import os
 
 import pytest
 
+from platform_twins import not_on_windows
+
 
 # ── A1: /api/save_file blocklist ────────────────────────────────────────────
 class TestA1SaveFileBlocklist:
@@ -80,7 +82,7 @@ class TestA1SaveFileBlocklist:
         "~/codec-workspace/output.txt",
         "~/Desktop/note.md",
         "~/Documents/draft.txt",
-        "/tmp/scratch.py",
+        pytest.param("/tmp/scratch.py", marks=not_on_windows("no /tmp there: tests/test_win_write_guards.py refuses it")),
     ])
     def test_legitimate_paths_allowed(self, path):
         from routes.upload import _save_file_is_safe

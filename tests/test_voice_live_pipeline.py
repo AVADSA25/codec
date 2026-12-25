@@ -23,6 +23,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 import codec_tts  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 CLONE_MODEL = "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-bf16"
 WAV = b"RIFF" + b"\x24\x00\x00\x00" + b"WAVE" + b"\x00" * 200
@@ -447,6 +448,7 @@ def test_a_page_that_did_not_ask_for_streamed_audio_keeps_whole_files_even_with_
     assert c.frames("pcm") == [] and c.frames("file") == [KOKORO, KOKORO, KOKORO]
 
 
+@not_on_windows("no voice calls there yet; tests/test_win_words.py has the twin")
 def test_the_route_tells_the_pipeline_whether_the_page_can_play_the_stream(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient

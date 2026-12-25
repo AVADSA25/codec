@@ -47,6 +47,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(codec_cloud_models, "get_key", lambda e: "sk-test")
     monkeypatch.setattr(codec_llm, "_cloud_blocked_msg", lambda url: None)
     monkeypatch.setattr(codec_models.shutil, "which", lambda _n: None)  # never a real pm2
+    monkeypatch.setattr(codec_models, "_supervisor_kind", lambda cfg=None: "pm2")  # the PM2 path, on Windows too
     monkeypatch.setattr(codec_models, "discover_local",
                         lambda: [{"id": "mlx-community/A", "label": "A", "size_gb": 1.0},
                                  {"id": "mlx-community/B", "label": "B", "size_gb": 2.0}])

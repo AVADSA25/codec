@@ -11,8 +11,6 @@ state, the audit log, the observer pause flag and config. No test sends a messag
 from __future__ import annotations
 
 import json
-import os
-import stat
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -31,6 +29,7 @@ import codec_imessage as im
 import codec_jsonstore
 import codec_observer
 import codec_telegram
+from platform_twins import WINDOWS, assert_private
 
 T = 1_800_000_000.0  # the fake clock, epoch seconds
 
@@ -87,8 +86,8 @@ def test_a_beat_is_one_private_file_written_atomically(codec_dir, monkeypatch):
         "ts": T, "ok": True, "consecutive_errors": 0, "last_error_class": None,
         "cadence_s": 60.0, "stopped": False}, "cadence is at least the once-a-minute write"
     assert written == [str(path)], "through codec_jsonstore.atomic_write_json"
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
-    assert stat.S_IMODE(os.stat(codec_dir / "health").st_mode) == 0o700
+    assert_private(path)
+    assert_private(codec_dir / "health", 0o700)
 
 
 def test_it_writes_once_a_minute_unless_what_it_says_changes(codec_dir):
@@ -177,8 +176,9 @@ def test_twenty_failed_rounds_alert_once_nineteen_do_not(codec_dir, sent):
     assert codec_heartbeat.check_health_beats(procs=[], now_ts=T) == [] and sent == []
     _beat_file(codec_dir, "codec-imessage", consecutive_errors=20, ok=False, last_error_class="PermissionDenied")
     assert codec_heartbeat.check_health_beats(procs=[], now_ts=T) == ["failing:codec-imessage"]
+    where = r"its log ~\.codec\logs\codec-imessage.log" if WINDOWS else "pm2 logs codec-imessage"
     assert sent == [("warning", "CODEC ALERT: codec-imessage is running but failing: its last 20 rounds "
-                                "ended in an error (PermissionDenied). Check pm2 logs codec-imessage.")]
+                                f"ended in an error (PermissionDenied). Check {where}.")]
     _beat_file(codec_dir, "codec-imessage")
     codec_heartbeat.check_health_beats(procs=[], now_ts=T)
     assert sent[-1] == ("recovery", "CODEC RECOVERED: codec-imessage works again.")
@@ -380,6 +380,14 @@ def test_the_telegram_loop_beats_with_the_getupdates_error(codec_dir, monkeypatc
     monkeypatch.setattr(codec_telegram.TelegramBot, "get_me", lambda self: {"username": "u", "first_name": "f"})
     monkeypatch.setattr(codec_telegram, "requests", SimpleNamespace(get=get, exceptions=requests.exceptions))
     monkeypatch.setattr(codec_lifecycle, "install_handlers", lambda fn, name="": cleanups.append(fn) or fn)
+    if WINDOWS:  # the wait for messages runs in a thread there, so Ctrl+C reaches the loop itself: here after three beats
+        beat = codec_health.beat
+
+        def three_beats(*a, **kw):
+            beat(*a, **kw)
+            if len(calls) >= 3:
+                raise KeyboardInterrupt
+        monkeypatch.setattr(codec_health, "beat", three_beats)
     codec_telegram.main()
     data = _read(codec_dir, "codec-telegram")
     assert data["last_error_class"] == "TelegramApiError" and data["consecutive_errors"] >= 1

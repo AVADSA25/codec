@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 import codec_vibe_agent as va
 import codec_vibe_agent_cmd as cmd
 import codec_vibe_projects as vp
+import codec_words
 from routes.vibe_agent import router
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     agent_env, audits, blocker, cfg, make_project, scripted, wait_for,
@@ -225,7 +226,7 @@ def test_a_run_started_through_the_tunnel_cannot_be_approved_even_at_the_mac(cli
     run_id = client.post(f"/api/vibe/projects/{pid}/agent/run", json={"goal": "from the phone"}, headers=REMOTE).json()["run"]
     finish_view(client, pid, run_id)
     r = client.post(f"/api/vibe/projects/{pid}/agent/{run_id}/approve", json={"id": "a1", "decision": "once"})
-    assert r.status_code == 403 and "started at this Mac" in r.json()["error"]
+    assert r.status_code == 403 and codec_words.here("started at this Mac") in r.json()["error"]
 
 
 def test_the_list_of_allowed_commands_can_be_read_and_a_command_forgotten(client):

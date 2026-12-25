@@ -32,6 +32,7 @@ import codec_llm  # noqa: E402
 import codec_model_guard  # noqa: E402
 import codec_models  # noqa: E402
 from codec_jsonstore import lock_fd, unlock_fd  # noqa: E402
+from platform_twins import WINDOWS, not_on_windows  # noqa: E402
 
 FAKE_RUNNER = r'''
 import base64, json, os, sys, time
@@ -101,6 +102,8 @@ def _paths(tmp_path, monkeypatch):
 
 @pytest.fixture
 def rig(tmp_path, monkeypatch):
+    if WINDOWS:
+        pytest.skip("creating images is off there; tests/test_win_engine.py checks the refusal")
     cfg_path, image_cfg, agents = _paths(tmp_path, monkeypatch)
     calls, lines, alerts = [], [], []
     mem = {"free": 14.6}
@@ -201,6 +204,7 @@ def test_short_memory_pauses_then_resumes_with_the_note(rig):
     assert spec["staged"] is True
 
 
+@not_on_windows("no PM2 and no Create image there")
 def test_real_stop_then_restart_for_switch_pm2_calls_in_order(tmp_path, monkeypatch):
     """With codec_models' own pause_local_server and restart_for_switch (fake pm2 only):
     exactly the stop, then restart_server's calls (its stop of a stopped app, then restart)."""
@@ -444,6 +448,7 @@ def test_busy_message_covers_the_gap_before_the_runner(marker_env, monkeypatch):
     assert "paused" in codec_image.busy_message()
 
 
+@not_on_windows("no model server of CODEC's to watch there; tests/test_win_service_callers.py checks that")
 def test_codec_alerts_skips_the_model_under_a_live_marker_only(marker_env, monkeypatch):
     monkeypatch.setattr(codec_config, "CONFIG_PATH", str(marker_env / "config.json"))
     monkeypatch.setattr(codec_alerts, "ALERT_STATE_PATH", str(marker_env / "alert_state.json"))
@@ -467,6 +472,7 @@ def test_codec_alerts_skips_the_model_under_a_live_marker_only(marker_env, monke
     assert restarts == ["qwen3.6"]
 
 
+@not_on_windows("no model server of CODEC's to watch there; tests/test_win_service_callers.py checks that")
 def test_health_check_skips_the_model_under_a_live_marker(marker_env, monkeypatch):
     seen = []
     monkeypatch.setattr(codec_heartbeat, "_check_one_service",

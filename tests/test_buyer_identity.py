@@ -22,12 +22,15 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows, windows_only
+
 REPO = Path(__file__).resolve().parent.parent
 PAGE = (REPO / "codec_chat.html").read_text(encoding="utf-8")
 
 import codec  # noqa: E402
 import codec_memory_upgrade as cmu  # noqa: E402
 import codec_runtime_context as crc  # noqa: E402
+import codec_words  # noqa: E402
 import codec_voice  # noqa: E402
 import routes.chat as chat  # noqa: E402
 
@@ -160,6 +163,31 @@ def test_autopilot_without_a_time_zone_uses_the_macs(monkeypatch):
     assert asked[0] is None and str(asked[1]) == "Asia/Bangkok" and fired == ["t", "t"]
 
 
+@windows_only
+def test_autopilot_uses_this_pcs_time_when_windows_has_no_list_of_time_zones(monkeypatch):
+    import zoneinfo
+
+    import codec_autopilot as ap
+    asked, fired = [], []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            asked.append(tz)
+            return cls(2026, 12, 23, 8, 0, tzinfo=tz)
+
+    def no_list(name):
+        raise zoneinfo.ZoneInfoNotFoundError(name)
+
+    monkeypatch.setattr(ap, "datetime", Clock)
+    monkeypatch.setattr(ap, "ZoneInfo", no_list)
+    monkeypatch.setattr(ap, "_fire", lambda trig, registry: fired.append(trig["name"]))
+    monkeypatch.setattr(ap, "_save_state", lambda state: None)
+    ap._tick({"enabled": True, "timezone": "Asia/Bangkok", "triggers": [{"name": "t", "at": "07:30"}]}, {}, None)
+    assert asked == [None] and fired == ["t"]
+
+
+@not_on_windows("ioreg and sysctl are the Mac's; test_hardware_is_read_from_this_pc checks what is read there")
 def test_hardware_is_read_from_the_machine(monkeypatch):
     import plistlib
     answers = {
@@ -176,6 +204,17 @@ def test_hardware_is_read_from_the_machine(monkeypatch):
     assert crc._probe_hardware() == "Mac13,2, Apple M1 Ultra, 64 GB memory", "falls back to the model id"
     monkeypatch.setattr(sys, "platform", "linux")
     assert crc._probe_hardware() == ""
+
+
+@windows_only
+def test_hardware_is_read_from_this_pc(monkeypatch):
+    import codec_win
+    monkeypatch.setattr(codec_win, "computer", lambda: {"model": "Surface Probe", "processor": "Core i5"})
+    monkeypatch.setattr(codec_win, "memory", lambda: (4 * 2 ** 30, 8 * 2 ** 30 - 90_000_000))
+    assert crc._probe_hardware() == "Surface Probe, Core i5, 8 GB memory"
+    monkeypatch.setattr(codec_win, "computer", lambda: {})
+    monkeypatch.setattr(codec_win, "memory", lambda: (0, 0))
+    assert crc._probe_hardware() == "", "nothing is made up"
 
 
 def test_the_skill_count_is_the_registrys_minus_switched_off(monkeypatch):
@@ -289,7 +328,7 @@ def test_every_prompt_reads_only_trusted_facts_deep_chat_skips_threads(quiet):
         assert line in text, line
     for hidden in HIDDEN_FROM_CHAT + ("lives in Porto", "has a cat called Pixel"):
         assert hidden not in text, hidden
-    assert "Hardware: Mac Testbook, Apple M9, 8 GB memory (read from this Mac)." in text
+    assert "Hardware: Mac Testbook, Apple M9, 8 GB memory " + codec_words.here("(read from this Mac).") in text
     assert "Skills: 7 installed and switched on." in text
     assert {"source": "about", "kind": "me", "count": 1} in meta["memory"]
     assert {"source": "facts", "kind": "saved", "count": 2} in meta["memory"]

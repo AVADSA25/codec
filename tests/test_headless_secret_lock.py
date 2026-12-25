@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import WINDOWS, assert_private, not_on_windows
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
@@ -122,7 +124,7 @@ def test_first_key_calls_at_once_give_one_key(store, tmp_path):
     outs = _race(tmp_path, [["key"]] * 4, slow_rand=0.3)
     assert len(set(outs)) == 1, f"every process must get the same key: {outs}"
     assert kc._FALLBACK_KEY_PATH.read_bytes().hex() == outs[0]
-    assert (kc._FALLBACK_KEY_PATH.stat().st_mode & 0o777) == 0o600
+    assert_private(kc._FALLBACK_KEY_PATH)
 
 
 def test_audit_secret_survives_a_concurrent_other_key_write(store, tmp_path):
@@ -149,20 +151,26 @@ def _in_thread(fn, timeout=10.0):
 
 def test_audit_path_never_waits_on_its_own_lock(store, tmp_path):
     kc = store
-    # Empty store, no key: the create runs inside the lock and makes the key there.
+    # Empty store, no key: the create runs inside the lock and makes the key there. Windows has
+    # no key file: it closes the entry itself, for this user and this entry's name.
     secret = _in_thread(kc.get_audit_hmac_secret)
     assert secret is not None and len(secret) == 32
     assert kc._fallback_get(kc.KEY_AUDIT_HMAC_SECRET) == secret.hex()
 
-    # An entry with no key to decode it: None, nothing replaced, no key made.
+    # An entry with no key to decode it (on Windows: one closed for another name): None,
+    # nothing replaced, no key made.
+    if WINDOWS:
+        kc._fallback_save({kc.KEY_AUDIT_HMAC_SECRET: kc._seal("another_name", secret.hex())})
+    else:
+        kc._FALLBACK_KEY_PATH.unlink()
     entry = kc._fallback_load()[kc.KEY_AUDIT_HMAC_SECRET]
-    kc._FALLBACK_KEY_PATH.unlink()
     kc._invalidate_audit_hmac_cache()
     assert _in_thread(kc.get_audit_hmac_secret) is None
     assert kc._fallback_load()[kc.KEY_AUDIT_HMAC_SECRET] == entry
     assert not kc._FALLBACK_KEY_PATH.exists()
 
 
+@not_on_windows("no Keychain on Windows: the store file is the store there, and test_keychain.py checks it is private")
 def test_mac_keychain_path_touches_no_fallback_file(tmp_path, monkeypatch):
     import codec_keychain as kc
     import live_state_guard

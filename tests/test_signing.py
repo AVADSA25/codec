@@ -11,6 +11,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parents[1]
 PKG = REPO / "packaging" / "macos"
 SIGN = PKG / "sign_app.sh"
@@ -54,6 +56,7 @@ def test_notarize_script_contract():
     assert "--dry-run" in t
 
 
+@not_on_windows("the Mac app's signing script (bash and codesign)")
 def test_sign_dry_run_enumerates_inside_out(tmp_path):
     app = _fake_app(tmp_path)
     r = subprocess.run(

@@ -17,6 +17,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 import codec_llm  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 
 def _load_skill(name):
@@ -59,6 +60,7 @@ def test_fact_extract_err_sentinel_on_failure(monkeypatch):
     assert out.startswith("__ERR__:")
 
 
+@not_on_windows("it asks the model from Settings there; tests/test_win_skills.py has the twin")
 def test_fact_extract_passes_content_through(monkeypatch):
     fe = _load_skill("fact_extract")
     monkeypatch.setattr(codec_llm, "call", lambda *a, **k: '["fact one"]')

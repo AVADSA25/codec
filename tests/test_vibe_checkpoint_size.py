@@ -38,7 +38,7 @@ def folder(tmp_path, name, files) -> Path:
     for rel, text in files.items():
         p = d / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        p.write_bytes(text.encode())
     return d
 
 
@@ -51,7 +51,7 @@ def lines(rdir: Path) -> list[bytes]:
 
 
 def disk(d: Path) -> dict:
-    return {os.path.relpath(os.path.join(dp, n), d): Path(dp, n).read_text() for dp, _dn, fn in os.walk(d) for n in fn}
+    return {os.path.relpath(os.path.join(dp, n), d).replace(os.sep, "/"): Path(dp, n).read_text() for dp, _dn, fn in os.walk(d) for n in fn}
 
 
 def norm(x):

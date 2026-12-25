@@ -22,6 +22,7 @@ import codec_vibe_agent as va
 import codec_vibe_agent_proto as p
 import codec_vibe_agent_search as vs
 import codec_vibe_projects as vp
+from platform_twins import WINDOWS, not_on_windows, windows_only
 from vibe_agent_fakes import agent_env, cfg, end_of, make_project, run_script, scripted  # noqa: F401  (fixtures by name)
 
 MARK = "vibe-run-test-p066-" + secrets.token_hex(4)
@@ -29,6 +30,7 @@ CATASTROPHIC = ("(a+)+$", "a" * 100_000 + "!")        # 100 KB line: Python's re
 # system_prompt() before P-066, with and without run_check, plus the 384 characters P-072 added later (the read
 # blocks rule, the delegate line and its rule), so this stays a check of P-066's own text
 OLD_PROMPT_CHARS = {True: 2283 + 384, False: 1910 + 384}
+needs_regex = not_on_windows("the agent's regex search: off until stage 3")
 
 
 @pytest.fixture(autouse=True)
@@ -152,26 +154,32 @@ def test_a_real_folder_or_file_with_brackets_in_its_name_is_still_a_path():
     run = tool_run(pid)
     assert va._t_list_files(run, "pages/[slug]").summary == "1 file(s) in pages/[slug]"
     assert va._t_search(run, "needle", "pages/[id].js").text == "pages/[id].js:1: needle"
-    assert va._t_search(run, "needle", "pages/[id].js", regex=True).text == "pages/[id].js:1: needle"
     assert va._t_list_files(run, "pages/[i].js").summary == "1 file(s) matching pages/[i].js"   # no such name: a glob
+
+
+@needs_regex
+def test_a_real_file_with_brackets_in_its_name_is_a_path_for_a_regex_search_too():
+    pid = make_project({"pages/[slug]/index.js": "needle\n", "pages/[id].js": "needle\n", "pages/i.js": "needle\n"})
+    assert va._t_search(tool_run(pid), "needle", "pages/[id].js", regex=True).text == "pages/[id].js:1: needle"
 
 
 # ── search modes ──
 
-def test_files_and_count_modes_answer_past_the_40_match_cap():
+@pytest.mark.parametrize("regex", [False, pytest.param(True, marks=needs_regex)])
+def test_files_and_count_modes_answer_past_the_40_match_cap(regex):
     files = {f"f{i:02d}.txt": "needle\n" * 3 for i in range(50)}
     run = tool_run(make_project(files))
     assert "narrow the search" in va._t_search(run, "needle", "").text            # the line listing still stops at 40
-    for regex in (False, True):
-        f = va._t_search(run, "needle", "", regex=regex, mode="files")
-        assert f.ok and "narrow" not in f.text
-        assert f.text.splitlines() == ['50 file(s) match "needle":'] + sorted(files)
-        c = va._t_search(run, "NEEDLE", "", regex=regex, mode="count")
-        assert c.ok and "narrow" not in c.text
-        assert c.text.splitlines()[0] == '150 matching line(s) in 50 file(s) for "NEEDLE":'
-        assert c.text.splitlines()[1:] == [f"{name}: 3" for name in sorted(files)]
+    f = va._t_search(run, "needle", "", regex=regex, mode="files")
+    assert f.ok and "narrow" not in f.text
+    assert f.text.splitlines() == ['50 file(s) match "needle":'] + sorted(files)
+    c = va._t_search(run, "NEEDLE", "", regex=regex, mode="count")
+    assert c.ok and "narrow" not in c.text
+    assert c.text.splitlines()[0] == '150 matching line(s) in 50 file(s) for "NEEDLE":'
+    assert c.text.splitlines()[1:] == [f"{name}: 3" for name in sorted(files)]
 
 
+@needs_regex
 def test_regex_search_finds_patterns_and_never_sends_secret_files(monkeypatch):
     pid = make_project({"a.js": "var colour = 1;\nvar color = 2;\n", "src/b.js": "COLOR\n", "src/c.css": "color: red;\n"})
     (vp.project_dir(pid) / ".env").write_text("color=secret\n")
@@ -193,6 +201,7 @@ def test_regex_search_finds_patterns_and_never_sends_secret_files(monkeypatch):
     assert va._t_search(run, "colou?r", "").text == 'No matches for "colou?r".'   # without --regex it is plain text
 
 
+@needs_regex
 def test_plain_and_regex_searches_agree_on_the_same_text():
     texts = [("a.txt", "Needle\nhay\nneedle needle\n"), ("b/c.txt", "x\n" * 5 + "NEEDLE\n")]
     for mode in ("lines", "files", "count"):
@@ -211,6 +220,7 @@ def test_a_full_run_passes_the_flags_to_the_tool(scripted):
 
 # ── the regex child ──
 
+@needs_regex
 def test_a_catastrophic_regex_is_stopped_within_3_seconds_and_leaves_no_process(monkeypatch):
     seen = spy_popen(monkeypatch)
     pid = make_project({"big.txt": CATASTROPHIC[1] + "\n"})
@@ -225,6 +235,7 @@ def test_a_catastrophic_regex_is_stopped_within_3_seconds_and_leaves_no_process(
     assert not still_running(MARK)
 
 
+@needs_regex
 def test_the_cpu_limit_alone_stops_a_runaway_pattern(monkeypatch):
     monkeypatch.setattr(vs, "REGEX_SECONDS", 30.0)          # lift the wall clock: only RLIMIT_CPU is left
     seen = spy_popen(monkeypatch)
@@ -236,6 +247,7 @@ def test_the_cpu_limit_alone_stops_a_runaway_pattern(monkeypatch):
     assert not still_running(MARK)
 
 
+@needs_regex
 def test_the_child_gets_a_fixed_argv_the_text_on_stdin_and_nothing_else(monkeypatch):
     seen = spy_popen(monkeypatch)
     pattern = "zq(x|y)+marker"
@@ -247,6 +259,7 @@ def test_the_child_gets_a_fixed_argv_the_text_on_stdin_and_nothing_else(monkeypa
     assert kw["preexec_fn"] is vs._limits and not kw.get("shell")
 
 
+@needs_regex
 def test_the_limits_set_the_cpu_limit_and_the_memory_limit_where_the_system_allows_it():
     code = "import resource\nprint(resource.getrlimit(resource.RLIMIT_CPU))\nprint(resource.getrlimit(resource.RLIMIT_AS))"
     out = subprocess.run([sys.executable, "-I", "-c", code, MARK], preexec_fn=vs._limits, env={}, capture_output=True,
@@ -255,6 +268,27 @@ def test_the_limits_set_the_cpu_limit_and_the_memory_limit_where_the_system_allo
     assert cpu == vs.REGEX_CPU
     if sys.platform.startswith("linux"):                     # macOS refuses any RLIMIT_AS below its start-up reserve
         assert memory == (vs.REGEX_MEMORY, vs.REGEX_MEMORY)
+
+
+@windows_only
+@pytest.mark.parametrize("pattern", ["colou?r", CATASTROPHIC[0]])
+def test_windows_refuses_a_regex_search_and_goes_on_searching_plain_text(pattern, monkeypatch):
+    """No process limits there: a pattern may run neither in a child nor in this process."""
+    started = []
+
+    def refuse(_self, *a, **_k):        # subprocess.run goes through Popen too
+        started.append(a)
+        pytest.fail(f"a program was started: {a}")
+    pid = make_project({"a.js": "var color = 2;\n", "big.txt": CATASTROPHIC[1] + "\n"})
+    (vp.project_dir(pid) / ".env").write_text("color=secret\n")
+    run = tool_run(pid)
+    monkeypatch.setattr(subprocess.Popen, "__init__", refuse)
+    r = va._t_search(run, pattern, "", regex=True)
+    assert not r.ok and r.text == "The regex search cannot start here. Search plain text instead."
+    with pytest.raises(vs.RegexFailed):
+        vs.run_regex(pattern, "lines", [("a.js", "color\n"), ("big.txt", CATASTROPHIC[1])], 40)
+    assert started == []
+    assert va._t_search(run, "color", "").text == "a.js:1: var color = 2;"
 
 
 # ── the file map reads no file ──
@@ -303,7 +337,7 @@ def test_the_listing_keeps_the_names_and_sizes_the_hashing_scan_finds():
         assert listed == {rel: size for rel, (size, _sha) in vp._scan(pdir).items()}
         assert sorted(listed) == [f["path"] for f in vp.list_files(pid)]
         assert {"a.txt", "sub/deep/b.js", "empty.txt"} <= set(listed)
-        if os.geteuid() != 0:
+        if not WINDOWS and os.geteuid() != 0:       # there chmod(0) only makes a file read-only
             assert "locked.txt" not in listed
     finally:
         locked.chmod(0o600)

@@ -28,6 +28,7 @@ import routes.chat as chat
 import routes.health as health
 import routes.qchat as qchat
 import routes.vibe as vibe
+from platform_twins import not_on_windows
 
 FAST_S = 0.25   # /api/status must answer within this while a chat waits
 HOLD_S = 5.0    # the longest a held call keeps its thread
@@ -224,6 +225,7 @@ def test_status_answers_while_a_nonstream_reply_holds_its_thread(env, monkeypatc
     assert kwargs["model"] == "test-model" and kwargs["timeout"] == 5.0
 
 
+@not_on_windows("pictures are read another way there; tests/test_win_words.py has the twin")
 def test_status_answers_while_the_vision_call_holds_its_thread(env, monkeypatch):
     import requests
     hold = Hold(result=FakeResponse({"choices": [{"message": {"content": "<think>hm</think> A red cat."}}]}))

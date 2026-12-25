@@ -12,7 +12,6 @@ import json
 import os
 import shutil
 import sqlite3
-import stat
 import subprocess
 from pathlib import Path
 
@@ -23,6 +22,7 @@ from fastapi.testclient import TestClient
 import codec_vibe_agent as va
 import codec_vibe_projects as vp
 import routes.vibe as rv
+from platform_twins import assert_private
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     agent_env, audits, cfg, end_of, make_project, run_script, scripted,
 )
@@ -124,7 +124,8 @@ def test_an_older_vibe_db_is_copied_once_0600_before_the_two_columns_are_added(d
     assert conn.execute("SELECT role, content, checkpoint_id, archived FROM vibe_messages ORDER BY id").fetchall() == [
         ("user", "hello", None, 0), ("assistant", "hi", None, 0)]
     copies = sorted(db.parent.glob("vibe.db.pre-v4-*.bak"))
-    assert len(copies) == 1 and stat.S_IMODE(copies[0].stat().st_mode) == 0o600
+    assert len(copies) == 1
+    assert_private(copies[0])
     kept = sqlite3.connect(copies[0])
     assert kept.execute("SELECT content FROM vibe_messages ORDER BY id").fetchall() == [("hello",), ("hi",)]
     assert "archived" not in {r[1] for r in kept.execute("PRAGMA table_info(vibe_messages)")}, "the copy is from before"
@@ -344,8 +345,9 @@ def test_purge_writes_the_trash_file_first_then_deletes_every_row(client, audits
     client.post("/api/vibe/session/sess0001/rewind", json={"index": 1, "checkpoint": a})
     assert client.delete("/api/vibe/session/sess0001").status_code == 200
     files = list((Path(os.environ["CODEC_VIBE_TRASH"]) / "sessions").glob("sess0001-*.json"))
-    assert len(files) == 1 and stat.S_IMODE(files[0].stat().st_mode) == 0o600
-    assert stat.S_IMODE(files[0].parent.stat().st_mode) == 0o700
+    assert len(files) == 1
+    assert_private(files[0])
+    assert_private(files[0].parent, 0o700)
     data = json.loads(files[0].read_text())
     assert data["reason"] == "owner" and data["session"]["project_id"] == pid
     assert [m["content"] for m in data["messages"]] == [m["content"] for m in msgs], "hidden rows go to the trash too"

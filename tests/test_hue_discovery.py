@@ -10,6 +10,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import codec_hue_discovery as hd  # noqa: E402
+from platform_twins import assert_private  # noqa: E402
 
 
 class _Resp:
@@ -140,7 +141,7 @@ def test_rediscover_keeps_a_setting_saved_during_discovery(tmp_path, monkeypatch
     assert saved == {"hue_bridge_ip": "192.168.1.99", "hue_bridge_id": "MINE", "tts_voice": "bf_emma"}
     assert len(held) == 1 and held[0][0] == str(cfg), "one write, under the config.json lock"
     assert held[0][1]["tts_voice"] == "bf_emma", "the file is read again under the lock"
-    assert oct(cfg.stat().st_mode & 0o777) == "0o600"
+    assert_private(cfg)
     assert not (tmp_path / "config.json.tmp").exists()
 
 

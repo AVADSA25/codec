@@ -1,4 +1,5 @@
 """The suite cannot reach the live CODEC servers on this Mac (docs/MODEL-MEMORY-GUARD-DESIGN.md, option A)."""
+import asyncio
 import os
 import socket
 
@@ -15,6 +16,11 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODEC_TESTS_LIVE") == "1",
 def test_a_live_port_is_refused_before_leaving_the_process(port):
     with pytest.raises(ConnectionRefusedError):
         socket.create_connection(("127.0.0.1", port), timeout=1)
+
+
+def test_asyncio_is_refused_too():
+    with pytest.raises(ConnectionRefusedError):
+        asyncio.run(asyncio.open_connection("127.0.0.1", 8083))
 
 
 def test_the_model_server_is_refused_through_requests():

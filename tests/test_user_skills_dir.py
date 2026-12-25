@@ -11,10 +11,11 @@ import asyncio
 import hashlib
 import json
 import os
-import stat
 from pathlib import Path
 
 import pytest
+
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -26,7 +27,7 @@ DANGER = ('import subprocess\nSKILL_TRIGGERS = ["run it"]\nSKILL_DESCRIPTION = "
 def _skill(folder: Path, fname: str, src: str) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     p = folder / fname
-    p.write_text(src, encoding="utf-8")
+    p.write_text(src, encoding="utf-8", newline="\n")  # the manifest pins the bytes
     return p
 
 
@@ -112,7 +113,8 @@ def test_approve_writes_to_the_user_folder_owner_only(tmp_path, monkeypatch):
     assert getattr(resp, "status_code", 200) == 200, resp
     path = user / "moon_helper.py"
     assert path.read_text() == code and resp["path"] == str(path)
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and stat.S_IMODE(user.stat().st_mode) == 0o700
+    assert_private(path)
+    assert_private(user, 0o700)
     assert not list(user.glob("*.tmp")), "no half-written file left behind"
     assert not (REPO / "skills" / "moon_helper.py").exists(), "never the repo's built-in folder"
     rs._pending_skills["rev_pinned"] = {"code": code, "filename": "calculator.py"}

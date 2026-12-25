@@ -19,9 +19,12 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parents[1]
 UNINSTALL = REPO / "packaging" / "macos" / "uninstall_codec.sh"
 KC_PREFIX = "ai.avadigital.codec."
+off_windows = not_on_windows("the Mac app's uninstaller, a bash script; Windows has no .app, LaunchAgents or Keychain to remove")
 
 
 def _fixtures(tmp_path: Path) -> tuple[Path, Path]:
@@ -60,6 +63,7 @@ def test_script_present_executable_and_guarded():
     assert "privacy" in low or "tcc" in low or "accessibility" in low, "must document TCC residue"
 
 
+@off_windows
 def test_dry_run_is_default_and_deletes_nothing(tmp_path):
     home, app = _fixtures(tmp_path)
     r = _run(home, app, "--dry-run")
@@ -73,6 +77,7 @@ def test_dry_run_is_default_and_deletes_nothing(tmp_path):
     assert ".codec" in r.stdout and "LaunchAgents" in r.stdout
 
 
+@off_windows
 def test_no_yes_also_means_dry_run(tmp_path):
     # Running with neither --dry-run nor --yes must NOT delete (safe default).
     home, app = _fixtures(tmp_path)
@@ -82,6 +87,7 @@ def test_no_yes_also_means_dry_run(tmp_path):
     assert (app / "Contents" / "Info.plist").exists()
 
 
+@off_windows
 def test_yes_removes_app_agents_logs_but_keeps_user_data(tmp_path):
     home, app = _fixtures(tmp_path)
     r = _run(home, app, "--yes")
@@ -93,6 +99,7 @@ def test_yes_removes_app_agents_logs_but_keeps_user_data(tmp_path):
     assert (home / ".codec" / "memory.db").exists(), "--yes alone must KEEP ~/.codec"
 
 
+@off_windows
 def test_purge_data_removes_user_data(tmp_path):
     home, app = _fixtures(tmp_path)
     r = _run(home, app, "--yes", "--purge-data")
@@ -188,6 +195,7 @@ def test_keychain_list_equals_the_code():
     assert f'KC_PREFIX="{KC_PREFIX.rstrip(".")}"' in UNINSTALL.read_text()
 
 
+@off_windows
 def test_dry_run_lists_every_keychain_name_without_calling_security(tmp_path):
     home, app = _sandbox(tmp_path)
     r = _run(home, app, "--dry-run")
@@ -197,6 +205,7 @@ def test_dry_run_lists_every_keychain_name_without_calling_security(tmp_path):
     assert "plus any other ai.avadigital.codec.* item" in r.stdout
 
 
+@off_windows
 def test_dry_run_itemises_user_data_logs_and_caches_and_deletes_nothing(tmp_path):
     home, app = _sandbox(tmp_path)
     before = sorted(str(p) for p in tmp_path.rglob("*"))
@@ -212,6 +221,7 @@ def test_dry_run_itemises_user_data_logs_and_caches_and_deletes_nothing(tmp_path
         assert f"would remove: {home}/Library/{d}/{_bundle_id()}" in r.stdout
 
 
+@off_windows
 def test_yes_removes_pm2_logs_and_caches_but_keeps_user_data(tmp_path):
     home, app = _sandbox(tmp_path)
     r = _run(home, app, "--yes")
@@ -284,6 +294,7 @@ def test_uninstaller_titles_equal_the_quick_actions_the_app_writes():
     assert shlex.split(m.group(1)) == sorted(t for t, _m in _quick_actions().SERVICES)
 
 
+@off_windows
 def test_dry_run_lists_the_apps_quick_actions_and_keeps_a_hand_made_one(tmp_path):
     home, app, ours = _with_quick_actions(tmp_path)
     before = sorted(str(p) for p in tmp_path.rglob("*"))
@@ -296,6 +307,7 @@ def test_dry_run_lists_the_apps_quick_actions_and_keeps_a_hand_made_one(tmp_path
     assert "Word Count" not in r.stdout
 
 
+@off_windows
 def test_yes_removes_only_the_quick_actions_the_app_wrote(tmp_path):
     home, app, ours = _with_quick_actions(tmp_path)
     r = _run(home, app, "--yes")

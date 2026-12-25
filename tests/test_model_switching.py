@@ -30,6 +30,7 @@ def no_real_pm2(monkeypatch):
     failure. Tests that exercise the restart override this themselves.
     """
     monkeypatch.setattr(codec_models.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(codec_models, "_supervisor_kind", lambda cfg=None: "pm2")  # the PM2 path, on Windows too
 
 
 @pytest.fixture
@@ -103,9 +104,11 @@ def test_discovery_excludes_non_chat_and_stubs(tmp_path, monkeypatch):
         snap = cache / f"models--{name.replace('/', '--')}" / "snapshots" / "rev1"
         snap.mkdir(parents=True)
         (snap / "model.safetensors").write_bytes(b"0" * size)
-    make("mlx-community/Qwen9-Chat-4bit", 600 * 1024 * 1024)   # keep
-    make("mlx-community/whisper-large-v3", 600 * 1024 * 1024)  # non-chat
-    make("black-forest-labs/FLUX.1-dev", 600 * 1024 * 1024)    # not mlx-community
+    assert codec_models._MIN_WEIGHT_BYTES == 500 * 1024 * 1024
+    monkeypatch.setattr(codec_models, "_MIN_WEIGHT_BYTES", 5000)   # three files of 600 MB take a minute to write
+    make("mlx-community/Qwen9-Chat-4bit", 6000)   # keep
+    make("mlx-community/whisper-large-v3", 6000)  # non-chat
+    make("black-forest-labs/FLUX.1-dev", 6000)    # not mlx-community
     make("mlx-community/Qwen9-Stub-4bit", 1024)                # metadata stub
     monkeypatch.setattr(codec_models, "HF_CACHE", str(cache))
     ids = [m["id"] for m in codec_models.discover_local()]

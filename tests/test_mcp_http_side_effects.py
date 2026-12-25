@@ -33,7 +33,9 @@ import codec_ask_user
 import codec_config
 import codec_consent
 import codec_mcp
+import codec_skill_registry
 from codec_skill_registry import SkillRegistry
+from platform_twins import WINDOWS
 
 HTTP_ONLY_BLOCKED = ["standing_rules", "create_skill"]
 FIRST_CONSENT_TOOLS = ["delegate", "scheduler", "chrome_fill", "chrome_click_cdp",
@@ -42,6 +44,8 @@ CHROME_CONSENT_TOOLS = ["chrome_read", "chrome_extract", "chrome_tabs", "chrome_
                         "chrome_search", "chrome_close", "chrome_automate"]
 MEMORY_CONSENT_TOOLS = ["memory_save", "thread_note"]  # board card E-01, 12 Nov 2026
 CONSENT_TOOLS = FIRST_CONSENT_TOOLS + CHROME_CONSENT_TOOLS + MEMORY_CONSENT_TOOLS
+HIDDEN = set(codec_skill_registry.NOT_ON_WINDOWS) if WINDOWS else set()     # no tool at all there
+OFFERED = [n for n in CONSENT_TOOLS if n not in HIDDEN]
 
 
 # ── blocklist composition (pure) ─────────────────────────────────────────────
@@ -80,7 +84,7 @@ def test_consent_list_only_grows_and_chrome_scroll_stays_open():
     assert codec_consent.mcp_http_consent_required("chrome_scroll") is False
     reg = _registry()
     for name in CHROME_CONSENT_TOOLS + MEMORY_CONSENT_TOOLS + ["chrome_scroll"]:
-        assert reg.get_meta(name) is not None, f"{name} is not a skill any more"
+        assert (reg.get_meta(name) is None) is (name in HIDDEN), f"{name} is not a skill any more"
 
 
 def test_consent_tools_are_not_blocked_over_http():
@@ -158,14 +162,14 @@ def test_blocked_over_http_returns_stub_and_never_runs(mcp_env, name):
     assert mcp_env.ran == []
 
 
-@pytest.mark.parametrize("name", HTTP_ONLY_BLOCKED + CONSENT_TOOLS)
+@pytest.mark.parametrize("name", HTTP_ONLY_BLOCKED + OFFERED)
 def test_available_over_stdio_without_prompt(mcp_env, name):
     tools = mcp_env.build("stdio")
     assert tools[name]("do something") == f"RAN {name}"
     assert mcp_env.asked == [], "stdio must not prompt — client has its own dialog"
 
 
-@pytest.mark.parametrize("name", CONSENT_TOOLS)
+@pytest.mark.parametrize("name", OFFERED)
 def test_http_call_without_owner_approval_is_refused(mcp_env, name):
     mcp_env.answer = codec_ask_user.TIMEOUT_SENTINEL  # also what "Decline" returns
     tools = mcp_env.build("http")
@@ -177,7 +181,12 @@ def test_http_call_without_owner_approval_is_refused(mcp_env, name):
     assert any(a[1].get("error_type") == "OwnerConsentDenied" for a in mcp_env.audits)
 
 
-@pytest.mark.parametrize("name", CONSENT_TOOLS)
+@pytest.mark.parametrize("transport", ["stdio", "http"])
+def test_a_skill_that_is_not_there_has_no_tool(mcp_env, transport):
+    assert not HIDDEN & set(mcp_env.build(transport))
+
+
+@pytest.mark.parametrize("name", OFFERED)
 def test_http_call_runs_after_owner_clicks_allow(mcp_env, name):
     mcp_env.answer = f"Allow {name}"
     tools = mcp_env.build("http")

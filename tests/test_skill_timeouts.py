@@ -30,11 +30,13 @@ import codec_cdp
 import codec_consent
 import codec_dispatch
 import codec_hooks
+from platform_twins import WINDOWS
 
 REPO = Path(__file__).resolve().parent.parent
-SLOW, FAST = "chrome_scroll", "weather"
+SLOW, FAST = "bitcoin_price" if WINDOWS else "chrome_scroll", "weather"     # chrome_scroll is hidden on Windows
 SUNNY = "Sunny, 21 C"
-TIMED_OUT = "chrome scroll timed out after 1 second"
+TIMED_OUT = SLOW.replace("_", " ") + " timed out after 1 second"
+WHAT_TO_DO = "Try again in a moment" if WINDOWS else "permission prompt"
 
 
 @pytest.fixture
@@ -117,7 +119,7 @@ def test_chat_route_answers_a_hung_skill_then_weather(world, monkeypatch):
 
     r, took = timed(ask, "scroll down")
     assert r.status_code == 200 and r.json()["skill"] == SLOW
-    assert TIMED_OUT in r.json()["response"] and "permission prompt" in r.json()["response"]
+    assert TIMED_OUT in r.json()["response"] and WHAT_TO_DO in r.json()["response"]
     assert took < 4
     r = ask("weather in Paris")
     assert r.json() == {"response": f"**weather**: {SUNNY}", "skill": FAST}

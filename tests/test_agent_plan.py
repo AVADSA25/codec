@@ -1030,7 +1030,7 @@ def test_draft_plan_includes_project_dir_in_qwen_prompt(monkeypatch, temp_codec_
                     registry=fake_reg, project_dir=pdir)
 
     assert captured["prompt"] is not None
-    assert str(pdir) in captured["prompt"]
+    assert pdir.as_posix() in captured["prompt"]
     assert "Project folder" in captured["prompt"]
     assert "write_paths" in captured["prompt"]
 

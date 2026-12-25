@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import secrets
 import threading
 import time
@@ -26,6 +25,7 @@ import routes._shared as shared
 import routes.auth as auth_routes
 import routes.config as rc
 import routes.heartbeat as hb
+from platform_twins import assert_private
 
 GOOD = {"agent_name": "C", "llm_model": "local-a", "tts_voice": "am_adam", "config_version": 1}
 BAD_FILES = {
@@ -65,7 +65,7 @@ def test_a_change_keeps_the_other_keys_and_returns_its_result(cfg):
         return "done"
     assert codec_config.update_config(change) == "done"   # default path: codec_config.CONFIG_PATH
     assert _saved(cfg) == {**GOOD, "tts_voice": "bf_emma"}
-    assert os.stat(cfg).st_mode & 0o777 == 0o600
+    assert_private(cfg)
 
 
 def test_a_missing_file_starts_from_empty(tmp_path):
@@ -101,7 +101,8 @@ def test_the_version_stamp_write_does_not_share_a_fixed_tmp_name(cfg):
     other.write_text("another writer's half-written file")
     assert codec_config._write_config_atomic({**GOOD, "k": 2}) is True
     assert other.read_text() == "another writer's half-written file"
-    assert _saved(cfg)["k"] == 2 and os.stat(cfg).st_mode & 0o777 == 0o600
+    assert _saved(cfg)["k"] == 2
+    assert_private(cfg)
 
 
 # ── The routes ─────────────────────────────────────────────────────────────

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -19,6 +18,7 @@ import pytest
 import codec_alerts
 import codec_ask_user
 import codec_backup
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 TODAY = datetime.now().strftime("%Y-%m-%d")
@@ -127,7 +127,7 @@ def test_a_live_database_restore_keeps_a_checked_copy_of_the_current_one(rs):
     assert _rows(live) == [f"message {i}" for i in range(5)]
     kept = rs.bk / f"memory_before-restore_{TODAY}.db"
     assert codec_backup.quick_check(kept) == "ok" and _rows(kept)[-1] == "later"
-    assert oct(os.stat(live).st_mode & 0o777) == "0o600"
+    assert_private(live)
 
 
 def test_a_live_state_restore_moves_the_current_files_aside_and_never_restores_the_allowlist(rs):

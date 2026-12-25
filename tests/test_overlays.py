@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import codec_overlays  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 
 def _events(path):
@@ -74,6 +75,7 @@ def test_recording_stop_emits_recording_stop(tmp_path, monkeypatch):
     assert _events(ev)[-1]["type"] == "recording_stop"
 
 
+@not_on_windows("a Windows notification there; tests/test_win_engine.py has the twin")
 def test_falls_back_to_tkinter_when_swift_down(tmp_path, monkeypatch):
     ev = tmp_path / "overlay_events.jsonl"
     monkeypatch.setattr(codec_overlays, "_EVENTS", str(ev))

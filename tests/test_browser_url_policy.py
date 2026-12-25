@@ -13,6 +13,7 @@ import pytest
 import codec_config
 import codec_browser_policy
 import codec_ssrf
+from platform_twins import not_on_windows
 
 _REPO = Path(__file__).resolve().parents[1]
 
@@ -96,12 +97,14 @@ def test_chrome_open_refuses_before_any_launch(env, task):
     assert "browser" in out.lower()
 
 
+@not_on_windows("the browser is started another way there; tests/test_win_skills.py checks it")
 def test_chrome_open_normal_site_reaches_chrome(env):
     out = _skill("chrome_open").run("open https://example.com")
     assert env["calls"] == [["open", "-a", "Google Chrome", "https://example.com"]]
     assert "Opened" in out
 
 
+@not_on_windows("the browser is started another way there; tests/test_win_skills.py checks it")
 def test_chrome_search_still_searches(env):
     _skill("chrome_search").run("search google for local weather")
     assert any(c[0] == "osascript" for c in env["calls"])

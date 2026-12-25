@@ -14,7 +14,6 @@ import os
 import runpy
 import secrets
 import shutil
-import stat
 import subprocess
 import sys
 import time
@@ -26,6 +25,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import WINDOWS, assert_private, not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = (REPO / "codec_dashboard.html").read_text(encoding="utf-8")
@@ -110,7 +110,7 @@ def test_reconnect_runs_only_on_the_mac_and_once(cn, monkeypatch):
     monkeypatch.setattr(cn.c.subprocess, "Popen", Proc)
     c = cn.client
     r = c.post("/api/connections/google/reconnect", headers={"cf-connecting-ip": "203.0.113.9"})
-    assert r.status_code == 403 and "only on the Mac" in r.json()["error"]
+    assert r.status_code == 403 and ("only on the PC" if WINDOWS else "only on the Mac") in r.json()["error"]
     assert c.post("/api/connections/google/reconnect").status_code == 409, "no Google client file"
     Path(cn.c.GOOGLE_CREDS).write_text("{}")
     assert c.post("/api/connections/google/reconnect").json() == {"started": True}
@@ -129,7 +129,8 @@ def test_reauth_keeps_the_old_token_until_the_new_one_is_saved(tmp_path, monkeyp
     (home / ".codec").mkdir(parents=True)
     token = home / ".codec" / "google_token.json"
     token.write_text('{"token": "old"}')
-    monkeypatch.setenv("HOME", str(home))
+    for name in ("HOME", "USERPROFILE"):  # the second is the one ~ follows on Windows
+        monkeypatch.setenv(name, str(home))
     outcome = {}
 
     class Flow:
@@ -153,7 +154,8 @@ def test_reauth_keeps_the_old_token_until_the_new_one_is_saved(tmp_path, monkeyp
     assert token.read_text() == '{"token": "old"}' and not (home / ".codec" / "google_token.json.backup").exists()
     outcome["fail"] = False
     runpy.run_path(str(REPO / "reauth_google.py"))
-    assert token.read_text() == '{"token": "new"}' and stat.S_IMODE(token.stat().st_mode) == 0o600
+    assert token.read_text() == '{"token": "new"}'
+    assert_private(token)
     assert (home / ".codec" / "google_token.json.backup").read_text() == '{"token": "old"}'
     assert not (home / ".codec" / "google_token.json.new").exists() and outcome["timeout"] == 600
 
@@ -205,7 +207,7 @@ def test_the_provider_mirror_has_names_and_ids_but_no_secret(mcp, monkeypatch):
     at, rt = _grant(mcp, p, "alpha", now - 60)
     path = mcp.state.parent / "mcp_clients.json"
     text = path.read_text()
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert_private(path)
     assert at not in text and rt not in text and "CLIENT-SECRET" not in text
     a = json.loads(text)["apps"]["alpha"]
     assert a["name"] == "Claude" and a["host"] == "claude.ai" and a["registered"] == 1759000000
@@ -238,8 +240,8 @@ def test_revoke_signs_out_one_app_and_keeps_the_others_and_a_later_reconnect(mcp
     assert c.post("/api/connections/apps/revoke", json={"client_id": "nope"}).status_code == 404
     assert c.post("/api/connections/apps/revoke", json={"client_id": "alpha"}).json() == {"requested": True}
     req = json.loads((mcp.state.parent / "mcp_revoke.json").read_text())["alpha"]
-    assert sorted(req["tokens"]) == sorted([a_at[-8:], a_rt[-8:]]) and stat.S_IMODE(
-        (mcp.state.parent / "mcp_revoke.json").stat().st_mode) == 0o600
+    assert sorted(req["tokens"]) == sorted([a_at[-8:], a_rt[-8:]])
+    assert_private(mcp.state.parent / "mcp_revoke.json")
     assert c.get("/api/connections/apps").json()["apps"][-1]["revoking"] is True, "asked, not applied yet"
     assert asyncio.run(p.load_access_token(a_at)) is None, "the next request of that app is refused"
     assert a_rt not in p.refresh_tokens
@@ -270,7 +272,12 @@ def test_the_tools_summary_follows_the_security_lists(cn):
     t = cn.c.tools_summary()
     assert t["exposed"] > 10
     assert set(t["asks"]) <= set(codec_config._HTTP_CONSENT_REQUIRED) and not set(t["asks"]) & set(t["blocked"])
-    assert "terminal" in t["blocked"] and "standing_rules" in t["blocked"]
+    assert "standing_rules" in t["blocked"]
+    if WINDOWS:  # no sandbox to run commands in yet: the skill is not there at all, so nothing can offer it
+        from codec_dispatch import registry
+        assert "terminal" not in registry.names()
+    else:
+        assert "terminal" in t["blocked"]
     assert cn.client.get("/api/connections/apps").json()["reported"] is False, "no mirror yet: the page says so"
 
 
@@ -290,8 +297,11 @@ def test_bridge_status_without_numbers_or_tokens(cn, monkeypatch):
     d = r.json()
     assert d["telegram"] == {"token": True, "running": "online", "allowed": 1, "alerts_chat": True, "can_test": True}
     im = d["imessage"]
-    assert im["running"] == "stopped" and im["enabled"] is True and im["allowed"] == 2 and im["can_test"] is True
-    assert im["recipients"] == ["+34" + "•" * 7 + "22"], "only valid handles, masked"
+    if WINDOWS:  # Messages is a Mac program
+        assert im["enabled"] is False and im["recipients"] == [] and im["can_test"] is False
+    else:
+        assert im["running"] == "stopped" and im["enabled"] is True and im["allowed"] == 2 and im["can_test"] is True
+        assert im["recipients"] == ["+34" + "•" * 7 + "22"], "only valid handles, masked"
     assert "SECRET" not in r.text and "600111" not in r.text
 
 
@@ -336,16 +346,22 @@ def test_the_test_message_goes_only_to_configured_recipients(cn, monkeypatch):
     c = cn.client
     assert c.get("/api/connections/bridges/test").status_code == 405, "only a click (POST) sends"
     assert c.post("/api/connections/bridges/test", json={"bridge": "telegram"}).json() == {"sent": True}
-    assert c.post("/api/connections/bridges/test", json={"bridge": "imessage", "to": 0}).json() == {"sent": True}
-    assert sent == [("tg", "999", cn.c.TEST_LINE), ("im", "+34600111222", cn.c.TEST_LINE)], "owner chat first"
+    if WINDOWS:  # Messages is a Mac program: every iMessage test is refused
+        assert c.post("/api/connections/bridges/test", json={"bridge": "imessage", "to": 0}).status_code == 409
+        assert sent == [("tg", "999", cn.c.TEST_LINE)], "owner chat first"
+    else:
+        assert c.post("/api/connections/bridges/test", json={"bridge": "imessage", "to": 0}).json() == {"sent": True}
+        assert sent == [("tg", "999", cn.c.TEST_LINE), ("im", "+34600111222", cn.c.TEST_LINE)], "owner chat first"
+    ok = len(sent)
     for bad in ({"bridge": "imessage", "to": 5}, {"bridge": "imessage", "to": "+15550000000"},
                 {"bridge": "imessage", "to": True}, {"bridge": "sms"}):
-        assert c.post("/api/connections/bridges/test", json=bad).status_code == 400, bad
-    assert len(sent) == 2
+        refused = 409 if WINDOWS and bad["bridge"] == "imessage" else 400
+        assert c.post("/api/connections/bridges/test", json=bad).status_code == refused, bad
+    assert len(sent) == ok
     monkeypatch.setattr(cn.c, "send_telegram", lambda *a: False)
     r = c.post("/api/connections/bridges/test", json={"bridge": "telegram"})
     assert r.status_code == 502 and r.json()["sent"] is False
-    assert _events(cn.audits).count("bridge_test_sent") == 3 and "600111" not in repr(cn.audits)
+    assert _events(cn.audits).count("bridge_test_sent") == ok + 1 and "600111" not in repr(cn.audits)
 
 
 def test_imessage_handle_and_text_are_arguments_not_script(cn, monkeypatch):
@@ -360,6 +376,10 @@ def test_imessage_handle_and_text_are_arguments_not_script(cn, monkeypatch):
 
 # ── macOS permissions ─────────────────────────────────────────────────────────
 
+_no_switches = not_on_windows("macOS's own permission switches; tests/test_win_service_callers.py checks that the list is empty there")
+
+
+@_no_switches
 def test_the_permission_list(cn, monkeypatch):
     import codec_doctor
     import routes.skills_page as sp
@@ -377,6 +397,7 @@ def test_the_permission_list(cn, monkeypatch):
     assert "cannot read their grants" in d["note"], "the bridge and voice grants are not the dashboard's (P-022)"
 
 
+@_no_switches
 def test_the_permission_list_reads_microphone_and_automation(cn, monkeypatch):
     """P-022: no fixed 'unknown' for the two macOS can answer without a prompt."""
     import codec_doctor
@@ -408,6 +429,8 @@ def test_the_doctor_routes_answer_json_and_a_zip(cn, monkeypatch):
     home = cn.tmp / "home"
     (home / ".codec").mkdir(parents=True)
     (home / ".codec" / "config.json.bak-1").write_text(json.dumps({"llm_api_key": "sk-" + "ant-" + "Q7" * 20}))
+    if WINDOWS:  # CODEC runs no model of its own there: the one it asks is the one in the settings
+        (home / ".codec" / "config.json").write_text(json.dumps({"llm_base_url": "http://localhost:11434/v1"}))
     p = cd.Paths(home=str(home), codec_dir=str(home / ".codec"), zshrc=str(home / ".zshrc"),
                  pm2_home=str(home / ".pm2"), app_logs=str(home / "logs"), repo=str(cn.tmp),
                  health_dir=str(home / "health"), messages_db=str(home / "chat.db"))

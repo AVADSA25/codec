@@ -22,6 +22,7 @@ if str(REPO) not in sys.path:
 
 import codec_config
 import codec_setup  # noqa: E402
+from platform_twins import WINDOWS  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -65,9 +66,8 @@ class _Handler(BaseHTTPRequestHandler):
         if _Handler.mode == "notchat":
             self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
             self.wfile.write(b'{"hello":"world"}'); return
-        self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers()
-        self.wfile.write(json.dumps(
-            {"choices": [{"message": {"role": "assistant", "content": "READY"}}]}).encode())
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        self.wfile.write(b'data: {"choices": [{"delta": {"content": "READY"}}]}\n\ndata: [DONE]\n\n')
 
     def log_message(self, *a):  # keep pytest output clean
         pass
@@ -132,7 +132,10 @@ def test_status_reflects_real_connectivity(cfg, server, monkeypatch, capsys):
 
 def test_provider_roundtrip_all_three(cfg, capsys):
     r = codec_setup.set_provider("local", model=codec_setup.BUNDLED_LOCAL_MODEL)
-    assert r["ok"] and _read(cfg)["llm_base_url"] == codec_setup.LOCAL_BASE_URL
+    if WINDOWS:    # CODEC runs no model of its own there
+        assert r["ok"] is False
+    else:
+        assert r["ok"] and _read(cfg)["llm_base_url"] == codec_setup.LOCAL_BASE_URL
 
     Path(cfg).write_text(json.dumps({"ava": {"license_key": "k", "proxy_url": "https://p.example"}}))
     r = codec_setup.set_provider("ava")
@@ -170,7 +173,7 @@ def test_test_call_is_honest(cfg, server, monkeypatch, capsys):
     # A local model that was never downloaded — the original failure exactly.
     codec_setup.set_provider("local", model="mlx-community/Never-Downloaded")
     r = codec_setup.verify()
-    assert r["ok"] is False and "not downloaded" in r["detail"].lower(), r
+    assert r["ok"] is False and ("reach" if WINDOWS else "not downloaded") in r["detail"].lower(), r
 
     # And a real success still reads as success.
     _Handler.mode = "ok"
@@ -202,6 +205,9 @@ def test_key_never_on_disk(cfg, monkeypatch, capsys):
     assert stored.get("key") == "lic-123", "AVA licence key never reached the chat's key slot"
 
     # And a local choice must clear it, so no cloud bearer is sent to the local server.
-    codec_setup.set_provider("local", model="x")
+    if WINDOWS:
+        codec_setup.set_provider("custom", base_url="http://localhost:11434/v1", model="x")
+    else:
+        codec_setup.set_provider("local", model="x")
     assert stored.get("key") == "", "stale cloud key left in place for the local server"
     print("UNLAZY-G5-PASS")

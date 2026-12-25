@@ -8,15 +8,19 @@ from __future__ import annotations
 
 import os
 import socket
+import subprocess
 import threading
 import time
 from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows, windows_only
+
 import codec_vibe_agent_cmd as cmd
 
 needs_sandbox = pytest.mark.skipif(not cmd.available(), reason="macOS sandbox-exec is not available here")
+off_windows = not_on_windows("the text of a macOS sandbox profile; running commands is off on Windows until stage 3")
 HOME = os.path.realpath(os.path.expanduser("~"))
 
 
@@ -26,6 +30,7 @@ def prof(network=False, project="/work/vibe/proj-abc123", root="/work/vibe", hom
     return cmd.profile(project, root, home, temp, network)
 
 
+@off_windows
 def test_the_profile_reads_the_system_and_this_project_but_not_the_rest_of_the_home_folder():
     p = prof()
     assert "(deny default)" in p and '(import "bsd.sb")' in p
@@ -37,6 +42,7 @@ def test_the_profile_reads_the_system_and_this_project_but_not_the_rest_of_the_h
         assert secret in p[p.index("(deny file-read*\n    (subpath"):p.index("(allow file-read-metadata")], secret
 
 
+@off_windows
 def test_the_profile_writes_only_in_the_project_and_the_commands_own_temp_folder():
     p = prof()
     block = p[p.index("(allow file-write*"):p.index("(deny file-write*")]
@@ -255,6 +261,21 @@ def test_the_runner_refuses_without_the_sandbox(monkeypatch, tmp_path):
     monkeypatch.setattr(cmd, "available", lambda: False)
     with pytest.raises(cmd.Refused):
         cmd.run(tmp_path, tmp_path, "echo hi")
+
+
+@windows_only
+def test_on_windows_every_command_is_refused_and_nothing_starts(monkeypatch, tmp_path):
+    assert cmd.available() is False
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("nothing may start"))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("nothing may start"))
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "keep.txt").write_text("x")
+    for command in ("echo hi", "rm -rf .", "del /s /q *", "powershell -c Remove-Item * -Recurse"):
+        for how in ({}, {"network": True}, {"attached": True}, {"spill": str(tmp_path / "out.txt")}):
+            with pytest.raises(cmd.Refused, match="no command was run"):
+                cmd.run(proj, tmp_path, command, **how)
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["keep.txt", "proj"]
 
 
 # ── owner decision D-23: narrower reads in ~/.local, git's hooks and config closed, folders the agent may not

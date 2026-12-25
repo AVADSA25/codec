@@ -7,6 +7,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -79,6 +80,7 @@ def test_needs_login_never_runs_up(monkeypatch):
     assert calls == ["status"]
 
 
+@not_on_windows("another program path and other words there; tests/test_win_skills.py has the twin")
 def test_app_not_running_is_launched_first(monkeypatch):
     mod = _load()
     calls = _fake(monkeypatch, mod, [None, STOPPED, RUNNING])
@@ -86,6 +88,7 @@ def test_app_not_running_is_launched_first(monkeypatch):
     assert calls == ["status", "open", "status", "up", "status"]
 
 
+@not_on_windows("another program path and other words there; tests/test_win_skills.py has the twin")
 def test_missing_cli_says_not_installed(monkeypatch):
     mod = _load()
     monkeypatch.setattr(mod, "_cli", lambda: None)

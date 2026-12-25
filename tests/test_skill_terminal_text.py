@@ -13,7 +13,6 @@ import importlib.util
 import os
 import shlex
 import shutil
-import stat
 import subprocess
 import sys
 import time
@@ -25,9 +24,13 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 import codec_llm  # noqa: E402
+import codec_portable  # noqa: E402
 import codec_terminal_text  # noqa: E402
+from platform_twins import WINDOWS, assert_private, not_on_windows  # noqa: E402
 
 SIZES = [0, 10 * 1024]
+_no_window = not_on_windows(
+    "no Terminal window there: test_on_windows_outside_text_is_only_returned checks these skills")
 
 
 def _load(name):
@@ -145,14 +148,15 @@ def _shown(fake):
     assert len(folders) == 1, folders
     folder = folders[0]
     path = folder / codec_terminal_text.FILENAME
-    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
-    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert_private(folder, 0o700)
+    assert_private(path)
     return _tokens(cmd), str(folder), str(path)
 
 
 # ── network_info: the result is returned, nothing is shown ─────────────────
 
 
+@_no_window
 @pytest.mark.parametrize("size", SIZES)
 def test_network_info_puts_no_outside_text_in_a_command(fake, monkeypatch, tmp_path, size):
     mod = _load("network_info")
@@ -184,6 +188,7 @@ def test_network_info_puts_no_outside_text_in_a_command(fake, monkeypatch, tmp_p
 # ── translate: the body goes in the private file ───────────────────────────
 
 
+@_no_window
 @pytest.mark.parametrize("size", SIZES)
 def test_translate_shows_outside_text_only_through_the_private_file(fake, monkeypatch, tmp_path, size):
     mod = _load("translate")
@@ -212,6 +217,7 @@ def test_translate_shows_outside_text_only_through_the_private_file(fake, monkey
 # ── file_search: the request and the paths go in the private file ─────────
 
 
+@_no_window
 @pytest.mark.parametrize("size", SIZES)
 def test_file_search_shows_outside_text_only_through_the_private_file(fake, tmp_path, size):
     mod = _load("file_search")
@@ -259,6 +265,7 @@ def test_remote_callers_get_the_text_and_no_window(fake, monkeypatch, tmp_path, 
     assert list(fake.root.iterdir()) == []
 
 
+@_no_window
 @pytest.mark.parametrize("name", ["translate", "file_search"])
 def test_a_failed_osascript_start_leaves_no_file(fake, monkeypatch, tmp_path, name):
     def no_osascript(argv, *a, **kw):
@@ -285,6 +292,53 @@ def test_the_terminal_script_compiles(fake, monkeypatch, tmp_path, name):
     assert r.returncode == 0, r.stderr
 
 
+# ── Windows: the text is the answer, no window and no program ──────────────
+
+
+def test_on_windows_outside_text_is_only_returned(fake, monkeypatch, tmp_path):
+    """The Windows side of the three tests above. It runs on every system: only codec_portable.WINDOWS is set."""
+    import codec_config
+    import codec_win
+    import codec_winpaths
+    monkeypatch.setattr(codec_portable, "WINDOWS", True)
+    if not WINDOWS:  # the rest of is_link asks for what only Windows' lstat has
+        monkeypatch.setattr(codec_portable, "is_link", os.path.islink)
+    config = tmp_path / "config.json"
+    config.write_text('{"llm_base_url": "http://model.test/v1", "llm_model": "m"}')
+    monkeypatch.setattr(codec_config, "CONFIG_PATH", str(config))
+    monkeypatch.setattr(os, "startfile", lambda *a: fake.calls.append(("startfile", a, {})), raising=False)
+    monkeypatch.chdir(tmp_path)  # where a run `touch PWNED_A` would show
+    hostile, long = _hostile(tmp_path), _hostile(tmp_path, SIZES[1])
+
+    net = _load("network_info")
+    monkeypatch.setattr(net, "_own_ipv4", lambda: "192.168.1.5")
+    monkeypatch.setattr(codec_win, "wifi_name", lambda: hostile)
+
+    class _Reply:
+        text = long
+
+    monkeypatch.setattr(net.requests, "get", lambda *a, **k: _Reply())
+    assert net.run("my ip") == f"Local IP: 192.168.1.5\nPublic IP: {long}\nWiFi: {hostile}"
+
+    native = long.replace("\n", " ")
+    monkeypatch.setattr(codec_llm, "call", lambda *a, **k: f"{native}\nS01 $(roman)\nS01 `literal`")
+    assert _load("translate").run(f"translate {hostile} to japanese") == "\n".join(
+        [f"  {hostile}  →  Japanese", "", f"  {native}", "  Pronunciation: S01 $(roman)", "  Literal: S01 `literal`"])
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    named = docs / "S01 it's $(touch PWNED_A) `touch PWNED_B` & PWNED_C;.txt"  # a file name Windows allows
+    named.write_text("x")
+    monkeypatch.setattr(codec_winpaths, "known_folder", lambda name: str(docs))
+    monkeypatch.setattr(os.path, "expanduser", lambda p: str(tmp_path / "home"))  # it also looks in ~/Projects
+    search = _load("file_search")
+    assert str(named) in search.run("find file S01")
+    assert search.run(f"find file {hostile}").startswith("No files found matching")
+
+    assert fake.calls == [] and list(fake.root.iterdir()) == []
+    _nothing_ran(tmp_path)
+
+
 # ── codec_terminal_text ────────────────────────────────────────────────────
 
 
@@ -292,8 +346,8 @@ def test_write_private_makes_a_private_file_with_clean_text(tmp_path, monkeypatc
     monkeypatch.setattr(codec_terminal_text, "ROOT", str(tmp_path))
     folder, path = codec_terminal_text.write_private("a\x1b[31mb\rc\x00d\x7fe\x9bf\tg\nh ü", "\x1b[0mH\n", "F")
     assert Path(folder).parent == tmp_path and Path(folder).name.startswith("codec_show_")
-    assert stat.S_IMODE(os.stat(folder).st_mode) == 0o700
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert_private(folder, 0o700)
+    assert_private(path)
     assert Path(path).read_text(encoding="utf-8") == "\x1b[0mH\na?[31mb?c?d?e?f\tg\nh üF"
     codec_terminal_text.remove(folder)
     assert not os.path.lexists(folder)
@@ -318,7 +372,8 @@ def test_sweep_deletes_only_old_one_file_folders_of_this_user(tmp_path, monkeypa
     other = folder("someone_else_old")
     target = folder("target_old")
     (tmp_path / "codec_show_link").symlink_to(target)
-    os.utime(tmp_path / "codec_show_link", (old, old), follow_symlinks=False)
+    if os.utime in os.supports_follow_symlinks:  # Windows cannot set a link's own time: see the last sweep
+        os.utime(tmp_path / "codec_show_link", (old, old), follow_symlinks=False)
 
     folder_new, _ = codec_terminal_text.write_private("hello")  # sweeps first
     assert not leftover.exists()
@@ -326,3 +381,7 @@ def test_sweep_deletes_only_old_one_file_folders_of_this_user(tmp_path, monkeypa
         assert kept.is_dir()
     assert (target / "text.txt").exists() and (tmp_path / "codec_show_link").is_symlink()
     assert codec_terminal_text.sweep() == 0
+    # Later everything here is old, the link too: only the two real folders go.
+    assert codec_terminal_text.sweep(now=time.time() + codec_terminal_text.LEFTOVER_SECONDS + 60) == 2
+    assert not young.exists() and not Path(folder_new).exists()
+    assert (target / "text.txt").exists() and (tmp_path / "codec_show_link").is_symlink()

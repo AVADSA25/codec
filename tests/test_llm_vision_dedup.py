@@ -145,7 +145,7 @@ def test_describe_sync_gemini_first(monkeypatch):
     captured = {}
 
     def fake_post(url, json=None, headers=None, timeout=None):
-        captured["url"] = url
+        captured.update(url=url, headers=headers)
         # Gemini response shape
         return _Resp(200, {"candidates": [{"content": {"parts": [{"text": "a chart"}]}}]})
 
@@ -154,6 +154,8 @@ def test_describe_sync_gemini_first(monkeypatch):
     out = codec_vision.describe_sync("b64", "what is this?", mime="image/png")
     assert out == "a chart"
     assert "generativelanguage.googleapis.com" in captured["url"]
+    # A connection error quotes the address, and the error is logged: the key goes in a header.
+    assert "gemkey" not in captured["url"] and captured["headers"]["x-goog-api-key"] == "gemkey"
 
 
 def test_describe_sync_falls_back_to_local(monkeypatch):

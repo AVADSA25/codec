@@ -4,6 +4,7 @@ A scripted model stands in for the real one (tests/vibe_agent_fakes.py): no GPU,
 """
 from __future__ import annotations
 
+import bisect
 import itertools
 import json
 import os
@@ -11,9 +12,11 @@ import threading
 
 import pytest
 
+import codec_cloud_models
 import codec_llm
 import codec_vibe_agent as va
 import codec_vibe_projects as vp
+from platform_twins import assert_private
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     SITE, ScriptedModel, agent_env, audits, blocker, cfg, end_of, kinds, make_project, run_script, scripted, thread_clock,
     wait_finished, wait_for,
@@ -111,7 +114,7 @@ def test_the_run_log_survives_a_restart_and_a_log_without_an_end_is_interrupted(
     log = vp.project_dir(pid) / ".vibe" / "runs" / f"{run_id}.jsonl"
     lines = [json.loads(x) for x in log.read_text().splitlines()]
     assert all(e["type"] != "text" for e in lines) and lines[-1]["type"] == "end"
-    assert oct(log.stat().st_mode & 0o777) == "0o600"
+    assert_private(log)
     va._RUNS.clear()                                                    # as after a dashboard restart
     again = va.get_run(pid, run_id)
     assert again["status"] == "done" and again["finished"] and [e["type"] for e in again["events"]] == kinds(view)
@@ -490,7 +493,7 @@ def test_messages_alternate_have_content_and_end_with_the_map(scripted):
     assert "GOAL\nFix the heading" in first[1]["content"]
     assert "run_check" not in first[0]["content"] and "@@ edit_file" in first[0]["content"]
     assert "[RESULT 1 list_files" in model.calls[1][-1]["content"]
-    assert model.kwargs[0]["base_url"] == "http://localhost:8083/v1"
+    assert model.kwargs[0]["base_url"] == codec_cloud_models.DEFAULT_LOCAL_BASE_URL
     assert model.kwargs[0]["max_tokens"] == 3000 and model.kwargs[0]["enable_thinking"] is False
 
 
@@ -585,13 +588,16 @@ def tightest_cap(monkeypatch, cfg, by_step=24):
         cap = _CAP[by_step]
         view, model, _ = run_long(monkeypatch, cfg, cap, False)
         return cap, view, model
-    for cap in range(9000, 1999, -100):
-        view, model, _ = run_long(monkeypatch, cfg, cap, False)
-        end = end_of(view)
-        if (end["status"], end["report"]) == ("limit", TOO_BIG) and end["steps"] <= by_step:
-            _CAP[by_step] = cap
-            return cap, view, model
-    raise AssertionError("no cap from 9000 down to 2000 ends the long script at the context limit")
+    caps, runs = range(9000, 1999, -100), {}
+
+    def ends_in_time(cap):
+        runs[cap] = run_long(monkeypatch, cfg, cap, False)[:2]
+        end = end_of(runs[cap][0])
+        return (end["status"], end["report"]) == ("limit", TOO_BIG) and end["steps"] <= by_step
+    at = bisect.bisect_left(caps, True, key=ends_in_time)      # a smaller cap ends the run sooner
+    assert at < len(caps), "no cap from 9000 down to 2000 ends the long script at the context limit"
+    _CAP[by_step] = caps[at]
+    return caps[at], *runs[caps[at]]
 
 
 def test_with_compaction_off_a_long_run_ends_at_the_context_limit_and_with_it_on_the_same_run_finishes(monkeypatch, cfg, audits):

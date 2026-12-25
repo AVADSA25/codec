@@ -15,6 +15,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 SHELL = (REPO / "static" / "codec-shell.js").read_text(encoding="utf-8")
@@ -45,6 +46,7 @@ def _post(client, data=WEBM, ctype="audio/webm;codecs=opus", name="dictation.web
     return client.post("/api/transcribe", files={"file": (name, data, ctype)})
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_forwards_the_audio_with_the_model_and_no_language(api):
     client, seen, _ = api
     r = _post(client)
@@ -56,12 +58,14 @@ def test_forwards_the_audio_with_the_model_and_no_language(api):
     assert b'name="language"' not in body, "no language: the server can detect it"
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_safari_recordings_keep_their_container(api):
     client, seen, _ = api
     assert _post(client, ctype="audio/mp4", name="dictation.m4a").status_code == 200
     assert b'filename="dictation.m4a"' in seen[0].content
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_oversized_and_non_audio_uploads_never_reach_whisper(api):
     client, seen, _ = api
     import routes.transcribe as rt
@@ -72,6 +76,7 @@ def test_oversized_and_non_audio_uploads_never_reach_whisper(api):
     assert seen == []
 
 
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_whisper_failures_become_clear_errors(api):
     client, _, reply = api
     reply.update(status=500, json={"detail": "boom"})
@@ -92,6 +97,7 @@ def test_whisper_failures_become_clear_errors(api):
     ("Bonjour, peux-tu résumer mes emails d'aujourd'hui ?", None),
     ("Weather in Marbella", None),
 ])
+@not_on_windows("no speech there yet; tests/test_win_words.py has the twin")
 def test_silence_artefacts_are_dropped_and_speech_kept(api, text, reason):
     client, _, reply = api
     reply.update(status=200, json={"text": text})

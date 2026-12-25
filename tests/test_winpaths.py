@@ -102,6 +102,12 @@ def test_on_the_mac_expand_is_expanduser():
     assert w.known_folder("Documents") == os.path.expanduser("~/Documents")
 
 
+@pytest.mark.parametrize("path", ["~/Document\u017f/a.txt", "~/De\u017fktop/a", "~/Download\u017f"])
+def test_a_look_alike_of_a_known_folder_is_a_plain_name(monkeypatch, path):
+    monkeypatch.setattr(w.codec_portable, "WINDOWS", True)          # the long s: casefold() makes an s of it
+    assert w.expand(path) == os.path.expanduser(path)
+
+
 @pytest.mark.skipif(not WINDOWS, reason="Windows' own folders")
 def test_documents_are_asked_from_windows():
     ask = "[Environment]::GetFolderPath('MyDocuments'); [Environment]::GetFolderPath('Desktop'); [Environment]::GetFolderPath('Startup')"

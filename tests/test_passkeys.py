@@ -8,12 +8,11 @@ a Bearer token and a request without a session.
 from __future__ import annotations
 
 import json
-import os
-import stat
 
 import pytest
 
 from outside_fakes import ORIGIN, RP_ID, UP, UV, SoftKey, ask, outside, sign_in_passkey, write_body  # noqa: F401
+from platform_twins import assert_private
 
 
 def _challenge(o, aid):
@@ -76,7 +75,7 @@ def test_register_stores_the_key_0600_and_pushes(outside, alg):
     cid = sign_in_passkey(outside, key)
     assert cid == key.id
     import codec_passkeys
-    assert stat.S_IMODE(os.stat(codec_passkeys.STORE_PATH).st_mode) == 0o600
+    assert_private(codec_passkeys.STORE_PATH)
     listed = outside.owner.get("/api/passkeys").json()
     assert listed["rp_id"] == RP_ID
     assert [(p["id"], p["name"], p["origin"]) for p in listed["passkeys"]] == [(key.id, "Phone", ORIGIN)]

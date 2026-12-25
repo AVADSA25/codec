@@ -27,11 +27,14 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows, windows_only
+
 REPO = Path(__file__).resolve().parents[1]
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 needs_sandbox = pytest.mark.skipif(
     sys.platform != "darwin" or not os.path.exists(SANDBOX_EXEC),
     reason="macOS sandbox-exec is not available here")
+off_windows = not_on_windows("the crew shell and its macOS sandbox profile: off until stage 3")
 
 
 def _this_checkout(name, monkeypatch):
@@ -86,6 +89,7 @@ def asks(monkeypatch):
 
 # ── the profile builder ──
 
+@off_windows
 def test_the_default_profile_is_python_execs_and_the_shell_one_adds_bin_and_drops_var_folders(wt, tmp_path):
     sb = wt["codec_sandbox"]
     plain = Path(sb._write_sandbox_profile(home=str(tmp_path / "h"), profile_path=str(tmp_path / "a.sb"),
@@ -108,6 +112,7 @@ def test_the_default_profile_is_python_execs_and_the_shell_one_adds_bin_and_drop
     assert (tmp_path / "o").is_dir()
 
 
+@off_windows
 def test_a_quote_in_a_folder_name_cannot_add_rules(wt, tmp_path):
     sb = wt["codec_sandbox"]
     evil = str(tmp_path / 'o")(allow file-write* (subpath "/')
@@ -116,7 +121,7 @@ def test_a_quote_in_a_folder_name_cannot_add_rules(wt, tmp_path):
     assert '\\"' in p and '(subpath "/"))' not in p.replace('\\"', "")
 
 
-# ── the tool's decisions (run everywhere; the sandbox run is stubbed) ──
+# ── the tool's decisions (the sandbox run is stubbed; Windows has one answer, see on_windows below) ──
 
 @pytest.fixture
 def ran(wt, monkeypatch, tmp_path):
@@ -138,6 +143,7 @@ def _call(ag, tmp_path, cmd):
                              profile_dir=str(tmp_path / "prof"))
 
 
+@off_windows
 def test_without_sandbox_exec_the_shell_refuses_and_runs_nothing(wt, monkeypatch, audit_log, asks, tmp_path):
     ag = wt["codec_agents"]
     monkeypatch.setattr(ag, "_shell_sandbox_available", lambda: False)
@@ -153,6 +159,24 @@ def test_without_sandbox_exec_the_shell_refuses_and_runs_nothing(wt, monkeypatch
     assert "secret-command-text" not in audit_log.read_text()
 
 
+@windows_only
+def test_on_windows_the_shell_starts_nothing_and_asks_nobody(wt, monkeypatch, audit_log, asks, tmp_path):
+    asks["answer"] = "codec"        # an owner who would say yes changes nothing
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("nothing may start"))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("nothing may start"))
+    commands = ["echo secret-command-text", "rm -rf ./secret-command-text", "del /s /q secret-command-text",
+                "rm -rf ./build" + " " * 190 + "; echo secret-command-text"]
+    for cmd in commands:
+        out = _call(wt["codec_agents"], tmp_path, cmd)
+        assert "not available on Windows" in out and "secret-command-text" not in out
+    assert _call(wt["codec_agents"], tmp_path, "   ").startswith("BLOCKED")
+    assert asks["calls"] == [] and not (tmp_path / "out").exists() and not (tmp_path / "prof").exists()
+    assert [(r["event"], r["extra"]["cmd_chars"]) for r in _records(audit_log)] == [
+        ("shell_blocked", len(c)) for c in [*commands, ""]]
+    assert "secret-command-text" not in audit_log.read_text()
+
+
+@off_windows
 def test_an_ordinary_command_runs_in_the_sandbox_without_asking(wt, ran, asks, audit_log, tmp_path):
     out = _call(wt["codec_agents"], tmp_path, "ls -la")
     assert out == "ran\n" and asks["calls"] == []
@@ -161,6 +185,7 @@ def test_an_ordinary_command_runs_in_the_sandbox_without_asking(wt, ran, asks, a
     assert _records(audit_log) == []
 
 
+@off_windows
 def test_a_flagged_command_asks_through_codec_consent_and_a_decline_runs_nothing(wt, ran, asks, audit_log, tmp_path):
     cmd = "rm -rf ./build-secret-dir"
     out = _call(wt["codec_agents"], tmp_path, cmd)
@@ -175,6 +200,7 @@ def test_a_flagged_command_asks_through_codec_consent_and_a_decline_runs_nothing
     assert "build-secret-dir" not in audit_log.read_text()
 
 
+@off_windows
 def test_a_flagged_command_the_owner_allows_runs_in_the_sandbox(wt, ran, asks, audit_log, tmp_path):
     asks["answer"] = "codec"
     out = _call(wt["codec_agents"], tmp_path, "rm -rf ./build")
@@ -183,6 +209,7 @@ def test_a_flagged_command_the_owner_allows_runs_in_the_sandbox(wt, ran, asks, a
     assert [(r["event"], r["extra"]["decision"]) for r in recs] == [("local_consent_decision", "allowed")]
 
 
+@off_windows
 def test_with_the_consent_gate_off_a_flagged_command_is_blocked_as_before(wt, ran, asks, audit_log, tmp_path, monkeypatch):
     monkeypatch.setenv("CONSENT_GATE_ENABLED", "false")
     out = _call(wt["codec_agents"], tmp_path, "rm -rf ./build")
@@ -191,6 +218,7 @@ def test_with_the_consent_gate_off_a_flagged_command_is_blocked_as_before(wt, ra
     assert rec["event"] == "shell_blocked" and rec["extra"]["reason"] == "consent_gate_off"
 
 
+@off_windows
 def test_a_flagged_command_too_long_for_the_approval_card_is_refused(wt, ran, asks, audit_log, tmp_path):
     cmd = "rm -rf ./build" + " " * 190 + "; echo hidden-tail"
     out = _call(wt["codec_agents"], tmp_path, cmd)
@@ -200,6 +228,7 @@ def test_a_flagged_command_too_long_for_the_approval_card_is_refused(wt, ran, as
     assert "hidden-tail" not in audit_log.read_text()
 
 
+@off_windows
 def test_an_empty_command_and_a_broken_sandbox_setup_are_refused_with_one_line_each(wt, ran, audit_log, tmp_path, monkeypatch):
     ag = wt["codec_agents"]
     assert _call(ag, tmp_path, "   ").startswith("BLOCKED")

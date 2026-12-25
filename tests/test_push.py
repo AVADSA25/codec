@@ -27,6 +27,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import WINDOWS, assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 FCM = "https://fcm.googleapis.com/fcm/send/"
@@ -168,7 +169,7 @@ def test_devices_are_validated_labelled_and_stored_owner_only(push):
     state = p.read_state()
     assert len(state["devices"]) == 1 and state["devices"][0]["label"] == "iPhone Safari"
     assert p.public_devices()[0]["id"] == dev_id and "endpoint" not in p.public_devices()[0]
-    assert (p.STATE_PATH.stat().st_mode & 0o777) == 0o600
+    assert_private(p.STATE_PATH)
     for _ in range(12):
         p.add_device(_device()[0])
     assert len(p.read_state()["devices"]) == p.MAX_DEVICES
@@ -183,7 +184,8 @@ def test_the_encrypted_body_is_exactly_the_fixed_line(push):
         push.posts.clear()
         p.send(kind)
         (endpoint, data, headers), = push.posts
-        assert json.loads(_decrypt(data, key, auth)) == {"kind": kind, "title": title, "body": body, "url": url}
+        said = body.replace("your Mac", "your PC") if WINDOWS else body
+        assert json.loads(_decrypt(data, key, auth)) == {"kind": kind, "title": title, "body": said, "url": url}
         assert headers["Content-Encoding"] == "aes128gcm" and headers["TTL"] == str(ttl)
         assert headers["Urgency"] == urgency and headers["Topic"] == "codec-" + kind.replace("_", "-")
         assert headers["Authorization"].startswith("vapid t=")
