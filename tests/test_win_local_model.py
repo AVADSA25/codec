@@ -36,6 +36,12 @@ def pc(tmp_path, monkeypatch):
     monkeypatch.setattr(codec_win, "memory", lambda: (6 * GB, 16 * GB - 300 * 1024 ** 2))
     monkeypatch.setattr(speech, "runtime_missing", lambda: "")
     monkeypatch.setattr(llm, "FOLDER", str(tmp_path / "llm"))
+    listed = json.loads(Path(llm.LIST).read_text(encoding="utf-8"))
+    for e in listed["files"]:
+        e["size"] = min(e["size"], 2000)             # Windows writes every byte of a large empty file
+    small = tmp_path / "llm.json"
+    small.write_text(json.dumps(listed), encoding="utf-8")
+    monkeypatch.setattr(llm, "LIST", str(small))
     monkeypatch.setattr(codec_setup, "_store_key", lambda key: "")
     monkeypatch.setattr(codec_setup, "_DL", {"state": "idle"})
     monkeypatch.setattr(codec_models, "restart_for_switch", lambda: (False, "test"))
@@ -49,8 +55,7 @@ def _put_files():
             target.mkdir(parents=True)
             (target / "llama-server.exe").write_bytes(b"x")
         else:
-            with open(target, "wb") as f:
-                f.truncate(e["size"])                # a hole, not 3 GB
+            target.write_bytes(bytes(e["size"]))
 
 
 def test_every_file_is_pinned_to_one_published_version(monkeypatch):
@@ -182,3 +187,13 @@ def test_the_service_runs_only_when_the_model_was_chosen(pc, monkeypatch, capsys
         assert started == [(llm.command(), llm.FOLDER)] and "ended with code 3" in capsys.readouterr().out
         monkeypatch.setattr(codec_win, "memory", lambda: (4 * GB, 8 * GB))
         assert server.main() == 0 and len(started) == 1
+
+
+def test_the_chat_sends_less_to_the_small_model_unless_the_owner_set_a_number(pc, monkeypatch):
+    from routes.chat import CHAT_PROMPT_TOKEN_BUDGET, _prompt_token_budget
+    own = {"llm_base_url": "http://127.0.0.1:8083/v1"}
+    assert _prompt_token_budget(own) == llm.PROMPT_TOKENS
+    assert _prompt_token_budget({**own, "chat_prompt_token_budget": 9000}) == 9000
+    assert _prompt_token_budget({"llm_base_url": "https://cloud.example/v1"}) == CHAT_PROMPT_TOKEN_BUDGET
+    monkeypatch.setattr(codec_portable, "WINDOWS", False)
+    assert _prompt_token_budget(own) == CHAT_PROMPT_TOKEN_BUDGET
