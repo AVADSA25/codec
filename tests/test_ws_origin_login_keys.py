@@ -83,6 +83,7 @@ def test_pin_hash_refused_for_every_caller(cfg_client, headers):
 
 @pytest.mark.parametrize("key,value", [
     ("auth_enabled", False), ("auth_session_hours", 720), ("dashboard_token", "tok_new_value"),
+    ("auth_passkey_login", False),
 ])
 def test_login_keys_refused_remotely(cfg_client, key, value):
     client, path = cfg_client
@@ -92,7 +93,7 @@ def test_login_keys_refused_remotely(cfg_client, key, value):
     assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize("key,value", [("auth_enabled", False), ("auth_session_hours", 48)])
+@pytest.mark.parametrize("key,value", [("auth_enabled", False), ("auth_session_hours", 48), ("auth_passkey_login", False)])
 def test_login_keys_still_change_from_this_mac(cfg_client, key, value):
     client, path = cfg_client
     r = client.put("/api/config", json={"auth": {key: value}})

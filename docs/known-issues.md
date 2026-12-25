@@ -4,6 +4,15 @@ Intentionally-deferred bugs and test failures with documented status, so we don'
 
 ---
 
+## Login page: "Unlock with PIN" is hard to read in the dark theme (found 2026-12-25)
+
+| field | value |
+|---|---|
+| **where** | `codec_auth.html`, `#pinBtn` (inline `background:var(--border-hover)` with the button's `--on-accent` text) |
+| **what's wrong** | In the dark theme the label is near-black on dark grey. The light theme is pale too. The button works. |
+| **status** | Deferred: it was there before passkey login and was not part of that task. |
+| **revisit when** | Next change to the login page. Use `color:var(--text)` on the secondary button and check both themes. |
+
 ## Model server: every restart fails with "Unable to load kernel" after a logout (found 2026-11-17)
 
 | field | value |
