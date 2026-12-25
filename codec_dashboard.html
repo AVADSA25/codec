@@ -694,7 +694,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 </style>
 </head>
 <body>
-<script src="/static/codec-shell.js?v=58b51ecb" data-page="home" data-title="Today" data-status></script>
+<script src="/static/codec-shell.js?v=cfed7206" data-page="home" data-title="Today" data-status></script>
 
 <!-- ── Connect your AI (first run) ─────────────────────────────────────────
      Shown until CODEC has a VERIFIED brain. A fresh paid install had no way
@@ -921,11 +921,11 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
       </div>
     </div>
 
-    <!-- Security (docs/GATE-HANDSHAKE-DESIGN.md section 3): the passkeys that approve website actions; static/outside-settings.js -->
+    <!-- Security (docs/PASSKEY-LOGIN-DESIGN.md, docs/GATE-HANDSHAKE-DESIGN.md section 3): the passkeys that log in and approve website actions; static/outside-settings.js -->
     <div class="panel" id="panel-security">
       <section class="conn-sec" aria-labelledby="pkH">
         <h2 class="mcp-intro-title" id="pkH">Passkeys</h2>
-        <p class="mcp-intro-sub">When a program such as Gate asks to post, comment or send on a website, you approve it with a passkey: the fingerprint on your phone, or Touch ID in Chrome at the Mac. Each address has its own passkeys, so add one on the phone and one at localhost on the Mac. Adding or removing one sends a notice to your devices.</p>
+        <p class="mcp-intro-sub">A passkey is this device's own fingerprint or face check. It does two things: it logs you in to CODEC on this device, and it approves a website action when a program such as Gate asks. Each address has its own passkeys. Adding or removing one sends a notice to your devices.</p>
         <p class="mcp-intro-sub" id="pkWhere"></p>
         <div id="pkList" class="mcp-list"><div class="refreshing">Loading...</div></div>
         <div class="mcp-state"><button type="button" class="mcp-btn mcp-btn-primary" id="pkAdd">Add a passkey on this device</button></div>
@@ -1306,7 +1306,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 <script src="/static/vendor/purify.min.js"></script>
 <script src="/static/vendor/highlight.min.js"></script>
 <script src="/static/codec-md.js?v=44d1a451"></script>
-<script src="/static/outside-settings.js?v=e6667790"></script>
+<script src="/static/outside-settings.js?v=6399fc15"></script>
 <script>
 /* Safe storage accessors — use these, never localStorage/sessionStorage directly.
 
@@ -3733,6 +3733,7 @@ var SETTINGS_SCHEMA = [
   { title: 'Authentication', sec: 'auth', put: 'Authentication', fields: [
     { k: 'auth_enabled', label: 'Require login', help: 'Ask for Touch ID or your PIN before the dashboard opens.', c: 'switch' },
     { k: 'auth_session_hours', label: 'Stay signed in for', help: 'How long a login lasts before CODEC asks again.', c: 'number', min: 1, max: 720, unit: 'hours' },
+    { k: 'auth_passkey_login', label: 'Log in with a passkey', help: 'Offer this device\'s own fingerprint or face check on the login page. Add devices under Security.', c: 'switch' },
     { k: 'dashboard_token', label: 'Dashboard token', help: 'A secret for scripts that call the dashboard. Kept in the Keychain; shown masked.', c: 'password' } ] },
   { title: 'Shift report', sec: 'shift_report', put: 'shift_report', fields: [
     { k: 'enabled', label: 'End-of-day report', help: 'A summary of what CODEC did, what got stuck and what is waiting for you.', c: 'switch' },

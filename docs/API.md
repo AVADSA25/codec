@@ -326,13 +326,19 @@ Generate speech audio from text.
 ## Authentication
 
 ### GET /api/auth/check
-Check available auth methods (Touch ID, PIN, TOTP).
+Check available auth methods (Touch ID, PIN, TOTP, passkey).
 
 ### POST /api/auth/verify
 Trigger Touch ID biometric verification.
 
 ### POST /api/auth/pin
 Verify PIN code.
+
+### POST /api/auth/passkey/begin
+Start a passkey login: `{challenge, rp_id, allow_credentials: [], timeout_ms, user_verification}`. No body. 404 when `auth_passkey_login` is off, 429 after 20 requests in 10 minutes.
+
+### POST /api/auth/passkey/finish
+Check the passkey's answer (`{credential_id, client_data_json, authenticator_data, signature}`) and set the session cookie. Every refusal is the same 403.
 
 ### POST /api/auth/totp/setup
 Generate TOTP secret and QR code for 2FA setup.

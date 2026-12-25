@@ -41,6 +41,7 @@
         @supports (height: 100dvh) { body { height: 100dvh; } }
         .auth-container {
             text-align: center; max-width: 360px; width: 100%; padding: 32px;
+            margin: auto;  /* a page taller than the screen starts at its top instead of losing it */
         }
         .logo { width: 68px; height: 68px; margin: 0 auto 16px; filter: drop-shadow(0 0 18px rgba(217,119,87,0.35)); }
         .title { font-family: var(--mono); font-size: var(--fs-24); font-weight: 700; color: var(--text); letter-spacing: 2px; margin-bottom: 6px; }
@@ -136,6 +137,11 @@
         <div class="title">CODEC</div>
         <div class="subtitle">Authentication required</div>
 
+        <!-- Passkey section (docs/PASSKEY-LOGIN-DESIGN.md): this device's own sensor. Hidden until setupPasskey() says it can work -->
+        <div id="passkeySection" style="display:none">
+            <button class="auth-btn" id="passkeyBtn" type="button" onclick="passkeyLogin()"><svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 10a2 2 0 0 1 2 2c0 2.5-.4 4.6-1 6.5"/><path d="M8.5 12a3.5 3.5 0 0 1 7 0c0 3-.6 5.6-1.6 7.8"/><path d="M5 12a7 7 0 0 1 14 0c0 1.6-.2 3.2-.6 4.7"/><path d="M12 5a7 7 0 0 0-5 2"/></svg> Log in with a passkey</button>
+        </div>
+
         <!-- Touch ID section -->
         <div id="touchidSection" class="mac-only">
             <div class="fingerprint-ring" id="fpRing" onclick="authenticate()" aria-hidden="true">
@@ -194,7 +200,12 @@
             <button class="auth-btn" id="setupBtn" onclick="confirmTotpSetup()">Confirm &amp; Enable 2FA</button>
         </div>
 
-        <div class="status" id="status"></div>
+        <div class="status" id="status" role="status"></div>
+
+        <!-- Where a device gets its passkey: after the PIN, Settings > Security opens -->
+        <div id="passkeySetupLink" style="display:none">
+            <a href="/auth?redirect=%2F%23security" style="display:inline-block;padding:14px 8px;font-size:var(--fs-12);color:var(--accent)">Set up this device's fingerprint</a>
+        </div>
 
         <!-- Setup 2FA link (shown when TOTP not yet configured) -->
         <div id="setup2faLink" style="display:none;margin-top:12px">
@@ -207,6 +218,7 @@
         </div>
     </div>
 
+    <script src="/static/codec-shell.js?v=cfed7206" data-helpers-only></script>
     <script>
 /* Safe storage accessors — use these, never localStorage/sessionStorage directly.
 
@@ -276,17 +288,18 @@ async function checkAvailability() {
             setupPinInputs();
         }
 
-        if (hasTouchID && hasPIN) {
+        var hasPasskey = setupPasskey(data);
+        if ((hasTouchID || hasPasskey) && hasPIN) {
             document.getElementById('divider').style.display = 'flex';
         }
 
-        if (!hasTouchID && !hasPIN) {
+        if (!hasTouchID && !hasPIN && !hasPasskey) {
             document.getElementById('status').textContent = 'No auth method configured';
             document.getElementById('status').className = 'status error';
         }
 
         // If only PIN, focus first digit
-        if (!hasTouchID && hasPIN) {
+        if (!hasTouchID && !hasPasskey && hasPIN) {
             document.getElementById('pin1').focus();
         }
 
@@ -304,6 +317,50 @@ async function checkAvailability() {
     }
 }
 checkAvailability();
+
+// ── Passkey login (docs/PASSKEY-LOGIN-DESIGN.md); the WebAuthn helpers come from codec-shell.js ──
+// Shows the button and the setup link when they can work here. True when the button shows.
+function setupPasskey(check) {
+    var O = window.CodecOutside;
+    if (!check.passkey_login || !O || !window.isSecureContext || !window.PublicKeyCredential || O.hostProblem(location)) return false;
+    if (new URLSearchParams(location.search).get('redirect') === '/#security') {
+        document.getElementById('status').textContent = 'Log in with your PIN. Then tap "Add a passkey on this device".';
+        return false;
+    }
+    document.getElementById('passkeySetupLink').style.display = 'block';
+    if (!check.passkey_available) return false;
+    document.getElementById('passkeySection').style.display = 'block';
+    return true;
+}
+
+async function passkeyLogin() {
+    var O = window.CodecOutside;
+    var btn = document.getElementById('passkeyBtn');
+    var status = document.getElementById('status');
+    btn.disabled = true;
+    status.textContent = 'Waiting for your passkey...';
+    status.className = 'status';
+    try {
+        var r = await fetch('/api/auth/passkey/begin', {method: 'POST'});
+        var data = await r.json();
+        if (!r.ok) throw new Error(data.error);
+        var cred = await navigator.credentials.get({publicKey: O.getOptions(data)}).catch(function(e) {
+            throw new Error(O.passkeyError(e, 'login'));
+        });
+        r = await fetch('/api/auth/passkey/finish', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(O.assertionBody(cred))
+        });
+        data = await r.json();
+        if (!data.authenticated) throw new Error(data.error);
+        onSuccess(data);
+    } catch(e) {
+        status.textContent = (e.name === 'Error' && e.message) || 'Connection error';  // a TypeError is the network
+        status.className = 'status error';
+        btn.disabled = false;
+    }
+}
 
 // ── PIN input handling ──
 function setupPinInputs() {
@@ -504,6 +561,8 @@ function _e2eNegotiateAuth() {
 // ── Show TOTP verification step ──
 function showTotpVerify() {
     // Hide primary auth sections
+    document.getElementById('passkeySection').style.display = 'none';
+    document.getElementById('passkeySetupLink').style.display = 'none';
     document.getElementById('touchidSection').style.display = 'none';
     document.getElementById('divider').style.display = 'none';
     document.getElementById('pinSection').style.display = 'none';

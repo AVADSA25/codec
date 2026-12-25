@@ -179,9 +179,10 @@ def test_the_parts_a_script_builds_carry_the_class():
 @node
 @both
 def test_the_sign_in_page_opens_at_the_pin(windows):
-    script = as_sent(part(PAGES["auth"], "async function checkAvailability() {", "\ncheckAvailability();"), windows)
+    script = as_sent(part(PAGES["auth"], "async function checkAvailability() {", "\ncheckAvailability();") + "\n"
+                     + part(PAGES["auth"], "function setupPasskey(check) {", "\n}\n") + "\n}", windows)
     got = run("""
-const els = {}, asked = []; let focused = null;
+const els = {}, asked = [], window = {}; let focused = null;      // a browser that knows no passkeys
 const document = { documentElement: { dataset: %s }, getElementById: id => els[id] = els[id] || { style: {}, textContent: '', focus() { focused = id; } } };
 const fetch = async url => { asked.push(url); return { json: async () => url === '/api/auth/check'
   ? { touchid_available: true, pin_available: true, method: 'touchID' } : { totp_enabled: true } }; };

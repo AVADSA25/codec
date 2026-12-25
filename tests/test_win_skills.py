@@ -29,6 +29,7 @@ from platform_twins import windows_only
 import codec_browser_policy
 import codec_config
 import codec_dispatch
+import codec_keychain
 import codec_portable
 import codec_sandbox
 import codec_skill_registry
@@ -91,6 +92,7 @@ def win(monkeypatch):
     monkeypatch.delenv("CODEC_MCP_TRANSPORT", raising=False)   # another test may have loaded codec_mcp_http
     monkeypatch.setattr(codec_portable, "WINDOWS", True)
     monkeypatch.setattr(ctypes.util, "find_library", lambda name: None)     # as on Windows; on Linux it starts gcc and ld
+    monkeypatch.setattr(codec_keychain, "get_audit_hmac_secret", lambda: None)      # signing a line may start `security`
     monkeypatch.setattr(subprocess, "run", no_program)
     monkeypatch.setattr(subprocess, "Popen", no_program)
     monkeypatch.setattr(codec_terminal_text, "write_private", lambda *a: wrong.append("wrote a text for a Terminal window"))

@@ -97,6 +97,7 @@ _VALIDATION_RULES = {
     "wake_energy":         ((int, float), False, lambda v: (v >= 0, "wake_energy cannot be negative")),
     "auth_enabled":        (bool, False, None),
     "auth_session_hours":  ((int, float), False, lambda v: (v > 0, "auth_session_hours must be positive")),
+    "auth_passkey_login":  (bool, False, None),
     "dashboard_token":     (str,  False, None),
 }
 
@@ -177,11 +178,11 @@ NESTED_BLOCKS["vibe_agent"] = _vibe_agent_rules()
 _RAW_READ_ONLY = _SENSITIVE_FIELDS | {"llm_local_restore"}
 
 # P-005: login keys. auth_pin_hash is never set through the config routes
-# (routes/auth.py rehashes it by its own path); the other three can be changed
+# (routes/auth.py rehashes it by its own path); the others can be changed
 # only from this Mac, so a stolen session cookie used through the tunnel
 # cannot turn off the login, stretch it or replace the dashboard token.
 _NEVER_PUT_KEYS = {"auth_pin_hash"}
-_MAC_ONLY_KEYS = {"auth_enabled", "auth_session_hours", "dashboard_token"}
+_MAC_ONLY_KEYS = {"auth_enabled", "auth_session_hours", "auth_passkey_login", "dashboard_token"}
 
 
 def _login_key_refusal(request, changes: dict, current: dict):
@@ -371,6 +372,7 @@ async def get_config():
         "auth": {
             "auth_enabled": config.get("auth_enabled", False),
             "auth_session_hours": config.get("auth_session_hours", 24),
+            "auth_passkey_login": config.get("auth_passkey_login", True),
             "dashboard_token": config.get("dashboard_token", ""),
         },
         "identity": {

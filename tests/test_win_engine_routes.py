@@ -20,6 +20,7 @@ from types import SimpleNamespace
 import pytest
 
 import codec_agent_plan
+import codec_keychain
 import codec_pdftext
 import codec_portable
 import codec_update
@@ -38,6 +39,7 @@ def pc(monkeypatch):
     def no_program(cmd, *a, **k):
         programs.append(cmd)
         raise OSError("no program may start here")
+    monkeypatch.setattr(codec_keychain, "get_audit_hmac_secret", lambda: None)      # signing a line may start `security`
     monkeypatch.setattr(subprocess, "run", no_program)
     monkeypatch.setattr(subprocess, "Popen", no_program)
     monkeypatch.setattr(codec_portable, "WINDOWS", True)

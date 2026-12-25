@@ -7,7 +7,7 @@ Two kinds of routes:
 - Owner routes: the HttpOnly session cookie, checked here. A request carrying the internal token or an
   Authorization header is refused (403): those are what local programs hold. Approve also needs a passkey.
 
-Kill switch OUTSIDE_APPROVALS_ENABLED=false: caller routes answer 503 unavailable, owner routes 404.
+Kill switch OUTSIDE_APPROVALS_ENABLED=false: caller routes answer 503 unavailable, owner routes 404 (not /api/passkeys).
 """
 from __future__ import annotations
 
@@ -160,9 +160,10 @@ async def caller_mail(request: Request):
 
 # ── owner routes ────────────────────────────────────────────────────────────
 
-def _owner_refusal(request: Request):
-    """None when the request is the owner's own signed-in page; else the answer to send."""
-    if not codec_outside.enabled():
+def _owner_refusal(request: Request, passkeys: bool = False):
+    """None when the request is the owner's own signed-in page; else the answer to send. The passkey routes do not
+    follow the outside switch: a passkey also logs in, so it must stay possible to remove one."""
+    if not passkeys and not codec_outside.enabled():
         return JSONResponse({"error": "not found"}, status_code=404)
     if request.headers.get("x-internal-token") is not None or request.headers.get("authorization") is not None:
         return _refusal("refused", "only the owner's signed-in page may do this")
@@ -322,7 +323,7 @@ async def owner_live_action(hid: str, action: str, request: Request):
 
 @router.get("/api/passkeys")
 async def passkeys_list(request: Request):
-    refusal = _owner_refusal(request)
+    refusal = _owner_refusal(request, passkeys=True)
     if refusal is not None:
         return refusal
     try:
@@ -359,7 +360,7 @@ async def _check_pin(request: Request, pin: str):
 
 @router.post("/api/passkeys/register/begin")
 async def passkeys_register_begin(request: Request):
-    refusal = _owner_refusal(request)
+    refusal = _owner_refusal(request, passkeys=True)
     if refusal is not None:
         return refusal
     try:
@@ -378,7 +379,7 @@ async def passkeys_register_begin(request: Request):
 
 @router.post("/api/passkeys/register/finish")
 async def passkeys_register_finish(request: Request):
-    refusal = _owner_refusal(request)
+    refusal = _owner_refusal(request, passkeys=True)
     if refusal is not None:
         return refusal
     try:
@@ -394,7 +395,7 @@ async def passkeys_register_finish(request: Request):
 
 @router.delete("/api/passkeys/{cred_id}")
 async def passkeys_remove(cred_id: str, request: Request):
-    refusal = _owner_refusal(request)
+    refusal = _owner_refusal(request, passkeys=True)
     if refusal is not None:
         return refusal
     if not codec_passkeys.remove(cred_id):

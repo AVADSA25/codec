@@ -4,6 +4,24 @@ Intentionally-deferred bugs and test failures with documented status, so we don'
 
 ---
 
+## Login page: "Unlock with PIN" is hard to read in the dark theme (found 2026-12-25)
+
+| field | value |
+|---|---|
+| **where** | `codec_auth.html`, `#pinBtn` (inline `background:var(--border-hover)` with the button's `--on-accent` text) |
+| **what's wrong** | In the dark theme the label is near-black on dark grey. The light theme is pale too. The button works. |
+| **status** | Deferred: it was there before passkey login and was not part of that task. |
+| **revisit when** | Next change to the login page. Use `color:var(--text)` on the secondary button and check both themes. |
+
+## The test suite reads the owner's running image job (found 2026-12-25)
+
+| field | value |
+|---|---|
+| **where** | `codec_image.LOCK_PATH` (`~/.codec/image_job.lock`), not redirected by `tests/conftest.py` |
+| **what's wrong** | While a picture is being made on the Mac that runs the suite, 15 model-switch tests fail with "An image is being generated right now". The refusal itself is right. |
+| **status** | Deferred: tests only, never in CI. |
+| **revisit when** | Next change to `tests/conftest.py`: point `codec_image.LOCK_PATH` at a temporary file, as it does for `HEARTBEAT_LOCK_PATH`. |
+
 ## Small Mac faults seen while the Windows version was built (found 2026-12-24)
 
 Seen by reading the code for docs/WINDOWS-PORT-DESIGN.md, not reproduced one by one, and left alone because that work must not change the Mac. Where the same line also runs on Windows, the Windows branch does it right.

@@ -51,7 +51,8 @@ def test_page_loads_the_shell_first_and_has_no_copy_of_its_own(name, page):
 
 def test_auth_has_no_shell_but_scales_text_without_zoom():
     src = _src("codec_auth.html")
-    assert '<script src="/static/codec-shell.js' not in src
+    tags = re.findall(r'<script src="/static/codec-shell\.js[^>]*>', src)
+    assert len(tags) == 1 and tags[0].endswith(' data-helpers-only>'), "the passkey helpers only, no shell"
     assert "--fs-scale" in src and "small:0.93,medium:1,large:1.12" in src
 
 

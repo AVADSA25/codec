@@ -1,4 +1,5 @@
-"""The owner's passkeys (WebAuthn) for outside approvals (docs/GATE-HANDSHAKE-DESIGN.md section 3).
+"""The owner's passkeys (WebAuthn): outside approvals (docs/GATE-HANDSHAKE-DESIGN.md section 3)
+and the login page (docs/PASSKEY-LOGIN-DESIGN.md).
 
 No CBOR, no attestation, no new dependency: the page sends the SPKI public key from the
 browser's `getPublicKey()` at registration, and assertions are checked with `cryptography`
@@ -8,6 +9,8 @@ browser's `getPublicKey()` at registration, and assertions are checked with `cry
   rp id, sign count, added and last used. Each origin has its own passkeys.
 - Challenges live in memory only, single use, CHALLENGE_TTL_S, bound to a purpose, the data it
   protects (for an approval: its id and digest), the rp id and the origin.
+- A login challenge is the exception: anyone may ask for one, so it is signed instead of kept
+  (`_login_challenge`), and a stranger cannot push out the owner's open challenges.
 - An assertion needs type webauthn.get, the issued challenge, the request's origin, the rp id
   hash, the UP and UV flags, a valid signature, and a sign count that grows once it is above 0.
 
@@ -39,7 +42,11 @@ MAX_CHALLENGES = 64
 ALGS = (-7, -257)          # ES256, RS256
 _UP, _UV, _AT = 0x01, 0x04, 0x40
 
+LOGIN = "login"            # the purpose of a login assertion
+
 _challenges: Dict[str, Dict[str, Any]] = {}
+_login_key = secrets.token_bytes(32)      # made at each start: a restart ends the open login challenges
+_login_used: Dict[bytes, float] = {}      # login challenge -> when it expires
 _lock = threading.Lock()
 
 
@@ -153,6 +160,8 @@ def remove(cred_id: str) -> bool:
 
 def issue(purpose: str, data: str, rp_id: str, origin: str, material: bytes = b"", extra: Optional[dict] = None) -> str:
     """A fresh challenge: sha256(material || 32 random bytes), single use, CHALLENGE_TTL_S."""
+    if purpose == LOGIN:
+        return _login_challenge(rp_id, origin)
     challenge = b64u(hashlib.sha256(material + secrets.token_bytes(32)).digest())
     now = time.time()
     with _lock:
@@ -165,10 +174,39 @@ def issue(purpose: str, data: str, rp_id: str, origin: str, material: bytes = b"
     return challenge
 
 
+def _login_mac(head: bytes, rp_id: str, origin: str) -> bytes:
+    return hmac.new(_login_key, json.dumps([LOGIN, rp_id, origin, head.hex()]).encode(), hashlib.sha256).digest()
+
+
+def _login_challenge(rp_id: str, origin: str) -> str:
+    """expiry (8 bytes) || 16 random bytes || HMAC over both, the purpose, the rp id and the origin. Nothing is kept."""
+    head = int(time.time() + CHALLENGE_TTL_S).to_bytes(8, "big") + secrets.token_bytes(16)
+    return b64u(head + _login_mac(head, rp_id, origin))
+
+
+def _take_login(challenge: str, rp_id: str, origin: str) -> Optional[dict]:
+    try:
+        raw = unb64u(challenge)
+    except PasskeyError:
+        return None
+    now, until = time.time(), int.from_bytes(raw[:8], "big")
+    if len(raw) != 56 or until <= now or not hmac.compare_digest(raw[24:], _login_mac(raw[:24], rp_id, origin)):
+        return None
+    with _lock:
+        for c in [c for c, t in _login_used.items() if t <= now]:
+            del _login_used[c]
+        if raw in _login_used:
+            return None
+        _login_used[raw] = until
+    return {}
+
+
 def _take(challenge: Any, purpose: str, data: str, rp_id: str, origin: str) -> Optional[dict]:
     """Use a challenge once; its record when it matches. It is gone afterwards, whatever the answer."""
     if not isinstance(challenge, str):
         return None
+    if purpose == LOGIN:
+        return _take_login(challenge, rp_id, origin)
     with _lock:
         got = _challenges.pop(challenge, None)
     ok = bool(got and got["until"] > time.time() and got["purpose"] == purpose and got["data"] == data
@@ -294,6 +332,12 @@ def assertion_options(purpose: str, data: str, rp_id: str, origin: str, material
             "timeout_ms": TIMEOUT_MS, "user_verification": "required"}
 
 
+def login_options(rp_id: str, origin: str) -> dict:
+    """POST /api/auth/passkey/begin, before any login: names no credential, the browser finds the passkey itself."""
+    return {"challenge": issue(LOGIN, "", rp_id, origin), "rp_id": rp_id, "allow_credentials": [],
+            "timeout_ms": TIMEOUT_MS, "user_verification": "required"}
+
+
 def verify(purpose: str, data: str, rp_id: str, origin: str, body: dict) -> str:
     """Check one assertion; returns the credential id that signed. Raises PasskeyError."""
     cred_id = body.get("credential_id")
@@ -302,7 +346,8 @@ def verify(purpose: str, data: str, rp_id: str, origin: str, body: dict) -> str:
     sig = unb64u(body.get("signature"))
     key = next((k for k in for_rp(rp_id, origin) if k.get("id") == cred_id), None)
     if key is None:
-        _take(_challenge_of(cd), purpose, data, rp_id, origin)     # an unknown key still uses up the challenge
+        if purpose != LOGIN:      # a stranger's unknown key must leave nothing behind
+            _take(_challenge_of(cd), purpose, data, rp_id, origin)     # an unknown key still uses up the challenge
         raise PasskeyError("no_passkey" if not for_rp(rp_id, origin) else "unknown_key",
                            "Add a passkey in Settings first" if not for_rp(rp_id, origin)
                            else "this passkey is not stored for this address")

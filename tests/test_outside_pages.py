@@ -68,7 +68,7 @@ def test_create_options_from_the_register_begin_answer():
               "return {c: hex(o.challenge), rp: o.rp, uid: hex(o.user.id), un: o.user.name, dn: o.user.displayName, algs: o.pubKeyCredParams.map(p => p.alg), "
               "ex: o.excludeCredentials.map(c => hex(c.id)), sel: o.authenticatorSelection, t: o.timeout}; })()")
     assert out == {"c": "010203", "rp": {"id": "codec.example.com", "name": "CODEC"}, "uid": "040506", "un": "owner", "dn": "Owner",
-                   "algs": [-7, -257], "ex": ["01"], "sel": {"userVerification": "required", "residentKey": "preferred"}, "t": 60000}
+                   "algs": [-7, -257], "ex": ["01"], "sel": {"userVerification": "required", "residentKey": "required"}, "t": 60000}
 
 
 @node

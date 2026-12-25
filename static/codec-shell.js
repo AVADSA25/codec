@@ -51,7 +51,7 @@
              user: { id: b64uToBytes(u.id), name: u.name || 'owner', displayName: u.displayName || u.name || 'owner' },
              pubKeyCredParams: (a.pub_key_cred_params || []).map(function (p) { return { type: p.type || 'public-key', alg: p.alg }; }),
              excludeCredentials: credList(a.exclude_credentials),
-             authenticatorSelection: { userVerification: 'required', residentKey: 'preferred' },
+             authenticatorSelection: { userVerification: 'required', residentKey: 'required' },  // the login page names no passkey
              timeout: a.timeout_ms || 120000 };
   }
   function assertionBody(c) {
@@ -78,10 +78,13 @@
     }
     return null;
   }
-  // What the browser's refusal means. what: 'approve' or 'add'.
+  // What the browser's refusal means. what: 'approve', 'add' or 'login'.
   function passkeyError(e, what) {
-    var none = what === 'add' ? ' No passkey was added.' : ' Nothing was approved.';
+    var none = { add: ' No passkey was added.', login: ' Use your PIN.' }[what] || ' Nothing was approved.';
     var n = e && e.name;
+    if (what === 'login' && (n === 'NotAllowedError' || n === 'AbortError')) {
+      return 'Cancelled, or this device has no CODEC passkey yet. Use your PIN, then set up this device.';
+    }
     if (n === 'NotAllowedError' || n === 'AbortError') return 'Cancelled, or the passkey prompt timed out.' + none;
     if (n === 'InvalidStateError') return 'This device already has a CODEC passkey for this address.' + none;
     if (n === 'SecurityError') return 'This address cannot use passkeys. Open CODEC at localhost on the Mac, or at its usual address on the phone.' + none;
@@ -136,6 +139,7 @@
 
   var script = document.currentScript;
   var ds = (script && script.dataset) || {};
+  if ('helpersOnly' in ds) return;  // the login page uses CodecOutside and draws no shell
   var PAGE = ds.page || '';
   var TITLE = ds.title || 'CODEC';
   var HAS_STATUS = 'status' in ds;
