@@ -711,7 +711,7 @@ def follow_keys(on_press, on_release, takes, on_tap=None) -> None:
     from pynput import keyboard
     keys = {k.value.vk: k for k in keyboard.Key if re.fullmatch(r"f\d+", k.name)}
     is_down = _api("user32", "GetAsyncKeyState", ctypes.c_short, ctypes.c_int)
-    held, events = {}, queue.Queue()
+    held, theirs, events = {}, set(), queue.Queue()
 
     def work():
         while True:
@@ -730,9 +730,13 @@ def follow_keys(on_press, on_release, takes, on_tap=None) -> None:
                 if not takes(key):
                     return True
                 if any(is_down(k) & 0x8000 for k in (0x10, 0x11, 0x12, 0x5B, 0x5C)):    # Shift, Ctrl, Alt, Windows
+                    theirs.add(data.vkCode)
                     return False
                 held[data.vkCode] = time.monotonic()
                 events.put((on_press, key))
+        elif data.vkCode in theirs:
+            theirs.discard(data.vkCode)
+            return False
         elif data.vkCode in held:
             tapped = time.monotonic() - held.pop(data.vkCode) < TAP_S
             events.put((on_tap if on_tap and tapped else on_release, key))

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -42,6 +43,7 @@ def test_codec_source_no_longer_interpolates_summary_into_script():
     assert "item 1 of argv" in body
 
 
+@not_on_windows("a window of CODEC's own there: test_a_question_goes_in_by_stdin_and_never_on_the_command_line")
 def test_screenshot_question_passes_body_as_argv(monkeypatch):
     """Runtime test: when `do_screenshot_question` runs, the osascript
     invocation MUST pass the OCR body as a CLI argument (post-script),
@@ -86,6 +88,7 @@ def test_screenshot_question_passes_body_as_argv(monkeypatch):
     assert "PWNED" in body, "Adversarial OCR text should appear in argv body (where AppleScript treats it as literal)"
 
 
+@not_on_windows("a window of CODEC's own there: test_a_question_goes_in_by_stdin_and_never_on_the_command_line")
 def test_screenshot_question_argv_unescaped_quotes_safe(monkeypatch):
     """Adversarial OCR with bare quotes must arrive at argv as literal
     quotes — AppleScript's `item 1 of argv` handles the string boundary,

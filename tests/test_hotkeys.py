@@ -263,13 +263,14 @@ def test_settings_put_refuses_a_key_codec_cannot_hear(client, cfg_path, value):
     assert cfg_path.read_text() == before
 
 
-def test_settings_put_refuses_dictates_f5(client, cfg_path):
-    r = client.put("/api/config", json={"Hotkeys": {"key_toggle": "f5"}})
+def test_settings_put_refuses_dictates_key(client, cfg_path):
+    (key,) = codec_hotkeys.RESERVED          # F5, on Windows F7
+    r = client.put("/api/config", json={"Hotkeys": {"key_toggle": key}})
     assert r.status_code == 422 and "Dictate" in " ".join(r.json()["details"])
 
 
 def test_settings_put_refuses_a_key_another_hotkey_uses(client, cfg_path):
-    r = client.put("/api/config", json={"Hotkeys": {"key_voice": "f13"}})
+    r = client.put("/api/config", json={"Hotkeys": {"key_voice": codec_hotkeys.DEFAULTS["key_toggle"]}})
     assert r.status_code == 422 and "start / stop" in " ".join(r.json()["details"])
     assert "key_voice" not in _saved(cfg_path)
     # all three changed together, each different: accepted

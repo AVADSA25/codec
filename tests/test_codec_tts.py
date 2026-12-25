@@ -404,6 +404,7 @@ def test_scheduled_results_spoken_on_the_mac(server, cfg, monkeypatch, tmp_path)
     assert "ref_audio" in _bodies(server)[0]
 
 
+@not_on_windows("test_windows_speaks_through_codec_win")
 def test_the_watcher_speaks_with_voice_02_when_asked(server, cfg, config_file, monkeypatch):
     import codec_watcher as w
     played = []
