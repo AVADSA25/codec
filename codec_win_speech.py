@@ -32,29 +32,29 @@ def machine() -> str:
     return "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
 
 
-def files() -> list:
-    """The files this PC needs."""
-    with open(LIST, encoding="utf-8") as f:
+def files(listed: str = "") -> list:
+    """The files this PC needs, of speech or of another list."""
+    with open(listed or LIST, encoding="utf-8") as f:
         return [e for e in json.load(f)["files"] if e.get("machine", machine()) == machine()]
 
 
-def target(entry: dict) -> str:
-    return os.path.join(FOLDER, *(entry.get("to") or entry["unpack"]).split("/"))
+def target(entry: dict, folder: str = "") -> str:
+    return os.path.join(folder or FOLDER, *(entry.get("to") or entry["unpack"]).split("/"))
 
 
 def whisper_server() -> str:
     return os.path.join(next(target(e) for e in files() if "unpack" in e), "whisper-server.exe")
 
 
-def _there(entry: dict) -> bool:
-    path = target(entry)
+def there(entry: dict, folder: str = "", program: str = "whisper-server.exe") -> bool:
+    path = target(entry, folder)
     if "unpack" in entry:
-        return os.path.isfile(os.path.join(path, "whisper-server.exe"))
+        return os.path.isfile(os.path.join(path, program))
     return os.path.isfile(path) and os.path.getsize(path) == entry["size"]
 
 
 def missing() -> list:
-    return [e for e in files() if not _there(e)]
+    return [e for e in files() if not there(e)]
 
 
 def runtime_missing() -> str:
@@ -75,44 +75,58 @@ def problem() -> str:
     return runtime_missing()
 
 
-def _unpack(archive: str, folder: str) -> None:
+def _unpack(archive: str, folder: str, keep: tuple) -> None:
     new = folder + ".new"
     shutil.rmtree(new, ignore_errors=True)
     os.makedirs(new)
     with zipfile.ZipFile(archive) as z:
         for item in z.infolist():
             name = item.filename.rsplit("/", 1)[-1]          # never a path from the archive
-            if name.startswith(_KEEP) and name.endswith((".dll", ".exe")):
+            if name.startswith(keep) and name.endswith((".dll", ".exe")):
                 with z.open(item) as src, open(os.path.join(new, name), "wb") as out:
                     shutil.copyfileobj(src, out)
     shutil.rmtree(folder, ignore_errors=True)
     os.rename(new, folder)
 
 
-def get(entry: dict, http=None) -> None:
-    """Download one file and check it. Raises ValueError when it is not the file that was pinned."""
+def get(entry: dict, http=None, folder: str = "", keep: tuple = _KEEP, go_on: bool = False) -> None:
+    """Download one file and check it. Raises ValueError when it is not the file that was pinned.
+    With go_on a download that was cut stays, and the next call asks only for the rest."""
     if http is None:
         import requests as http
-    path = target(entry)
+    path = target(entry, folder)
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    part, digest, size = path + ".part", hashlib.sha256(), 0
+    part, digest, size, cut = path + ".part", hashlib.sha256(), 0, False
+    if go_on and os.path.exists(part):
+        with open(part, "rb") as f:
+            while chunk := f.read(1 << 20):
+                size += len(chunk)
+                digest.update(chunk)
+    ask = {"headers": {"Range": f"bytes={size}-"}} if 0 < size < entry["size"] else {}
     try:
-        with http.get(entry["url"], stream=True, timeout=60) as r, open(part, "wb") as out:
+        with http.get(entry["url"], stream=True, timeout=60, **ask) as r, open(part, "ab" if ask else "wb") as out:
             r.raise_for_status()
+            if not ask or r.status_code != 206:      # from the start
+                out.truncate(0)
+                digest, size = hashlib.sha256(), 0
             for chunk in r.iter_content(1 << 20):
                 size += len(chunk)
                 if size > entry["size"]:
                     break
                 digest.update(chunk)
                 out.write(chunk)
+        cut = size < entry["size"]
         if size != entry["size"] or digest.hexdigest() != entry["sha256"]:
             raise ValueError("this is not the file CODEC expects, so it was not used")
         if "unpack" in entry:
-            _unpack(part, path)
+            _unpack(part, path, keep)
         else:
             os.replace(part, path)
+    except OSError:                                  # requests' errors are OSErrors: the connection was lost
+        cut = True
+        raise
     finally:
-        if os.path.exists(part):
+        if os.path.exists(part) and not (cut and go_on):
             os.unlink(part)
 
 

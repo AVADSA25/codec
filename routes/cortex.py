@@ -29,8 +29,11 @@ def _address_state(url: str) -> str:
     """'ok' when the owner's model address answers, 'err' when it does not, 'off' when there is none."""
     import codec_alerts
     import codec_models
-    if not url or codec_models.same_server(url, codec_models.DEFAULT_BASE_URL):  # CODEC's own: not there yet
+    if not url:
         return "off"
+    if codec_models.same_server(url, codec_models.DEFAULT_BASE_URL):
+        import codec_win_llm
+        return "off" if codec_win_llm.missing() else "ok" if codec_win_llm.up() else "err"
     outside = not codec_alerts._is_local_url(url)
     if outside and time.monotonic() - _ANSWERED.get(url, -600) < 600:
         return "ok"
@@ -51,12 +54,15 @@ def _windows_health() -> dict:
     cfg = codec_config.load_config()
     chat, pictures = (str(cfg.get(k) or "") for k in ("llm_base_url", "vision_base_url"))
     if (not pictures or codec_models.same_server(pictures, codec_models.DEFAULT_BASE_URL)) and (
-            cfg.get("vision_model") or not codec_alerts._is_local_url(chat)):
+            cfg.get("vision_model") or not codec_alerts._is_local_url(chat)
+            or codec_models.same_server(chat, codec_models.DEFAULT_BASE_URL)):
         pictures = chat  # as codec_vision: a chat model on this PC gets pictures only with vision_model set
     state = {url: _address_state(url) for url in {chat, pictures}}
     results = {"qwen": state[chat], "vision": state[pictures], "whisper": "off", "kokoro": "off"}
     running = {p["name"]: p["pm2_env"]["status"] for p in codec_win_supervisor.jlist()}
     for s in codec_win_supervisor.services():
+        if s["name"] == "qwen3.6":                    # "qwen" above says it
+            continue
         status = running.get(s["name"], "stopped")
         nid = _WINDOWS_NODES.get(s["name"], s["name"].replace("codec-", "").replace("-", "_"))
         results[nid] = "ok" if status == "online" else "off" if status == "stopped" else "err"

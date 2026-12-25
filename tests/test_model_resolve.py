@@ -256,6 +256,7 @@ def test_translate_names_the_model_the_local_server_holds(config_file, monkeypat
     assert sent == ["org/local-chat", "org/restore"]
 
 
+@not_on_windows("the Mac's screencapture and model server; Windows: tests/test_win_skills.py")
 def test_screenshot_text_names_the_model_the_server_holds(monkeypatch, tmp_path):
     import functools
     import tempfile

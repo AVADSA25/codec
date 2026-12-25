@@ -341,7 +341,7 @@ def test_the_model_guard_says_it_has_nothing_to_guard(pc, monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="codec_model_guard")
     state = {"running": False}
     asyncio.run(asyncio.wait_for(codec_model_guard.run_loop(state), 20))
-    note = "CODEC runs no model server of its own on Windows yet, so there is nothing to guard."
+    note = codec_model_guard.NOT_ON_WINDOWS
     assert state == {"running": False, "note": note} and codec_model_guard.status() == {"note": note}
     assert caplog.text.count(note) == 1, "one line, not one a minute"
 
@@ -419,7 +419,7 @@ def test_a_protected_service_is_never_restarted_from_a_sentence(pc, task):
     assert "choose Stop CODEC in the Start menu, then open CODEC again" in answer and pc.restarted == []
 
 
-@pytest.mark.parametrize("task", ["restart all", "restart ..\\codec-telegram", "restart qwen3.6",
+@pytest.mark.parametrize("task", ["restart all", "restart ..\\codec-telegram", "restart codec-imessage",
                                   "logs ..\\..\\config.json", "logs codec-watchdog", "show the logs"])
 def test_only_a_service_of_codec_is_touched(pc, task):
     pc.apps = [_app("codec-dashboard")]
@@ -491,8 +491,8 @@ def test_cortex_logs_and_restart(pc):
         "service": "dashboard", "pm2_name": "codec-dashboard", "logs": "No log yet."}
     pc.logs = {"codec-dashboard": "one\ntwo"}
     assert client.get("/api/cortex/logs/dashboard").json()["logs"] == "one\ntwo"
-    assert client.get("/api/cortex/logs/qwen").json()["logs"] == none
-    assert client.post("/api/cortex/restart/qwen").json() == {"ok": False, "error": none}
+    assert client.get("/api/cortex/logs/heartbeat").json()["logs"] == none
+    assert client.post("/api/cortex/restart/heartbeat").json() == {"ok": False, "error": none}
     assert pc.restarted == [] and "service_restart" not in pc.events
     assert client.post("/api/cortex/restart/dashboard").json() == {
         "ok": True, "service": "dashboard", "pm2_name": "codec-dashboard", "action": "restarted"}

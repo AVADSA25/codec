@@ -3,6 +3,8 @@ import hashlib
 import io
 import json
 import re
+import shutil
+import subprocess
 import sys
 import wave
 import zipfile
@@ -73,7 +75,7 @@ def test_every_file_is_pinned_to_one_published_version():
 @pytest.mark.parametrize("change", [lambda b: b[:-1], lambda b: b + b"x", lambda b: b"X" + b[1:]])
 def test_a_changed_file_is_never_used(tmp_path, monkeypatch, change):
     body = b"model" * 100
-    monkeypatch.setattr(speech, "target", lambda e: str(tmp_path / "speech" / "m.bin"))
+    monkeypatch.setattr(speech, "target", lambda *a: str(tmp_path / "speech" / "m.bin"))
     speech.get(_entry(body), _Web(body))
     assert (tmp_path / "speech" / "m.bin").read_bytes() == body
     (tmp_path / "speech" / "m.bin").unlink()
@@ -89,7 +91,7 @@ def test_only_the_program_and_its_libraries_come_out_of_the_archive(tmp_path, mo
                      "Release/whisper-cli.exe", "Release/ggml.txt"):
             z.writestr(name, name)
     body = out.getvalue()
-    monkeypatch.setattr(speech, "target", lambda e: str(tmp_path / "speech" / "whisper"))
+    monkeypatch.setattr(speech, "target", lambda *a: str(tmp_path / "speech" / "whisper"))
     speech.get(_entry(body, unpack=True), _Web(body))
     assert sorted(p.name for p in (tmp_path / "speech" / "whisper").iterdir()) == [
         "ggml-cpu.dll", "ggml-evil.dll", "whisper-server.exe", "whisper.dll"]
@@ -129,10 +131,11 @@ def test_a_recording_becomes_one_line_of_text(whisper):
     assert b'name="language"\r\n\r\nen' in whisper.bodies[1]
 
 
-def test_other_sound_files_are_changed_to_wav_first(whisper):
+@pytest.mark.parametrize("kind", ["VORBIS", "OPUS"])                   # Telegram's voice messages are OPUS
+def test_other_sound_files_are_changed_to_wav_first(whisper, kind):
     import soundfile
     out = io.BytesIO()
-    soundfile.write(out, np.zeros((4800, 2), dtype="float32"), 48000, format="OGG", subtype="VORBIS")
+    soundfile.write(out, np.zeros((4800, 2), dtype="float32"), 48000, format="OGG", subtype=kind)
     assert whisper.send(out.getvalue()).status_code == 200
     assert b"RIFF" in whisper.bodies[0] and b"OggS" not in whisper.bodies[0]
 
@@ -219,3 +222,19 @@ def test_codecs_voice_is_first_and_windows_own_voice_is_the_fallback(monkeypatch
     monkeypatch.setattr(requests, "post", lambda *a, **k: pytest.fail("the voice is off"))
     codec_win.speak("Three.")
     assert own == ["One.", "Two.", "Three."] and len(played) == 1
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_page_sends_its_recording_as_a_wav_whisper_can_read():
+    shell = (REPO / "static" / "codec-shell.js").read_text(encoding="utf-8")
+    made = shell[shell.index("  function dictWav(blob) {"):shell.index("  function dictUpload(")]
+    out = subprocess.run(["node", "-e", """
+        globalThis.OfflineAudioContext = class { decodeAudioData() { return Promise.resolve({length: 1600, numberOfChannels: 2,
+            getChannelData: function (c) { return new Float32Array(1600).fill(c ? 1 : 0); }}); } };
+        """ + made + """
+        dictWav(new Blob(['x'])).then(function (b) { return b.arrayBuffer(); })
+            .then(function (a) { process.stdout.write(Buffer.from(a).toString('hex')); });"""],
+                         capture_output=True, text=True, timeout=30, check=True).stdout
+    with wave.open(io.BytesIO(bytes.fromhex(out))) as w:
+        assert (w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()) == (1, 2, 16000, 1600)
+        assert set(np.frombuffer(w.readframes(1600), dtype="<i2")) == {16383}, "both channels mixed"

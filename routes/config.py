@@ -317,7 +317,7 @@ def _validate_config_updates(flat: dict) -> list:
     return errors
 
 
-# What a setting nobody saved means on Windows: CODEC runs no model, speech or wake word server there yet.
+# What a setting nobody saved means on Windows: no server of its own runs there until the user chooses it.
 _WINDOWS_DEFAULTS = {"llm_provider": "ollama", "llm_base_url": "http://localhost:11434/v1", "vision_base_url": "",
                      "tts_engine": "disabled", "tts_url": "", "stt_engine": "disabled", "stt_url": "",
                      "wake_word_enabled": False}

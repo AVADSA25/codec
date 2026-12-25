@@ -197,7 +197,7 @@ def test_every_skill_file_can_be_imported(win, monkeypatch, tmp_path):
     assert seen - set(here.names()) == set(NOT_ON_WINDOWS)
 
 
-def test_the_skills_page_has_no_mac_note_and_no_voice_badge(monkeypatch, tmp_path):
+def test_the_skills_page_has_no_mac_note_and_shows_the_voice_badge(monkeypatch, tmp_path):
     import codec_skill_switches
     import routes.skills_page as page
     monkeypatch.setattr(codec_dispatch, "registry", _registry(monkeypatch, tmp_path, True))
@@ -208,7 +208,7 @@ def test_the_skills_page_has_no_mac_note_and_no_voice_badge(monkeypatch, tmp_pat
     seen = page.catalog()
     assert seen["permissions_note"] == ""
     assert not {s["name"] for s in seen["skills"]} & set(NOT_ON_WINDOWS)
-    assert not any(s["paths"]["voice"] for s in seen["skills"])
+    assert any(s["paths"]["voice"] for s in seen["skills"])
     assert "Mac" not in seen["groups"] and {s["group"] for s in seen["skills"]} <= set(seen["groups"])
     assert next(s for s in seen["skills"] if s["name"] == "app_switch")["group"] == "PC"
 

@@ -1,5 +1,5 @@
 {
-  "about": "What codec_win_supervisor.py runs on Windows. The same apps, arguments, environment and delays (milliseconds) as ecosystem.config.js: tests/test_win_supervisor.py compares them (the two speech servers are Windows' own programs), and every app there must be named here.",
+  "about": "What codec_win_supervisor.py runs on Windows. The same apps, arguments, environment and delays (milliseconds) as ecosystem.config.js: tests/test_win_supervisor.py compares them (the two speech servers and the model server are Windows' own programs), and every app there must be named here.",
   "services": [
     {
       "name": "codec",
@@ -63,11 +63,14 @@
       "args": ["scripts/win_tts_server.py"],
       "restart_delay": 5000,
       "max_restarts": 5
+    },
+    {
+      "name": "qwen3.6",
+      "args": ["scripts/win_llm_server.py"],
+      "restart_delay": 10000,
+      "max_restarts": 5
     }
   ],
-  "later": {
-    "qwen3.6": "the local model server (stage 2); until then Ollama or a model address"
-  },
   "never": {
     "codec-imessage": "reads the Messages app of a Mac",
     "codec-mcp": "Claude's desktop app starts it itself",

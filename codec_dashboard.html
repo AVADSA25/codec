@@ -4812,6 +4812,8 @@ setInterval(checkForUpdate, 6*60*60*1000);   // re-check every 6h
       } else {
         lm.textContent='No model on this Mac yet — download one below, or choose another option.';
       }
+      if(d.download_bytes&&dlBtn){dlBtn.textContent='Download the local model (about '+(d.download_bytes/1073741824).toFixed(1)+' GB)'}
+      if(d.local_note&&d.local_available)lm.textContent+=' '+d.local_note;
       var dl=document.getElementById('setupDl'); if(dl) dl.hidden=!!(d.local_models&&d.local_models.length);
       document.getElementById('setupAvaMeta').textContent =
         d.has_license ? 'Licence key found' : 'No licence key in this install';

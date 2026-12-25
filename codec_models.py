@@ -197,6 +197,10 @@ def _snapshot_bytes(cache_dir: str) -> int:
 def discover_local() -> List[Dict[str, Any]]:
     """Chat-capable models with real weights in the local HF cache."""
     out: List[Dict[str, Any]] = []
+    if codec_portable.WINDOWS:                       # the one its own server holds, when the way back leads there
+        import codec_win_llm
+        if codec_win_llm.chosen(_load_config()) and not codec_win_llm.missing():
+            out.append({"id": codec_win_llm.MODEL_ID, "label": "Qwen3 VL 4B", "size_gb": round(codec_win_llm.size() / 1e9, 1)})
     try:
         entries = sorted(os.listdir(HF_CACHE))
     except OSError:
@@ -701,12 +705,15 @@ def _supervisor_kind(cfg: Optional[Dict[str, Any]] = None) -> str:
 def restart_for_switch() -> tuple[bool, str]:
     """The restart a model switch asks for. Under PM2 (the Studio, any checkout) it is
     `restart_server()`, unchanged; where launchd runs the fleet, the model LaunchAgent.
-    On Windows CODEC runs no model server of its own yet, so nothing is restarted."""
+    On Windows CODEC's own server holds one model for good: it is started when it is off."""
     kind = _supervisor_kind()
     if kind == "launchd":
         return restart_launchd()
     if kind == "windows":
-        return False, "windows: CODEC runs no model server of its own there, nothing was restarted"
+        import codec_win_llm
+        if not codec_win_llm.chosen(_load_config()):
+            return False, "windows: the chat address is not CODEC's own server, nothing was restarted"
+        return False, "windows: the server of this PC is up" if codec_win_llm.start() else "windows: it did not start"
     return restart_server()
 
 

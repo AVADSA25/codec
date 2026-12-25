@@ -1217,6 +1217,11 @@ def _prompt_token_budget(config: dict) -> int:
     """config.json:chat_prompt_token_budget (P-034). 0 or below turns the cap off, a value
     under 2,000 counts as 2,000, anything that is not a number means the default."""
     raw = (config or {}).get("chat_prompt_token_budget", CHAT_PROMPT_TOKEN_BUDGET)
+    if codec_portable.WINDOWS and "chat_prompt_token_budget" not in (config or {}):
+        import codec_models
+        import codec_win_llm
+        if codec_models.same_server((config or {}).get("llm_base_url"), codec_models.DEFAULT_BASE_URL):
+            raw = codec_win_llm.PROMPT_TOKENS        # a PC's processor reads them, not a graphics card
     if isinstance(raw, bool):
         return CHAT_PROMPT_TOKEN_BUDGET
     try:

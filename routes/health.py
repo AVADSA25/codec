@@ -113,7 +113,7 @@ async def status():
 
     # Check if CODEC process is alive
     try:
-        if codec_portable.WINDOWS:  # codec.py (voice and hotkeys) is not there yet: CODEC is what its supervisor runs
+        if codec_portable.WINDOWS:  # no pgrep there: CODEC is what its supervisor runs
             import codec_win_supervisor
             apps = await asyncio.to_thread(codec_win_supervisor.jlist)
             alive = any((a.get("pm2_env") or {}).get("status") == "online" for a in apps)
