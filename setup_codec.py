@@ -166,7 +166,7 @@ def main_windows():
         clear()
         print(f"\n{O}  CODEC setup{X}")
         print(f"{W}  Two steps: the model and the login. Press Enter to take what is in brackets.{X}")
-        print(f"{D}  Voice, hotkeys and dictation are not on Windows yet, so they stay off.{X}")
+        print(f"{D}  Keys: F6 on or off, hold F8 to speak, F9 to type, hold F7 to dictate. \"Hey CODEC\" is off until you turn it on in Settings.{X}")
 
         section("Language Model (LLM)", 1, 2)
         choice = ask("Which model should CODEC think with?", list(WINDOWS_MODELS), default=OLLAMA)

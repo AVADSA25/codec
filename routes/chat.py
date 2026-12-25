@@ -1560,10 +1560,11 @@ async def pick_folder():
     to the conversation (like a working directory), which the frontend then sends
     with each message so file operations can be scoped to it. Returns
     {ok:false, cancelled:true} if the user dismisses the dialog."""
-    if codec_portable.WINDOWS:
-        return JSONResponse({"ok": False, "error": "The folder chooser is not available on Windows yet. "
-                             "Write the folder's path in your message instead."}, status_code=501)
     import asyncio
+    if codec_portable.WINDOWS:
+        import codec_win
+        path = await asyncio.to_thread(codec_win.ask_folder)
+        return {"ok": True, "path": path.replace("/", "\\")} if path else {"ok": False, "cancelled": True}
 
     script = (
         'POSIX path of (choose folder with prompt '

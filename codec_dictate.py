@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 CODEC Dictate — Hold-to-Speak + Live Typing
-Hold ⌘R → speak → release → text pasted at cursor
+Hold ⌘R → speak → release → text pasted at cursor (Windows: hold F7; tap F7 for live typing)
 L → live typing mode (words appear in real-time wherever cursor is)
 
 Requirements: pynput, pyperclip, Pillow, requests (faster-whisper is optional: without it the
@@ -14,11 +14,15 @@ import subprocess
 import sys
 import os
 import time
-import pyperclip
 
 from pynput import keyboard
 
 import codec_paste
+import codec_portable
+if codec_portable.WINDOWS:
+    import codec_win
+else:
+    import pyperclip
 import codec_record
 
 # faster-whisper is not in the buyer lock (its PyAV wheel bundles GPL libx264/libx265).
@@ -109,11 +113,25 @@ def load_model():
 
 # ── OVERLAY (tiny floating window) ───────────────────────────────────────────
 
+def _sound(start):
+    if codec_portable.WINDOWS:
+        codec_win.beep(start)
+        return
+    subprocess.run(
+        ['afplay', '/System/Library/Sounds/Blow.aiff' if start else '/System/Library/Sounds/Funk.aiff'],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def _copy(text):
+    if codec_portable.WINDOWS:
+        codec_win.set_clipboard_text(text)
+    else:
+        pyperclip.copy(text)
+
 def show_overlay():
     global overlay_proc
     try:
         # Shared Swift HUD: orange mark + "Listening / release ⌘ to send".
-        overlay_proc = codec_overlays.show_recording_overlay("⌘")
+        overlay_proc = codec_overlays.show_recording_overlay("⌘" if not codec_portable.WINDOWS else "F7")
     except Exception as e:
         print(f"[DICTATE] Overlay error: {e}")
 
@@ -251,7 +269,7 @@ def _live_record_loop():
                 if chunk_text and not is_hallucination(chunk_text):
                     full_text += chunk_text + " "
                     paste_text = chunk_text + " "
-                    pyperclip.copy(paste_text)
+                    _copy(paste_text)
                     time.sleep(0.05)
                     # Quartz key event (CGEventPost) instead of osascript — does NOT
                     # activate System Events / shift focus. Paste lands in the
@@ -275,9 +293,7 @@ def start_live_dictation():
     live_stop_event.clear()
     print("[DICTATE] \U0001f3a4 Live dictation started — double-tap Option to stop")
     # Sound
-    threading.Thread(target=lambda: subprocess.run(
-        ['afplay', '/System/Library/Sounds/Blow.aiff'],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), daemon=True).start()
+    threading.Thread(target=_sound, args=(True,), daemon=True).start()
     # Show the LIVE indicator via the shared Swift HUD (tkinter fallback if down)
     live_overlay = codec_overlays.show_live_overlay()
     # Start recording loop in thread
@@ -292,9 +308,7 @@ def stop_live_dictation():
     live_stop_event.set()
     print("[DICTATE] \u2705 Live dictation stopped")
     # Sound
-    threading.Thread(target=lambda: subprocess.run(
-        ['afplay', '/System/Library/Sounds/Funk.aiff'],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), daemon=True).start()
+    threading.Thread(target=_sound, args=(False,), daemon=True).start()
     # Hide the LIVE indicator (Swift) + terminate any tkinter fallback process
     codec_overlays.show_recording_stop()
     if live_overlay:
@@ -321,6 +335,13 @@ def record_audio():
     tmp = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
     tmp_path = tmp.name
     tmp.close()
+    if codec_portable.WINDOWS:
+        try:
+            return codec_record.start_recording(tmp_path, SAMPLE_RATE), tmp_path
+        except Exception as e:
+            print(f"[DICTATE] cannot record: {type(e).__name__}")
+            codec_win.Pill("CODEC cannot use the microphone", "#ff3333", 4)
+            return None
 
     # Use sox to record — comes with macOS or brew install sox
     # Falls back to afrecord (built-in macOS)
@@ -431,15 +452,18 @@ def transcribe_and_type(audio_path):
                     print(f"[DICTATE] Qwen error: {qe}, using raw body")
 
         # Copy to clipboard
-        pyperclip.copy(text)
+        _copy(text)
 
         # Small delay to ensure focus is back on target window
         time.sleep(0.15)
 
         # Paste via osascript — more reliable than a synthetic key event on macOS
-        subprocess.run(["osascript", "-e",
-            'tell application "System Events" to keystroke "v" using command down'],
-            capture_output=True, timeout=5)
+        if codec_portable.WINDOWS:
+            codec_paste.paste_clipboard()
+        else:
+            subprocess.run(["osascript", "-e",
+                'tell application "System Events" to keystroke "v" using command down'],
+                capture_output=True, timeout=5)
 
         print(f"[DICTATE] \u2705 Typed: {text}")
 
@@ -490,9 +514,7 @@ def on_press(key):
         if not cmd_held and not live_active:
             cmd_held = True
             print("[DICTATE] CMD held — starting recording")
-            threading.Thread(target=lambda: subprocess.run(
-                ['afplay', '/System/Library/Sounds/Blow.aiff'],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), daemon=True).start()
+            threading.Thread(target=_sound, args=(True,), daemon=True).start()
             show_overlay()
             result = record_audio()
             if result:
@@ -504,9 +526,7 @@ def on_release(key):
     if key == keyboard.Key.cmd_r:
         if cmd_held:
             cmd_held = False
-            threading.Thread(target=lambda: subprocess.run(
-                ['afplay', '/System/Library/Sounds/Funk.aiff'],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL), daemon=True).start()
+            threading.Thread(target=_sound, args=(False,), daemon=True).start()
             hide_overlay()
 
             if recording_proc:
@@ -521,9 +541,19 @@ def on_release(key):
                 t = threading.Thread(target=transcribe_and_type, args=(rp,), daemon=True)
                 t.start()
 
+def _windows_keys():
+    """Windows: F7 is both keys. Held it dictates like the right Cmd key; tapped it starts or stops live
+    dictation like F5, which reloads the page in a browser there."""
+    dictate, hold, live = keyboard.Key.f7, keyboard.Key.cmd_r, keyboard.Key.f5
+    codec_win.follow_keys(
+        lambda key: on_press(live if live_active else hold) if key == dictate else None,
+        lambda key: on_release(hold) if key == dictate else None,
+        lambda key: key == dictate,
+        lambda key: on_press(live) if cmd_held else None)
+
 # ── MAIN ──────────────────────────────────────────────────────────────────────
 def main():
-    print("""
+    if not codec_portable.WINDOWS: print("""
 \u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557
 \u2551     CODEC Dictate  v2.1.0                  \u2551
 \u2551     Hold-to-Speak + Live Typing                 \u2551
@@ -551,7 +581,8 @@ def main():
 
     print("[DICTATE] Waiting for Whisper to load...")
     model_loaded.wait()
-    print("[DICTATE] \U0001f7e2 Ready. Hold right CMD to record. F5 to toggle live dictation.")
+    print("[DICTATE] \U0001f7e2 Ready. Hold right CMD to record. F5 to toggle live dictation."
+          if not codec_portable.WINDOWS else "[DICTATE] Ready. Hold F7 to dictate, tap it for live dictation.")
 
     # Cleanup on exit — kill sox, overlays, temp files
     import atexit
@@ -572,6 +603,9 @@ def main():
     import signal
     signal.signal(signal.SIGTERM, lambda *a: (print("[DICTATE] SIGTERM received"), _cleanup(), sys.exit(0)))
 
+    if codec_portable.WINDOWS:
+        _windows_keys()
+        return
     # Start keyboard listener
     with keyboard.Listener(on_press=on_press, on_release=on_release) as listener:
         try:

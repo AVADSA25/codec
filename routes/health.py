@@ -26,6 +26,7 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
+import codec_hotkeys
 import codec_portable
 import codec_words
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
@@ -134,9 +135,9 @@ async def status():
             "llm_model": config.get("llm_model", "unknown"),
             "tts_engine": config.get("tts_engine", "unknown"),
             "tts_voice": config.get("tts_voice", "unknown"),
-            "key_toggle": config.get("key_toggle", "f13"),
-            "key_voice": config.get("key_voice", "f18"),
-            "key_text": config.get("key_text", "f16"),
+            "key_toggle": config.get("key_toggle", codec_hotkeys.DEFAULTS["key_toggle"]),
+            "key_voice": config.get("key_voice", codec_hotkeys.DEFAULTS["key_voice"]),
+            "key_text": config.get("key_text", codec_hotkeys.DEFAULTS["key_text"]),
             "wake_word_enabled": config.get("wake_word_enabled", False),
             "streaming": config.get("streaming", True),
         }

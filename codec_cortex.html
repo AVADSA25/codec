@@ -183,7 +183,7 @@ svg text{font-family:'IBM Plex Sans',-apple-system,system-ui,sans-serif}
 </style>
 </head>
 <body>
-<script src="/static/codec-shell.js?v=0355963e" data-page="cortex" data-title="Cortex"></script>
+<script src="/static/codec-shell.js?v=eefdb74d" data-page="cortex" data-title="Cortex"></script>
 <div class="cs-main cortex-main">
 <div id="stats"></div>
 <div id="viewSwitch">
@@ -478,7 +478,7 @@ var ZONES = [
 // CODEC on Windows (the server marks the page): the map shows the parts that run there.
 var WINDOWS = document.documentElement.dataset.os === 'windows';
 if (WINDOWS) {
-  var NOT_YET = ['screenshot', 'document', 'whisper', 'f18', 'wake', 'f16', 'f13', 'watcher', 'kokoro', 'voice_ws', 'watchdog', 'imessage'];
+  var NOT_YET = ['watchdog', 'imessage'];
   var THERE = {
     qwen: {label:'Language model', file:'codec_llm.py', port:0},
     vision: {info:'{vision} reads the pictures you attach.', file:'codec_vision.py', port:0},
@@ -487,10 +487,14 @@ if (WINDOWS) {
     plan: {info:'Drafts the plan of a Project: goal, steps and the permissions it needs.'},
     approval: {info:'Questions and approvals in the dashboard or on your phone.', file:'codec_ask_user.py'},
     telegram: {info:'Bot API long polling. No trigger in DMs. Daily Briefing + Deep Report.'},
+    whisper: {info:'Whisper base, through whisper.cpp. Transcribes voice to text.', file:'win_stt_server.py'},
+    kokoro: {info:'Kokoro-82M. Generates speech audio.', file:'win_tts_server.py'},
+    f18: {label:'F8 Voice', info:'Hold F8 to record voice. Persistent conversation session across presses.'},
+    f16: {label:'F9 Text', info:'Press F9 to type a command. Dispatches to skill/LLM.'},
+    f13: {label:'F6 Toggle'},
   };
   NODES = NODES.filter(function(n){ return NOT_YET.indexOf(n.id) === -1; });
   EDGES = EDGES.filter(function(e){ return NOT_YET.indexOf(e.from) === -1 && NOT_YET.indexOf(e.to) === -1; });
-  ZONES = ZONES.filter(function(z){ return z.label !== 'Ears' && z.label !== 'Mouth'; });
   NODES.forEach(function(n){ Object.assign(n, THERE[n.id]); });
 }
 
@@ -780,7 +784,6 @@ function updateStats() {
     {color:'#60a5fa',label:'Spine (UI)'},
     {color:'#f87171',label:'Immune (Safety)'},
   ];
-  if (WINDOWS) cats = cats.filter(function(c){ return !/STT|TTS/.test(c.label); });
   var html='';
   cats.forEach(function(c){
     html+='<div class="legend-item"><div class="legend-dot" style="border-color:'+c.color+';background:'+c.color+'15"></div>'+c.label+'</div>';
@@ -866,12 +869,12 @@ var PRODUCTS = [
    files:['codec_dashboard.py','codec_cortex.html','codec_dashboard.html'],status:'overview',
    details:{how:'75+ API endpoints. Send commands, view the screen, launch voice calls, manage agents — all from a browser. Installable as PWA on mobile and desktop.',features:'Project mode (drop a project, approve the plan once, the codec-agent-runner daemon executes autonomously for hours), Cortex neural map, real-time activity feed, searchable skills panel, event log viewer. Audit: 16 categories, filterable, colored timeline, JSON-line storage with daily rotation, 30-day retention.',port:'8090',files:['codec_dashboard.py','codec_dashboard.html','codec_cortex.html','codec_audit.html']}},
 ];
-if (WINDOWS) {   // the others need voice, hotkeys or the right-click menu, which are not there yet
+if (WINDOWS) {   // the others describe the Mac's keys and its right-click menu
   PRODUCTS = PRODUCTS.filter(function(p){ return ['chat', 'vibe', 'overview'].indexOf(p.status) !== -1; });
   PRODUCTS.forEach(function(p){
     p.subtitle = p.subtitle.replace('250K Context + ', '');
     p.desc = p.desc.replace(/ run it,| real-time activity feed,/, '');
-    p.features = p.features.filter(function(f){ return ['250K Context', 'Voice Reply', 'Test skill run()', 'PM2 Process Manager'].indexOf(f) === -1; });
+    p.features = p.features.filter(function(f){ return ['250K Context', 'Test skill run()', 'PM2 Process Manager'].indexOf(f) === -1; });
     delete p.details;
   });
 }
@@ -960,7 +963,7 @@ function renderProducts() {
     '<div class="pc-desc">CODEC responds on iMessage and Telegram. Same LLM, same skills, same memory. Say "Good morning" for a Daily Briefing — calendar, weather, markets, Top 10 news, voice note. Say "full report" for a multi-agent deep research report delivered to Google Docs.</div>';
   html += '<div class="pc-features">';
   ['iMessage Agent','Telegram Bot','Daily Briefing','Voice Notes (TTS)','Deep Report → Docs','Restaurant Decider','Accountability Coach','Photo Vision','Whisper Transcription','PM2 Managed'].forEach(function(f) {
-    if (WINDOWS && /iMessage|TTS|Whisper|PM2/.test(f)) return;
+    if (WINDOWS && /iMessage|PM2/.test(f)) return;
     html += '<span class="pc-feat">'+f+'</span>';
   });
   html += '</div></div>';
@@ -981,10 +984,10 @@ function loadSettings() {
     if (vm) LIVE.vision = vm;
     var html = '';
     html += '<div class="setting-row"><b>LLM</b><span class="setting-val">' + esc(model) + '</span></div>';
-    html += '<div class="setting-row mac-only"><b>Voice</b><span class="setting-val">' + esc(tts.tts_voice || '?') + '</span></div>';
-    html += '<div class="setting-row mac-only"><b>STT</b><span class="setting-val">' + esc(stt.stt_engine || '?') + '</span></div>';
-    html += '<div class="setting-row mac-only"><b>Wake</b><span class="setting-val">' + (wake.wake_word_enabled ? 'ON' : 'OFF') + '</span></div>';
-    html += '<div class="setting-row mac-only"><b>TTS</b><span class="setting-val">' + esc(tts.tts_engine || '?') + '</span></div>';
+    html += '<div class="setting-row"><b>Voice</b><span class="setting-val">' + esc(tts.tts_voice || '?') + '</span></div>';
+    html += '<div class="setting-row"><b>STT</b><span class="setting-val">' + esc(stt.stt_engine || '?') + '</span></div>';
+    html += '<div class="setting-row"><b>Wake</b><span class="setting-val">' + (wake.wake_word_enabled ? 'ON' : 'OFF') + '</span></div>';
+    html += '<div class="setting-row"><b>TTS</b><span class="setting-val">' + esc(tts.tts_engine || '?') + '</span></div>';
     document.getElementById('settingsContent').innerHTML = html;
   }).catch(function(){ document.getElementById('settingsContent').textContent = 'Offline'; });
 }

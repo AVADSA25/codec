@@ -455,7 +455,7 @@ def test_cortex_shows_the_model_address_and_the_supervisors_services(pc, monkeyp
     pc.apps = [_app("codec-dashboard"), _app("codec-mcp-http"), _app("codec-agent-runner", "errored"),
                _app("codec-autopilot", "waiting restart"), _app("codec-telegram", "stopped"), _app("whisper-stt")]
     health = {"qwen": "ok", "vision": "ok", "whisper": "ok", "kokoro": "off", "dashboard": "ok", "mcp": "ok",
-              "project": "err", "autopilot": "err", "telegram": "off", "observer": "off"}
+              "project": "err", "autopilot": "err", "telegram": "off", "observer": "off", "dispatch": "off", "dictate": "off"}
     for now[0] in (5.0, 20.0, 600.0):
         assert client.get("/api/cortex/health").json() == health
     assert pc.probes == [OUTSIDE + "/models"], "the page asks every 15 seconds: the address outside does not hear of it"

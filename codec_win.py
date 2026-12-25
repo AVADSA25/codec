@@ -17,6 +17,7 @@ import ntpath
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -92,6 +93,19 @@ def program(name: str) -> str:
         if os.path.isfile(path):
             return path
     return ""
+
+
+def open_app_window(url: str) -> bool:
+    """Open one of CODEC's pages in a window of its own, without tabs or an address line. Edge comes with Windows; without
+    it or Chrome, a tab in the user's browser."""
+    path = program("msedge.exe") or program("chrome.exe")
+    try:
+        if path and web_address(url):
+            subprocess.Popen([path, f"--app={web_address(url)}"], close_fds=True)
+            return True
+    except OSError as e:
+        log.warning("the window did not open: %s", type(e).__name__)
+    return open_url(url)
 
 
 @_quiet(False)
@@ -438,11 +452,293 @@ def chime(times: int = 1) -> bool:
 
 
 @_quiet(False)
+def beep(start: bool) -> bool:
+    """A short high sound when CODEC starts to listen, a low one when it stops."""
+    import winsound
+    winsound.Beep(880 if start else 520, 90)
+    return True
+
+
+@_quiet(False)
 def play_wav(path) -> bool:
     """Play a WAV file and wait for its end. Windows' own player takes no other kind."""
     import winsound
     winsound.PlaySound(os.fspath(path), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
     return True
+
+
+# ── The line at the bottom of the screen ─────────────────────────────────────
+
+class _WindowClass(ctypes.Structure):
+    _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", ctypes.c_void_p), ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HANDLE), ("hCursor", wintypes.HANDLE),
+                ("hbrBackground", wintypes.HANDLE), ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+
+
+class _Paint(ctypes.Structure):
+    _fields_ = [("hdc", wintypes.HDC), ("fErase", wintypes.BOOL), ("rcPaint", wintypes.RECT), ("fRestore", wintypes.BOOL),
+                ("fIncUpdate", wintypes.BOOL), ("rgbReserved", ctypes.c_byte * 32)]
+
+
+def _colorref(color: str) -> int:
+    return int(color[5:7] + color[3:5] + color[1:3], 16)      # Windows wants blue, green, red
+
+
+def _window_kind(name: str, answer):
+    """Register a window kind whose messages go to answer(hwnd, message, w, l). Keep the result as long as the window."""
+    pointer = ctypes.c_ssize_t
+    default = _api("user32", "DefWindowProcW", pointer, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+    def proc(hwnd, message, w, l):
+        try:
+            said = answer(hwnd, message, w, l)
+        except Exception as e:
+            log.warning("a window did not work: %s", type(e).__name__)
+            said = None
+        return default(hwnd, message, w, l) if said is None else said
+    kept = ctypes.WINFUNCTYPE(pointer, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)(proc)
+    here = _api("kernel32", "GetModuleHandleW", wintypes.HMODULE, wintypes.LPCWSTR)(None)
+    kind = _WindowClass(lpfnWndProc=ctypes.cast(kept, ctypes.c_void_p).value, hInstance=here, lpszClassName=name)
+    if not _api("user32", "RegisterClassW", wintypes.ATOM, ctypes.POINTER(_WindowClass))(ctypes.byref(kind)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return kept
+
+
+def _messages(until=lambda: False, wait_ms: int = 50) -> None:
+    """Handle this thread's window messages until WM_QUIT or until() is true."""
+    message = wintypes.MSG()
+    ref = ctypes.byref(message)
+    pointer = ctypes.POINTER(wintypes.MSG)
+    peek = _api("user32", "PeekMessageW", wintypes.BOOL, pointer, wintypes.HWND, wintypes.UINT, wintypes.UINT, wintypes.UINT)
+    translate = _api("user32", "TranslateMessage", wintypes.BOOL, pointer)
+    dispatch = _api("user32", "DispatchMessageW", ctypes.c_ssize_t, pointer)
+    wait = _api("user32", "MsgWaitForMultipleObjects", wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.BOOL, wintypes.DWORD, wintypes.DWORD)
+    while not until():
+        while peek(ref, None, 0, 0, 1):                       # PM_REMOVE
+            if message.message == 0x0012:                     # WM_QUIT
+                return
+            translate(ref)
+            dispatch(ref)
+        wait(0, None, False, wait_ms, 0x04FF)                 # QS_ALLINPUT
+
+
+class Pill:
+    """One line of text at the bottom of the screen, over every other window. It never takes the keyboard, so what is
+    typed or pasted still goes to the program in front. It answers terminate(), wait() and poll() like the overlay
+    programs of the Mac."""
+    _now = None                  # one line at a time, a new one takes the place of the old
+    _turn = threading.Lock()
+
+    def __init__(self, text: str, color: str = "#E8711A", seconds: float = 0):
+        self.text, self.color, self._end = text, color, threading.Event()
+        self._until = time.monotonic() + seconds if seconds else None
+        with Pill._turn:
+            before, Pill._now = Pill._now, self
+        if before:
+            before.terminate()
+        self._thread = threading.Thread(target=self._show, name="codec-pill", daemon=True)
+        self._thread.start()
+
+    def terminate(self):
+        self._end.set()
+
+    kill = terminate
+
+    def poll(self):
+        return None if self._thread.is_alive() else 0
+
+    def wait(self, timeout=None):
+        self._thread.join(timeout)
+        return self.poll()
+
+    def _over(self) -> bool:
+        return self._end.is_set() or (self._until is not None and time.monotonic() > self._until)
+
+    @_quiet(None)
+    def _show(self):
+        user, gdi = functools.partial(_api, "user32"), functools.partial(_api, "gdi32")
+        aware = user("SetThreadDpiAwarenessContext", ctypes.c_void_p, ctypes.c_void_p)
+        aware(ctypes.c_void_p(-4))                            # real pixels, so the text is sharp on a small bright screen
+        scale = user("GetDpiForSystem", wintypes.UINT)() / 96
+        metric = user("GetSystemMetrics", ctypes.c_int, ctypes.c_int)
+        wide, high = round(520 * scale), round(56 * scale)
+        left, top = (metric(0) - wide) // 2, metric(1) - high - round(74 * scale)
+        brush = gdi("CreateSolidBrush", wintypes.HANDLE, wintypes.DWORD)
+        fill = user("FillRect", ctypes.c_int, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.HANDLE)
+        delete = gdi("DeleteObject", wintypes.BOOL, wintypes.HANDLE)
+        font = gdi("CreateFontW", wintypes.HANDLE, *[ctypes.c_int] * 5, *[wintypes.DWORD] * 8, wintypes.LPCWSTR)(
+            -round(15 * scale), 0, 0, 0, 500, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
+        edge, inside = brush(_colorref(self.color)), brush(_colorref("#0a0a0a"))
+        paint = ctypes.POINTER(_Paint)
+
+        def answer(hwnd, message, w, l):
+            if message != 0x000F:                             # WM_PAINT
+                return None
+            what = _Paint()
+            hdc = user("BeginPaint", wintypes.HDC, wintypes.HWND, paint)(hwnd, ctypes.byref(what))
+            line = max(1, round(scale))
+            fill(hdc, ctypes.byref(wintypes.RECT(0, 0, wide, high)), edge)
+            fill(hdc, ctypes.byref(wintypes.RECT(line, line, wide - line, high - line)), inside)
+            gdi("SelectObject", wintypes.HANDLE, wintypes.HDC, wintypes.HANDLE)(hdc, font)
+            gdi("SetBkMode", ctypes.c_int, wintypes.HDC, ctypes.c_int)(hdc, 1)
+            gdi("SetTextColor", wintypes.DWORD, wintypes.HDC, wintypes.DWORD)(hdc, _colorref("#eeeeee"))
+            user("DrawTextW", ctypes.c_int, wintypes.HDC, wintypes.LPCWSTR, ctypes.c_int, ctypes.POINTER(wintypes.RECT), wintypes.UINT)(
+                hdc, self.text, -1, ctypes.byref(wintypes.RECT(line * 12, 0, wide - line * 12, high)),
+                0x1 | 0x4 | 0x20 | 0x800 | 0x8000)            # middle, one line, no & marks, "..." when it is too long
+            user("EndPaint", wintypes.BOOL, wintypes.HWND, paint)(hwnd, ctypes.byref(what))
+            return 0
+
+        name = f"CodecPill{uuid.uuid4().hex}"
+        kept = _window_kind(name, answer)
+        here = _api("kernel32", "GetModuleHandleW", wintypes.HMODULE, wintypes.LPCWSTR)(None)
+        make = user("CreateWindowExW", wintypes.HWND, wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, ctypes.c_void_p)
+        # On top, not in the taskbar, never active, and the mouse goes through it
+        hwnd = make(0x8 | 0x80 | 0x08000000 | 0x80000 | 0x20, name, "CODEC", 0x80000000, left, top, wide, high, None, None, here, None)
+        try:
+            user("SetLayeredWindowAttributes", wintypes.BOOL, wintypes.HWND, wintypes.DWORD, ctypes.c_ubyte, wintypes.DWORD)(hwnd, 0, 243, 2)
+            user("ShowWindow", wintypes.BOOL, wintypes.HWND, ctypes.c_int)(hwnd, 4)                # SW_SHOWNOACTIVATE
+            _messages(self._over)
+        finally:
+            _destroy_window(hwnd)
+            user("UnregisterClassW", wintypes.BOOL, wintypes.LPCWSTR, wintypes.HINSTANCE)(name, here)
+            for thing in (font, edge, inside):
+                delete(thing)
+            del kept
+
+
+# ── The icon beside the clock ────────────────────────────────────────────────
+
+@_quiet(None)
+def tray(icon_file: str, items: list) -> None:
+    """CODEC's icon beside the clock, until the program ends. `items` are (words, call): a click makes the first call,
+    a right click shows them all. Runs in the thread that calls it."""
+    user = functools.partial(_api, "user32")
+    ours, again = 0x8001, user("RegisterWindowMessageW", wintypes.UINT, wintypes.LPCWSTR)("TaskbarCreated")
+    tell = _api("shell32", "Shell_NotifyIconW", wintypes.BOOL, wintypes.DWORD, ctypes.POINTER(_Icon))
+    picture = user("LoadImageW", wintypes.HANDLE, wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT)(
+        None, icon_file, 1, 0, 0, 0x10 | 0x40) or user("LoadIconW", wintypes.HANDLE, wintypes.HINSTANCE, ctypes.c_void_p)(None, 32512)
+    icon = _Icon(cbSize=ctypes.sizeof(_Icon), uID=1, uFlags=0x1 | 0x2 | 0x4, uCallbackMessage=ours, hIcon=picture, szTip="CODEC")
+
+    def call(i):
+        threading.Thread(target=items[i][1], name="codec-tray-call", daemon=True).start()
+
+    def menu(hwnd):
+        shown = user("CreatePopupMenu", wintypes.HMENU)()
+        for i, (words, _) in enumerate(items):
+            user("AppendMenuW", wintypes.BOOL, wintypes.HMENU, wintypes.UINT, ctypes.c_size_t, wintypes.LPCWSTR)(shown, 0, i + 1, words)
+        where = wintypes.POINT()
+        user("GetCursorPos", wintypes.BOOL, ctypes.POINTER(wintypes.POINT))(ctypes.byref(where))
+        user("SetForegroundWindow", wintypes.BOOL, wintypes.HWND)(hwnd)      # without it the menu stays when one clicks beside it
+        chosen = user("TrackPopupMenu", ctypes.c_int, wintypes.HMENU, wintypes.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                      wintypes.HWND, ctypes.c_void_p)(shown, 0x100 | 0x80 | 0x2, where.x, where.y, 0, hwnd, None)
+        user("DestroyMenu", wintypes.BOOL, wintypes.HMENU)(shown)
+        if chosen:
+            call(chosen - 1)
+
+    def answer(hwnd, message, w, l):
+        if message == again:                                  # Windows' taskbar started anew and forgot every icon
+            tell(0, ctypes.byref(icon))
+        elif message == ours and l == 0x0202:                 # the left button went up
+            call(0)
+        elif message == ours and l == 0x0205:                 # the right one
+            menu(hwnd)
+        else:
+            return None
+        return 0
+
+    name = f"CodecTray{uuid.uuid4().hex}"
+    kept = _window_kind(name, answer)
+    here = _api("kernel32", "GetModuleHandleW", wintypes.HMODULE, wintypes.LPCWSTR)(None)
+    icon.hWnd = user("CreateWindowExW", wintypes.HWND, wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                     ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, ctypes.c_void_p)(
+        0x80, name, "CODEC", 0x80000000, 0, 0, 0, 0, None, None, here, None)
+    for _ in range(60):                                       # at sign-in the taskbar can come after CODEC
+        if tell(0, ctypes.byref(icon)):
+            break
+        time.sleep(1)
+    try:
+        _messages(wait_ms=5000)
+    finally:
+        tell(2, ctypes.byref(icon))
+        del kept
+
+
+# ── Keys ─────────────────────────────────────────────────────────────────────
+
+TAP_S = 0.3                                  # a key let go sooner than this was tapped, not held
+
+
+def follow_keys(on_press, on_release, takes, on_tap=None) -> None:
+    """Call on_press(key) and on_release(key) for every key until the listener ends, with pynput's keys.
+    A function key for which takes(key) is true is CODEC's: the program in front does not get it, and it counts once
+    however long it is held; one that was only tapped goes to on_tap when there is one. With Ctrl, Alt, Shift or the Windows key it stays the program's.
+    The calls run in a thread of their own: Windows drops a listener that does not answer within a moment."""
+    import queue
+
+    from pynput import keyboard
+    keys = {k.value.vk: k for k in keyboard.Key if re.fullmatch(r"f\d+", k.name)}
+    is_down = _api("user32", "GetAsyncKeyState", ctypes.c_short, ctypes.c_int)
+    held, events = {}, queue.Queue()
+
+    def work():
+        while True:
+            call, key = events.get()
+            try:
+                call(key)
+            except Exception as e:
+                log.warning("a key did not work: %s", type(e).__name__)
+
+    def decide(message, data):
+        key = keys.get(data.vkCode)
+        if key is None:
+            return True
+        if message in (0x0100, 0x0104):                                            # WM_KEYDOWN, WM_SYSKEYDOWN
+            if data.vkCode not in held:
+                if not takes(key):
+                    return True
+                if any(is_down(k) & 0x8000 for k in (0x10, 0x11, 0x12, 0x5B, 0x5C)):    # Shift, Ctrl, Alt, Windows
+                    return False
+                held[data.vkCode] = time.monotonic()
+                events.put((on_press, key))
+        elif data.vkCode in held:
+            tapped = time.monotonic() - held.pop(data.vkCode) < TAP_S
+            events.put((on_tap if on_tap and tapped else on_release, key))
+        else:
+            return True
+        listener.suppress_event()
+
+    threading.Thread(target=work, name="codec-keys", daemon=True).start()
+    listener = keyboard.Listener(on_press=lambda k: events.put((on_press, k)), on_release=lambda k: events.put((on_release, k)),
+                                 win32_event_filter=decide)
+    with listener:
+        listener.join()
+
+
+# ── Ask the user ─────────────────────────────────────────────────────────────
+
+def _ask(kind: str, text: str) -> str:
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "win_ask.py")
+    r = subprocess.run([sys.executable, script, kind], input=text.encode(), capture_output=True, timeout=180, creationflags=NO_WINDOW)
+    return r.stdout.decode("utf-8", "replace").strip()
+
+
+@_quiet("")
+def ask_text(text: str = "What should CODEC do?") -> str:
+    """What the user types in a small window. "" when it is closed."""
+    return _ask("text", text)
+
+
+@_quiet("")
+def ask_folder(text: str = "Choose a working folder for this chat") -> str:
+    """The folder the user picks. "" when none."""
+    return _ask("folder", text)
+
+
+@_quiet("")
+def ask_file(text: str = "Select a document for CODEC") -> str:
+    """The file the user picks. "" when none."""
+    return _ask("file", text)
 
 
 # ── COM, for the voice and the volume ────────────────────────────────────────

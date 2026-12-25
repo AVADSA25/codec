@@ -260,7 +260,7 @@
   var NAV = [
     { id: 'home', href: '/', label: 'Today', icon: 'home' },
     { id: 'chat', href: '/chat', label: 'Chat', icon: 'chat' },
-    { id: 'voice', href: '/voice', label: 'Voice', icon: 'voice', cls: ' mac-only' },
+    { id: 'voice', href: '/voice', label: 'Voice', icon: 'voice' },
     { id: 'vibe', href: '/vibe', label: 'Vibe', icon: 'vibe' },
     { id: 'tasks', href: '/tasks', label: 'Tasks', icon: 'tasks' },
     { id: 'auto', href: '/auto', label: 'Auto', icon: 'bolt' }   // last: the phone tabs pick NAV by index
@@ -359,18 +359,18 @@
           '<button type="button" class="cs-ibtn side-panel-close" onclick="closeSidePanel()" aria-label="Close quick settings" data-dialog-close>' +
           ico('close', 18) + '</button></div>' +
         '<div class="side-panel-body">' +
-          '<button type="button" class="sp-item mac-only" id="voiceBtn" onclick="CodecShell.voiceReplies()">' +
+          '<button type="button" class="sp-item" id="voiceBtn" onclick="CodecShell.voiceReplies()">' +
             '<svg class="cs-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
             ' stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P.speaker + '</svg>' +
             '<span class="sp-item-label">Voice replies</span><span class="sp-state" id="voiceState"></span></button>' +
-          '<button type="button" class="sp-item mac-only" id="wakeBtn" onclick="CodecShell.wakeWord()"' +
+          '<button type="button" class="sp-item" id="wakeBtn" onclick="CodecShell.wakeWord()"' +
             ' title="Always-on &quot;Hey CODEC&quot; wake word">' + ico('mic', 18) +
             '<span class="sp-item-label">Wake word</span><span class="sp-state" id="wakeState"></span></button>' +
-          '<button type="button" class="sp-item mac-only" id="dictBtn" hidden onclick="CodecShell.dictation.toggleMode()"' +
+          '<button type="button" class="sp-item" id="dictBtn" hidden onclick="CodecShell.dictation.toggleMode()"' +
             ' title="Off: the mic records on this page and CODEC transcribes on your Mac">' + ico('mic', 18) +
             '<span class="sp-item-label">Browser dictation<span class="sp-hint">Uses your browser\'s cloud service</span>' +
             '</span><span class="sp-state" id="dictState"></span></button>' +
-          '<button type="button" class="sp-item mac-only" id="screenBtn" data-needs="takeScreenshot"' +
+          '<button type="button" class="sp-item" id="screenBtn" data-needs="takeScreenshot"' +
             ' onclick="takeScreenshot();closeSidePanel()">' + ico('monitor', 18) +
             '<span class="sp-item-label">Screenshot</span></button>' +
           '<button type="button" class="sp-item mac-only" id="photoBtn" data-needs="takeServerPhoto"' +
@@ -379,7 +379,7 @@
           '<button type="button" class="sp-item mac-only" id="camBtn" data-needs="toggleWebcamPip"' +
             ' onclick="toggleWebcamPip();closeSidePanel()">' + ico('video', 18) +
             '<span class="sp-item-label">Live video</span></button>' +
-          '<div class="sp-divider mac-only"></div>' +
+          '<div class="sp-divider"></div>' +
           '<div class="sp-item sp-theme" id="themeBtn" role="group" aria-label="Theme">' +
             '<svg class="cs-ico" id="themeIco" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
             ' stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + P.theme + '</svg>' +
@@ -2095,7 +2095,6 @@
   }
   // Read `text` (Markdown) aloud from the start; `opts.btn` gets the 'speaking' class meanwhile.
   function speak(text, opts) {
-    if (WINDOWS) return false;  // no speech server there yet
     var parts = speechChunks(speechText(text));
     sayStop();
     if (!parts.length) return false;

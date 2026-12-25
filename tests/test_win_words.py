@@ -569,11 +569,12 @@ def test_the_login_is_the_pin(client, on_windows, monkeypatch):
     assert offered["available"] is offered["pin_available"] is True and "reason" not in offered
 
 
-def test_the_folder_button_says_what_to_do_instead(client, on_windows, monkeypatch):
-    monkeypatch.setattr(asyncio, "create_subprocess_exec", lambda *a, **k: pytest.fail("a program was started"))
-    r = client.post("/api/pick-folder")
-    assert r.status_code == 501 and r.json()["ok"] is False
-    assert r.json()["error"].endswith("Write the folder's path in your message instead.")
+@pytest.mark.parametrize("picked, answer", [
+    ("C:/Users/you/Projects", {"ok": True, "path": "C:\\Users\\you\\Projects"}), ("", {"ok": False, "cancelled": True})])
+def test_the_folder_button_opens_the_picker_of_windows(client, on_windows, monkeypatch, picked, answer):
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", lambda *a, **k: pytest.fail("the Mac's picker was started"))
+    monkeypatch.setattr(codec_win, "ask_folder", lambda *a: picked)
+    assert client.post("/api/pick-folder").json() == answer
 
 
 # ── one sentence each that names the computer ────────────────────────────────

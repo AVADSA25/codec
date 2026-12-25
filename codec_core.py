@@ -188,6 +188,9 @@ def transcribe(path):
 
 # ── UTILITIES ─────────────────────────────────────────────────────────────────
 def focused_app():
+    if codec_portable.WINDOWS:
+        import codec_win
+        return codec_win.active_window().get("app") or "Unknown"
     try:
         r = subprocess.run(["osascript", "-e",
             'tell application "System Events" to get name of first application process whose frontmost is true'],
@@ -250,6 +253,9 @@ def _swift_text_input(timeout=120):
 
 
 def get_text_dialog():
+    if codec_portable.WINDOWS:
+        import codec_win
+        return codec_win.ask_text()
     # Branded Swift glass panel (floats over fullscreen, matches the HUD) with an
     # automatic fall-through to the native osascript dialog if it isn't available.
     try:

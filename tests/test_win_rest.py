@@ -22,6 +22,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import codec_audit
+import codec_hotkeys
 import codec_portable
 from outside_fakes import outside  # noqa: F401  (a fixture, used by name)
 from platform_twins import assert_private
@@ -178,12 +179,14 @@ def _two_skills(tmp_path):
         (tmp_path / "skills" / f"{name}.py").write_text(SKILL.replace("moon_phase", name), encoding="utf-8")
 
 
-def test_a_skill_that_does_not_run_here_is_not_listed(on_windows, client, tmp_path):
+def test_a_skill_that_does_not_run_here_is_not_listed(on_windows, client, tmp_path, monkeypatch):
     _two_skills(tmp_path)
     assert [s["name"] for s in client.get("/api/skills").json()] == ["weather"]
+    monkeypatch.setattr(codec_hotkeys, "DEFAULTS", codec_hotkeys.preset("laptop"))      # chosen when Windows loads the file
     guide = client.get("/api/voice_triggers").json()
     assert [s["name"] for s in guide["skills"]] == ["weather"]
-    assert guide["hotkeys"] == [] and guide["wake_words"] == []         # stage 2
+    assert [h["key"] for h in guide["hotkeys"]][:3] == list("F6 F8 F9".split()) and "hey codec" in guide["wake_words"]
+    assert [h["key"] for h in guide["hotkeys"]][-2:] == ["F7 (hold)", "F7 (tap)"] and "CMD" not in str(guide["hotkeys"])
 
 
 def test_the_mac_lists_every_skill_and_hotkey(on_mac, client, tmp_path):

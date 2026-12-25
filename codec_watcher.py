@@ -49,8 +49,6 @@ def claim_draft():
     on one volume, so exactly one watcher gets the task and the other finds nothing.
     The claimed copy is read (again for up to 2 s while the writer's open handle
     still fills it) and then deleted."""
-    if codec_portable.WINDOWS:
-        return None  # a draft needs the screen, the clipboard and the paste key: not there yet
     claimed = f"{TASK_FILE}.claimed-{os.getpid()}-{os.urandom(4).hex()}"
     try:
         os.rename(TASK_FILE, claimed)
@@ -139,12 +137,20 @@ def screenshot_ctx():
     try:
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
         tmp.close()
-        subprocess.run(["screencapture", "-x", tmp.name], timeout=5)
+        if codec_portable.WINDOWS:
+            import codec_win
+            codec_win.screenshot(tmp.name)
+        else:
+            subprocess.run(["screencapture", "-x", tmp.name], timeout=5)
         if not os.path.exists(tmp.name) or os.path.getsize(tmp.name) < 1000:
             return ""
         with open(tmp.name, "rb") as f:
             img_b64 = base64.b64encode(f.read()).decode()
         os.unlink(tmp.name)
+        if codec_portable.WINDOWS:
+            import codec_vision
+            return codec_vision.describe_sync(img_b64, "Read all visible text on this screen. Include sender names and "
+                                              "message content. Output raw text only.", mime="image/png", max_tokens=800)[:2000]
 
         print("[Watcher] Reading screen via Vision...")
         r = requests.post(f"{QWEN_VISION_URL}/chat/completions",
@@ -173,6 +179,10 @@ def speak(text):
         clean = re.sub(r'#+\s*', '', clean)
         clean = clean.replace('"','').replace("'","").strip()
         if not clean: return
+        if codec_portable.WINDOWS:
+            import codec_win
+            codec_win.speak(clean)
+            return
         kokoro = {"model": KOKORO_MODEL, "voice": TTS_VOICE, "speed": TTS_SPEED}
         if _codec_tts is not None:
             audio = _codec_tts.speak(KOKORO_URL, clean, "speak", kokoro, timeout=20).audio
@@ -188,7 +198,11 @@ def speak(text):
         print(f"[WARN] TTS/speak error: {e}")
 
 def paste_text(text):
-    subprocess.run(["pbcopy"], input=text.encode(), timeout=5)
+    if codec_portable.WINDOWS:
+        import codec_win
+        codec_win.set_clipboard_text(text)
+    else:
+        subprocess.run(["pbcopy"], input=text.encode(), timeout=5)
     time.sleep(0.3)
     # 2026-07-07: a one-shot Cmd+V dropped the modifier on a WhatsApp Web paste after
     # the long screenshot→vision→LLM delay in handle_draft() — only the bare "v"
@@ -198,14 +212,19 @@ def paste_text(text):
     # Cmd-combo) and falls back to osascript when Quartz is unavailable.
     codec_paste.paste_clipboard(settle=0.08)
 
-def handle_draft(task, ctx, app):
+def _note(text):
     if codec_portable.WINDOWS:
-        print("[Watcher] Drafts are not available on Windows yet.")
+        import codec_win
+        codec_win.Pill(text, seconds=4)
         return
-    print(f"[Watcher] Drafting: {task[:60]}")
     subprocess.run(["osascript", "-e",
-        'display notification "Drafting..." with title "CODEC"'],
+        f'display notification "{text}" with title "CODEC"'],
         capture_output=True)
+
+
+def handle_draft(task, ctx, app):
+    print(f"[Watcher] Drafting: {task[:60]}")
+    _note("Drafting...")
 
     # If context is thin, take a fresh screenshot
     if not ctx or len(ctx.strip()) < 50:
@@ -249,9 +268,7 @@ def handle_draft(task, ctx, app):
     for attempt in range(3):
         try:
             if attempt > 0:
-                subprocess.run(["osascript", "-e",
-                    f'display notification "Retrying {attempt+1}/3..." with title "CODEC"'],
-                    capture_output=True)
+                _note(f"Retrying {attempt+1}/3...")
                 time.sleep(2 ** attempt)
             # A-12 (PR-3E-skills-misc): codec_llm.call replaces the inline POST +
             # extract_content (never-raises → "" → clean_draft "" → retry). The
@@ -268,22 +285,16 @@ def handle_draft(task, ctx, app):
             print(f"[Watcher] Attempt {attempt+1}: {e}")
 
     if not draft:
-        subprocess.run(["osascript", "-e",
-            'display notification "Draft failed" with title "CODEC"'],
-            capture_output=True)
+        _note("Draft failed")
         print("[Watcher] Draft failed after 3 attempts")
         return
 
     paste_text(draft)
     print(f"[Watcher] Pasted: {draft[:80]}")
-    subprocess.run(["osascript", "-e",
-        'display notification "Pasted!" with title "CODEC"'],
-        capture_output=True)
+    _note("Pasted!")
     speak("Draft pasted.")
 
 if __name__ == "__main__":
-    if codec_portable.WINDOWS:
-        raise SystemExit("Drafts are not available on Windows yet.")
     print("[CODEC Watcher v2.1] Running. Screenshot Vision for context.")
     while True:
         if os.path.exists(TASK_FILE):

@@ -195,9 +195,8 @@ def test_the_phone_is_told_that_the_pc_is_off(pc):
 @pytest.mark.parametrize("method, path, says", [
     ("get", "/api/webcam/snapshot", "The webcam is not available on Windows yet."),
     ("get", "/api/webcam/stream", "The webcam is not available on Windows yet."),
-    ("post", "/api/webcam", "The webcam is not available on Windows yet."),
-    ("get", "/api/screenshot", "Screenshots are not available on Windows yet.")])
-def test_the_camera_and_the_screen_say_that_they_are_not_there_yet(pc, monkeypatch, method, path, says):
+    ("post", "/api/webcam", "The webcam is not available on Windows yet.")])
+def test_the_camera_says_that_it_is_not_there_yet(pc, monkeypatch, method, path, says):
     monkeypatch.setitem(sys.modules, "codec_webcam", None)                    # the Mac's camera code is not loaded
     answer = getattr(_client("media"), method)(path)
     assert answer.status_code == 500 and answer.json() == {"error": says}

@@ -19,7 +19,7 @@ from codec_audit import log_event
 router = APIRouter()
 
 # ── Windows: CODEC's own supervisor instead of PM2 ───────────────────────────
-_WINDOWS_NODES = {"codec-mcp-http": "mcp", "codec-agent-runner": "project",  # the map's names for these
+_WINDOWS_NODES = {"codec": "dispatch", "codec-mcp-http": "mcp", "codec-agent-runner": "project",  # the map's names for these
                   "whisper-stt": "whisper", "kokoro-82m": "kokoro"}
 _ANSWERED = {}  # model address outside this PC: when it last answered; asked again after 10 minutes, not every 15 s
 _NO_SERVICE = "CODEC has no service of its own for this on Windows."
@@ -165,6 +165,8 @@ async def cortex_logs(service: str):
         "wake": "open-codec", "screenshot": "open-codec", "document": "open-codec",
     }
     pm2_name = PM2_MAP.get(service, f"codec-{service}")
+    if codec_portable.WINDOWS and pm2_name == "open-codec":
+        pm2_name = "codec"
     try:
         if codec_portable.WINDOWS:
             return {"service": service, "pm2_name": pm2_name, "logs": await asyncio.to_thread(_windows_log, pm2_name)}
@@ -190,7 +192,7 @@ async def cortex_restart(service: str):
     if not pm2_name:
         return {"ok": False, "error": f"Unknown service: {service}"}
     if codec_portable.WINDOWS:
-        return await asyncio.to_thread(_windows_restart, service, pm2_name)
+        return await asyncio.to_thread(_windows_restart, service, "codec" if pm2_name == "open-codec" else pm2_name)
     try:
         await asyncio.to_thread(
             subprocess.check_output,

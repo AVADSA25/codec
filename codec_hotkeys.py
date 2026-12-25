@@ -13,23 +13,30 @@ import re
 import codec_portable
 
 FIELDS = ("key_toggle", "key_voice", "key_text")
-DEFAULTS = {"key_toggle": "f13", "key_voice": "f18", "key_text": "f16"}
+_LAPTOP = {"key_toggle": "f6", "key_voice": "f8", "key_text": "f9"}
+# Hardly any PC keyboard has a key above F12.
+DEFAULTS = dict(_LAPTOP) if codec_portable.WINDOWS else {"key_toggle": "f13", "key_voice": "f18", "key_text": "f16"}
 ROLES = {"key_toggle": "start / stop", "key_voice": "push to talk", "key_text": "type a command"}
 
 # Keys another CODEC service already listens for. codec_dictate.py toggles live
 # dictation on F5 (tests/test_hotkeys.py reads that file, so the two cannot drift).
-RESERVED = {"f5": "live dictation (Dictate)"}
+RESERVED = {"f7": "dictation (Dictate)"} if codec_portable.WINDOWS else {"f5": "live dictation (Dictate)"}
 
 _FN_HELP = ("MacBook keyboards stop at F12. Turn on Use F1, F2, etc. keys as standard "
             "function keys in System Settings > Keyboard, or hold fn while you press them.")
+if codec_portable.WINDOWS:
+    _FN_HELP = ("If a key changes the sound or the brightness instead, hold Fn while you press it, or turn on "
+                "Fn Lock (often Fn+Esc, or the Fn key alone on a Surface).")
 PRESETS = (
     {"id": "extended", "label": "Extended keyboard (F13 and up)",
      "help": "F13 starts and stops CODEC, hold F18 to talk, F16 to type.",
      "keys": dict(DEFAULTS)},
     {"id": "laptop", "label": "Laptop keyboard (F1 to F12)",
      "help": "F6 starts and stops CODEC, hold F8 to talk, F9 to type. " + _FN_HELP,
-     "keys": {"key_toggle": "f6", "key_voice": "f8", "key_text": "f9"}},
+     "keys": dict(_LAPTOP)},
 )
+if codec_portable.WINDOWS:
+    PRESETS = PRESETS[1:]
 
 _NAME = re.compile(r"^f([1-9]|1[0-9]|20)$")  # pynput on macOS has Key.f1 to Key.f20
 
@@ -97,9 +104,7 @@ def active_preset(cfg) -> str | None:
 def presets_payload(cfg) -> dict:
     """What GET /api/hotkeys/presets answers (Settings and the first-run screen)."""
     return {
-        # None on Windows, where the hotkeys do not work yet: the page then shows no keyboard choice.
-        "presets": [{"id": p["id"], "label": p["label"], "help": p["help"], "keys": dict(p["keys"])}
-                    for p in PRESETS if not codec_portable.WINDOWS],
+        "presets": [{"id": p["id"], "label": p["label"], "help": p["help"], "keys": dict(p["keys"])} for p in PRESETS],
         "current": names(cfg),
         "active": active_preset(cfg),
     }

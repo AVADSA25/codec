@@ -360,9 +360,9 @@ async def get_config():
             "stt_url": config.get("stt_url", "http://localhost:8084/v1/audio/transcriptions"),
         },
         "keys": {
-            "key_toggle": config.get("key_toggle", "f13"),
-            "key_voice": config.get("key_voice", "f18"),
-            "key_text": config.get("key_text", "f16"),
+            "key_toggle": config.get("key_toggle", codec_hotkeys.DEFAULTS["key_toggle"]),
+            "key_voice": config.get("key_voice", codec_hotkeys.DEFAULTS["key_voice"]),
+            "key_text": config.get("key_text", codec_hotkeys.DEFAULTS["key_text"]),
         },
         "wake": {
             "wake_word_enabled": config.get("wake_word_enabled", True),

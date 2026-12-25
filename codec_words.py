@@ -22,6 +22,7 @@ _SWAPS = [(re.compile(pattern), said) for pattern, said in (
     (r"\bON THIS MAC\b", "ON THIS PC"),
     (r"\bMac ([Ww]ebcam)\b", r"\1"),
     (r"\bMac not reachable\b", "PC not reachable"),
+    (r"\b([Oo]n|[Oo]f) Mac\b(?! OS X)", r"\1 this PC"),
     (r"\bin Finder\b", "in File Explorer"),
     (r"\bOpen System Settings\b", "Open Settings"),
     (r"\bmacOS\b", "Windows"),

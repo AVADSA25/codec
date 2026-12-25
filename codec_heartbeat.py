@@ -296,7 +296,7 @@ def check_pm2_restart_storms(procs=None) -> list:
 
 
 # CODEC's own PM2 apps: every "codec-*" name plus these.
-_CODEC_PM2_APPS = ("open-codec", "whisper-stt", "kokoro-82m")
+_CODEC_PM2_APPS = ("open-codec", "whisper-stt", "kokoro-82m") + (("codec",) if codec_portable.WINDOWS else ())
 _AUTO_PULL_LOG = os.path.expanduser("~/.codec/logs/auto_pull.log")
 DAILY_STATUS_AT = (7, 30)  # local time; the first heartbeat after it sends
 
