@@ -453,6 +453,7 @@ input[type=file]{display:none}
   <button type="button" class="pop-item" role="menuitem" onclick="closeMenus();takeScreenshot()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg><span class="pi-text">Screenshot of Mac</span></button>
   <button type="button" class="pop-item" role="menuitem" onclick="closeMenus();takeServerPhoto()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg><span class="pi-text">Webcam snapshot</span></button>
   <button type="button" class="pop-item" id="folderBtn" role="menuitem" onclick="closeMenus();pickWorkingFolder()" title="Give this chat a working folder on the Mac"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg><span class="pi-text">Working folder</span><span class="pi-tag">on Mac</span></button>
+  <button type="button" class="pop-item" id="plusImageItem" role="menuitem" onclick="chooseMode('image')" title="Describe an image and this Mac creates it" style="display:none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg><span class="pi-text">Create image</span></button>
   <div class="pop-sep" role="separator"></div>
   <button type="button" class="pop-item" id="webSearchItem" role="menuitemcheckbox" aria-checked="false" onclick="toggleWebSearch()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg><span class="pi-text">Search the web</span><svg class="ico pi-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></button>
   <button type="button" class="pop-item" id="tempChatItem" role="menuitemcheckbox" aria-checked="false" onclick="toggleTemporary()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="pi-text">Temporary chat<span class="pi-desc">Not saved to history or memory</span></span><svg class="ico pi-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></button>
@@ -836,9 +837,10 @@ function switchModel(){
 var _imgMaxRefs=3;
 function loadImageStatus(){
   fetch('/api/image/status').then(function(r){return r.json()}).then(function(d){
-    var b=document.getElementById('modeImageBtn');if(!b)return;
-    if(!d||!d.available){b.style.display='none';return}
-    b.style.display='';
+    // The mode menu's Image entry and the + menu's Create image show together.
+    var on=!!(d&&d.available);
+    ['modeImageBtn','plusImageItem'].forEach(function(id){var b=document.getElementById(id);if(b)b.style.display=on?'':'none'});
+    if(!on)return;
     _imgMaxRefs=d.max_refs||3;
     var sel=document.getElementById('imageSize');
     if(sel&&Array.isArray(d.sizes)&&d.sizes.length){
