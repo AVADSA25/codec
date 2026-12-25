@@ -35,6 +35,10 @@ def test_one_composer_card_holds_the_controls():
     plus = _between(card, 'id="plusMenu"', 'id="modeMenu"')
     for label in ("Attach files", "Screenshot of Mac", "Webcam snapshot", "Working folder", "Search the web"):
         assert label in plus, f"+ menu has no '{label}'"
+    # Create image starts Image mode, hidden like the mode menu's entry until this Mac can create images.
+    item = re.search(r'<button[^>]*id="plusImageItem"[^>]*>', plus).group(0)
+    assert "chooseMode('image')" in item and "display:none" in item
+    assert "['modeImageBtn','plusImageItem']" in _function(CHAT, "loadImageStatus")
     modes = re.findall(r'data-mode="(\w+)"', _between(card, 'id="modeMenu"', 'id="queueChips"'))
     assert modes == ["chat", "think", "research", "project", "image"]
     # The Agents crew picker and builder live in the sheet, not above the messages.
