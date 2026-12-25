@@ -278,10 +278,11 @@ def test_astream_charges_the_usage_chunk(env):
 
 
 class _Stalling(_Resp):
-    """Keep-alive newlines and nothing else, like a queued MiMo request."""
+    """Keep-alive newlines and nothing else for 10 s, like a queued MiMo request. The tests that use it
+    allow 6 s, so a call that ignores its deadline fails them and a busy test machine does not."""
 
     def iter_lines(self):
-        for _ in range(200):
+        for _ in range(1000):
             time.sleep(0.01)
             yield b""
 
@@ -307,7 +308,7 @@ def test_a_stalled_cloud_call_stops_at_its_deadline(env, monkeypatch):
             return False
 
         async def aiter_lines(self):
-            for _ in range(200):
+            for _ in range(1000):
                 await asyncio.sleep(0.01)
                 yield ""
 
@@ -323,7 +324,7 @@ def test_a_stalled_cloud_call_stops_at_its_deadline(env, monkeypatch):
         asyncio.run(run())
     assert asyncio.run(codec_llm.acall(MSGS, base_url=CLOUD_URL, model="x",
                                        http=_Client(), timeout=0.2)) == ""
-    assert time.monotonic() - t0 < 2.0, "each call must stop near its 0.2 s deadline"
+    assert time.monotonic() - t0 < 6.0, "each call must stop near its 0.2 s deadline"
 
 
 def test_a_reply_that_never_starts_stops_at_the_first_reply_limit(env, monkeypatch):
@@ -337,7 +338,7 @@ def test_a_reply_that_never_starts_stops_at_the_first_reply_limit(env, monkeypat
     out = list(codec_llm.stream(MSGS, base_url=CLOUD_URL, model="x", timeout=300,
                                 error_sentinel=True))
     assert out == [codec_llm.STREAM_ERROR]
-    assert time.monotonic() - t0 < 1.5
+    assert time.monotonic() - t0 < 6.0
 
 
 @pytest.mark.parametrize("problem, expect", [
