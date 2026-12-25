@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from platform_twins import WINDOWS
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "skills"))
@@ -84,7 +85,8 @@ def test_provider_key_that_is_not_saved_is_an_error(monkeypatch, tmp_path):
     monkeypatch.setattr(codec_setup, "config_path", lambda: str(cfg))
     monkeypatch.setattr(codec_keychain, "keychain_set", lambda k, v: False)
     r = codec_setup.set_provider("custom", base_url="http://127.0.0.1:1/v1", model="m", api_key="test-key")
-    assert r["ok"] is False and "Keychain" in r["error"] and "test-key" not in r["error"]
+    store = "protected storage of Windows" if WINDOWS else "Keychain"
+    assert r["ok"] is False and store in r["error"] and "test-key" not in r["error"]
     assert cfg.read_text() == "{}"
 
 

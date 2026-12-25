@@ -7,7 +7,10 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 
+import codec_portable
+import codec_words
 from routes._shared import DASHBOARD_DIR, _NO_CACHE
+from routes.tts import SPEECH_NOT_ON_WINDOWS
 
 router = APIRouter()
 log = logging.getLogger("codec.ws")
@@ -87,7 +90,7 @@ async def voice_page():
     """Serve the voice call UI."""
     voice_path = os.path.join(DASHBOARD_DIR, "codec_voice.html")
     with open(voice_path) as f:
-        return HTMLResponse(f.read(), headers=_NO_CACHE)
+        return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
 
 
 @router.websocket("/ws/voice")
@@ -105,6 +108,10 @@ async def voice_websocket(websocket: WebSocket):
         await websocket.close(code=4401)  # 4401 = application "Unauthorized"
         return
     await websocket.accept()
+    if codec_portable.WINDOWS:
+        await websocket.send_json({"type": "transcript", "role": "system", "text": SPEECH_NOT_ON_WINDOWS})
+        await websocket.close(code=1000, reason=SPEECH_NOT_ON_WINDOWS)
+        return
     from codec_metrics import metrics
     metrics.inc("codec_voice_sessions_total")
     resume_id = websocket.query_params.get("resume")

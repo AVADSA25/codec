@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-import stat
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +16,7 @@ import codec_vibe_agent as va
 import codec_vibe_agent_cmd as cmd
 import codec_vibe_agent_proto as proto
 import codec_vibe_projects as vp
+from platform_twins import assert_private
 from vibe_agent_fakes import agent_env, audits, cfg, make_project, run_script, scripted, wait_finished  # noqa: F401
 
 needs_sandbox = pytest.mark.skipif(not cmd.available(), reason="macOS sandbox-exec is not available here")
@@ -26,10 +27,6 @@ def loud(n=7000) -> str:
     """About 300 KB: one line per test, then the failure and the summary at the very end."""
     lines = [f"test_case_{i:05d} ... ok  " + "x" * 20 for i in range(1, n + 1)]
     return "\n".join(lines + ["FAILED test_add: AssertionError: 5 != -1", f"1 failed, {n} passed in 9.1 s"]) + "\n"
-
-
-def mode(path) -> int:
-    return stat.S_IMODE(os.stat(path).st_mode)
 
 
 def feed(box, data: bytes, size=65536) -> None:
@@ -68,7 +65,8 @@ def test_the_collector_copies_the_whole_output_to_a_0600_file_and_stops_at_1_mb_
     box = cmd._Collector(cmd._open_spill(str(path)))
     feed(box, out, 4096)
     assert box.close_spill() is True and box.close_spill() is True              # closing twice is harmless
-    assert path.read_bytes() == out and mode(path) == 0o600
+    assert path.read_bytes() == out
+    assert_private(path)
     text, cut = box.text()                                                       # the result keeps its head and tail as before
     assert cut == len(out) - cmd.HEAD_BYTES - cmd.TAIL_BYTES and text.rstrip().endswith("1 failed, 7000 passed in 9.1 s")
     big = (b"y" * 99 + b"\n") * 21000                                            # 2.1 MB
@@ -113,7 +111,8 @@ def test_the_real_runner_copies_the_output_and_the_sandboxed_command_cannot_touc
     rel = ".vibe/runs/r00000001/out/1.txt"
     r = cmd.run(proj, root, f"echo evil >> {rel}; cat {rel}; python3 -c \"[print(f'line {{i:05d}} ' + 'z' * 30) for i in range(1, 8001)]\""
                             " # vibe-run-test", spill=str(spill))
-    assert r.exit_code == 0 and r.spilled and r.cut_bytes > 200_000 and mode(spill) == 0o600
+    assert r.exit_code == 0 and r.spilled and r.cut_bytes > 200_000
+    assert_private(spill)
     data = spill.read_bytes()
     assert len(data) == r.cut_bytes + cmd.HEAD_BYTES + cmd.TAIL_BYTES                # every byte it printed, nothing else
     lines = cmd.clean(data).splitlines()
@@ -133,7 +132,9 @@ def test_a_300_kb_output_is_kept_in_its_run_folder_and_read_output_gives_back_th
                              can_run=True)
     f = vp.project_dir(pid) / ".vibe" / "runs" / view["run"] / "out" / "1.txt"
     assert f.read_bytes() == output.encode()
-    assert mode(f) == 0o600 and mode(f.parent) == 0o700 and mode(f.parent.parent) == 0o700
+    assert_private(f)
+    assert_private(f.parent, 0o700)
+    assert_private(f.parent.parent, 0o700)
     lines = output.splitlines()
     seen = result_of(model.calls[1])
     head, rest = seen.split(" characters left out) ...\n", 1)
@@ -155,7 +156,7 @@ def test_a_short_output_leaves_no_file_no_folder_and_no_pointer(scripted, monkey
     pid = make_project()
     vp.allow_command(pid, "npm test", False)
     view, model = run_script(pid, [RUN, "@@ finish\nok\n"], scripted, can_run=True)
-    assert fake.calls[0]["spill"].endswith(f"/.vibe/runs/{view['run']}/out/1.txt")
+    assert Path(fake.calls[0]["spill"]).parts[-5:] == (".vibe", "runs", view["run"], "out", "1.txt")
     assert not (vp.project_dir(pid) / ".vibe" / "runs" / view["run"]).exists()
     assert "read_output" not in result_of(model.calls[1]) and "3 passed" in result_of(model.calls[1])
     assert "out" not in next(e for e in view["events"] if e["type"] == "result")

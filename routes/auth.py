@@ -27,6 +27,8 @@ from routes._shared import (
 )
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 import codec_passkeys
+import codec_portable
+import codec_words
 from routes.outside import _rp
 
 router = APIRouter()
@@ -128,15 +130,15 @@ async def auth_page():
     auth_path = os.path.join(DASHBOARD_DIR, "codec_auth.html")
     if os.path.exists(auth_path):
         with open(auth_path) as f:
-            return HTMLResponse(f.read(), headers=_NO_CACHE)
+            return HTMLResponse(codec_words.page(f.read()), headers=_NO_CACHE)
     return HTMLResponse("<h1>Auth page not found</h1>", status_code=500)
 
 
 def _touchid_allowed(request) -> bool:
     """Requests from this Mac may always ask for Touch ID. Phone and tunnel
     requests may ask only when config.json:auth_touchid_remote is true; the
-    rate limit and the one-prompt lock above apply either way."""
-    return AUTH_TOUCHID_REMOTE or not _is_remote_request(request)
+    rate limit and the one-prompt lock above apply either way. There is no Touch ID on Windows."""
+    return not codec_portable.WINDOWS and (AUTH_TOUCHID_REMOTE or not _is_remote_request(request))
 
 
 @router.get("/api/auth/check")
@@ -161,7 +163,9 @@ async def auth_check(request: Request):
 
     result["available"] = result["touchid_available"] or result["pin_available"]
     if not result["available"]:
-        result["reason"] = "No auth method configured. Compile Touch ID binary or set auth_pin_hash in config.json."
+        result["reason"] = ("No auth method configured. Compile Touch ID binary or set auth_pin_hash in config.json."
+                            if not codec_portable.WINDOWS else
+                            "No PIN is set. Run CODEC's setup again and choose one.")
     return result
 
 
@@ -170,7 +174,8 @@ async def auth_verify(request: Request):
     """Trigger Touch ID verification on the Mac. Only requests from this Mac
     may pop the prompt (audit 2026-09-27), unless auth_touchid_remote is on."""
     if not _touchid_allowed(request):
-        return JSONResponse({"error": "Touch ID works only on this Mac. Use your PIN."}, status_code=403)
+        return JSONResponse({"error": "Touch ID works only on this Mac. Use your PIN." if not codec_portable.WINDOWS
+                             else "Use your PIN to sign in."}, status_code=403)
     if not _is_auth_compiled():
         return JSONResponse({"error": "Auth binary not compiled"}, status_code=500)
     now = time.time()

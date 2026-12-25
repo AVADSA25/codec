@@ -24,6 +24,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 import codec_envscrub
+import codec_portable
+import codec_words
 
 router = APIRouter()
 log = logging.getLogger("codec_dashboard")
@@ -105,7 +107,9 @@ async def run_code(request: Request):
     # (audit 2026-09-27 item 3).
     from routes._shared import _is_remote_request
     if _is_remote_request(request):
-        return JSONResponse({"error": "Running code works only on this Mac."}, status_code=403)
+        return JSONResponse({"error": codec_words.here("Running code works only on this Mac.")}, status_code=403)
+    if codec_portable.WINDOWS:     # no process limits and no process group there
+        return JSONResponse({"error": "Running code is not available on Windows yet."}, status_code=501)
     body = await request.json()
     code = body.get("code", "")
     language = body.get("language", "python")

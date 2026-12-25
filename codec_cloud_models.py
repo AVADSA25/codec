@@ -39,7 +39,6 @@ cap. Each reply's cost is added to ~/.codec/cloud_spend.json.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import logging
 import os
@@ -49,7 +48,9 @@ import time
 import urllib.parse
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from codec_jsonstore import atomic_write_json
+import codec_portable
+import codec_words
+from codec_jsonstore import atomic_write_json, lock_fd, unlock_fd
 
 log = logging.getLogger("codec.cloud_models")
 
@@ -65,7 +66,7 @@ DEFAULT_MONTHLY_CAP_USD = 10.0
 FIRST_REPLY_S = 60.0
 
 # Where a switch back to local points when `llm_local_restore` is missing.
-DEFAULT_LOCAL_BASE_URL = "http://localhost:8083/v1"
+DEFAULT_LOCAL_BASE_URL = "http://localhost:11434/v1" if codec_portable.WINDOWS else "http://localhost:8083/v1"
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 
@@ -241,11 +242,11 @@ def _ledger_lock() -> Iterator[None]:
     os.makedirs(os.path.dirname(SPEND_PATH) or ".", exist_ok=True)
     fd = os.open(SPEND_PATH + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        lock_fd(fd)
         yield
     finally:
         try:
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            unlock_fd(fd)
         finally:
             os.close(fd)
 
@@ -333,11 +334,12 @@ def block_message(entry: Dict[str, Any]) -> Optional[str]:
                 f"(0 for a free endpoint).")
     cap, spent = cap_usd(entry), spent_usd(entry["id"])
     if spent >= cap:
+        switch = "Choose another model" if codec_portable.WINDOWS else "Switch back to a local model"
         return (f"{label}: monthly spend cap reached (${spent:.2f} of ${cap:.2f} "
-                f"this month). Switch back to a local model in the model picker, "
+                f"this month). {switch} in the model picker, "
                 f"or raise monthly_cap_usd.")
     if not get_key(entry):
-        return (f"{label}: no API key found in the Keychain "
+        return (f"{label}: {codec_words.here('no API key found in the Keychain')} "
                 f"(ai.avadigital.codec.{key_slot(entry) or '<key_slot>'}).")
     return None
 

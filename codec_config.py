@@ -12,6 +12,8 @@ except ImportError:
     keyboard = None
 
 import codec_config_path  # stdlib only: where config.json is
+import codec_jsonstore  # stdlib only; loaded before the first read below, which it makes wait on Windows
+import codec_portable
 
 # ~/.codec/config.json; CODEC_CONFIG_PATH only in the test suite (docs/TEST-CONFIG-ISOLATION-DESIGN.md).
 # Every other module asks codec_config_path.config_path(), which answers this name.
@@ -68,7 +70,6 @@ def _write_config_atomic(cfg: dict) -> bool:
     P-054: a unique temporary file (codec_jsonstore), never a shared fixed
     `config.json.tmp` that another writer could swap in half written."""
     try:
-        import codec_jsonstore
         codec_jsonstore.atomic_write_json(CONFIG_PATH, cfg)
         return True
     except Exception as e:
@@ -96,7 +97,6 @@ def update_config(mutate_fn, path=None):
     cannot be read, does not parse, is not a JSON object or is empty raises
     ConfigUnreadable and keeps its exact bytes. `path` defaults to CONFIG_PATH.
     """
-    import codec_jsonstore
     path = str(path or CONFIG_PATH)
     box = {}
 
@@ -144,7 +144,7 @@ def load_config():
     existed = os.path.exists(CONFIG_PATH)
     if existed:
         try:
-            with open(CONFIG_PATH) as f:
+            with open(CONFIG_PATH, encoding="utf-8") as f:
                 cfg = json.load(f)
         except Exception as e:
             # Don't migrate/overwrite a corrupt file — preserve it for repair.
@@ -161,20 +161,11 @@ def _blank_config_field(key: str) -> None:
 
     Used by PR-2B Keychain migration: after a secret (llm_api_key,
     dashboard_token) is copied to Keychain, the on-disk config field is
-    set to "" (kept as a key so the schema stays stable). Atomic
-    tmp+rename so a crash mid-write doesn't leave a half-baked config.
+    set to "" (kept as a key so the schema stays stable). A file that
+    cannot be read stays as it is (update_config).
     """
     try:
-        current = load_config()
-        current[key] = ""
-        tmp = CONFIG_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(current, f, indent=2)
-        os.replace(tmp, CONFIG_PATH)
-        try:
-            os.chmod(CONFIG_PATH, 0o600)
-        except Exception:
-            pass
+        update_config(lambda current: current.__setitem__(key, ""))
     except Exception as e:
         print(f"[CODEC] Warning: _blank_config_field({key!r}) failed: {e}")
 
@@ -291,21 +282,12 @@ def _blank_nested_config_field(parent_key: str, child_key: str) -> None:
     """Atomically blank a NESTED field in ~/.codec/config.json
     (e.g. telegram.bot_token). Mirrors `_blank_config_field` but descends
     one level. Keeps the key (set to "") so the schema stays stable."""
-    try:
-        current = load_config()
+    def _blank(current):
         parent = current.get(parent_key)
-        if not isinstance(parent, dict) or child_key not in parent:
-            return
-        parent[child_key] = ""
-        current[parent_key] = parent
-        tmp = CONFIG_PATH + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(current, f, indent=2)
-        os.replace(tmp, CONFIG_PATH)
-        try:
-            os.chmod(CONFIG_PATH, 0o600)
-        except Exception:
-            pass
+        if isinstance(parent, dict) and child_key in parent:
+            parent[child_key] = ""
+    try:
+        update_config(_blank)
     except Exception as e:
         print(f"[CODEC] Warning: _blank_nested_config_field("
               f"{parent_key!r}, {child_key!r}) failed: {e}")
@@ -474,6 +456,19 @@ LLM_PROVIDER      = cfg.get("llm_provider", "mlx")
 # Vision (general — images, documents, screen reading)
 QWEN_VISION_URL   = cfg.get("vision_base_url", "http://localhost:8083/v1")
 QWEN_VISION_MODEL = codec_models.resolve("vision", cfg)
+if codec_portable.WINDOWS:
+    # On a Mac the address of the model server never changes. There the owner types one in Settings while CODEC runs, so
+    # these four are read again each time: `from codec_config import QWEN_BASE_URL` inside a function gets today's value.
+    del QWEN_BASE_URL, QWEN_MODEL, QWEN_VISION_URL, QWEN_VISION_MODEL
+
+    def __getattr__(name):
+        now = {"QWEN_BASE_URL": lambda c: c.get("llm_base_url") or "http://localhost:11434/v1",
+               "QWEN_MODEL": lambda c: codec_models.resolve("chat", c),
+               "QWEN_VISION_URL": lambda c: c.get("vision_base_url") or codec_models.DEFAULT_BASE_URL,
+               "QWEN_VISION_MODEL": lambda c: codec_models.resolve("vision", c)}.get(name)
+        if now is None:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        return now(codec_models._load_config())
 
 # UI-TARS (UI-specialist — mouse control coordinate extraction)
 UI_TARS_URL       = cfg.get("ui_tars_base_url", "http://localhost:8083/v1")
@@ -801,8 +796,14 @@ def is_dangerous(cmd):
         if not norm:
             return False
 
+        # On Windows these Mac signs are part of harmless commands (Format-Table, "$(Get-Date)", x | python a.py,
+        # -Release holds "sh -c"); codec_wincommands looks for what they stand for, below.
+        win = codec_portable.WINDOWS
+
         # ── Layer A: legacy exact patterns (kept; now run on normalized text) ──
         for p in DANGEROUS_PATTERNS:
+            if win and (p == "format" or p.startswith("| ")):
+                continue
             p_lower = _normalize_command(p) if (" " in p or "|" in p) else p.lower()
             if not p_lower:
                 continue
@@ -815,7 +816,7 @@ def is_dangerous(cmd):
 
         # ── Layer B: dangerous leading binary (after wrapper/alias stripping) ──
         lead = _lead_binary(norm)
-        if lead in _DANGEROUS_LEAD_BINARIES:
+        if lead in _DANGEROUS_LEAD_BINARIES and not (win and lead == "format"):
             return True
 
         # ── Layer C: sensitive path access (read / write / move / exfil) ──
@@ -825,12 +826,12 @@ def is_dangerous(cmd):
 
         # ── Layer D: pipe-to-interpreter (pipe spacing already normalized) ──
         for p in _PIPE_TO_INTERP:
-            if p in norm:
+            if p in norm and not win:
                 return True
 
         # ── Layer E: encoding / eval evasion ──
         for p in _ENCODING_EVAL:
-            if p in norm:
+            if p in norm and not (win and p in ("$(", "`")):
                 return True
 
         # ── Layer E-bis (SR-6): env-aliased dangerous binary ──
@@ -839,8 +840,9 @@ def is_dangerous(cmd):
         # extraction doesn't match _NETWORK_BINARIES / _ENCODING_EVAL.
         # Any var assignment to a sensitive binary is suspicious even before
         # we see the dereference.
+        # PowerShell's  $v = python --version  only keeps what a program says; codec_wincommands reads that.
         if re.search(
-            r"\b[a-z_][a-z0-9_]*\s*=\s*(base64|eval|sh|bash|zsh|curl|wget|"
+            (r"(?<!\$)" if win else "") + r"\b[a-z_][a-z0-9_]*\s*=\s*(base64|eval|sh|bash|zsh|curl|wget|"
             r"nc|ncat|python|python3|perl|ruby|node|osascript|xxd)\b",
             norm,
         ):
@@ -848,7 +850,7 @@ def is_dangerous(cmd):
 
         # ── Layer F: inline interpreter exec strings ──
         for p in _INLINE_EXEC:
-            if p in norm:
+            if p in norm and not win:
                 return True
 
         # ── Layer G: destructive flags regardless of (hidden) binary ──
@@ -883,6 +885,14 @@ def is_dangerous(cmd):
             for verb in _OSASCRIPT_DESTRUCTIVE_VERBS:
                 if verb in norm:
                     return True
+
+        # ── Windows: what cmd.exe and PowerShell call these things ──
+        if win:
+            try:
+                import codec_wincommands
+                return bool(codec_wincommands.dangerous(cmd))
+            except Exception:
+                return True                                 # no check, no answer: ask
 
         return False
     except Exception:
@@ -926,6 +936,15 @@ _SKILL_DANGEROUS_MODULES = {
     # builtins.exec/eval are ast.Attribute calls, not the bare-name Calls the
     # _SKILL_DANGEROUS_CALLS check catches. Blocking the import closes it.
     "builtins",
+}
+# On Windows these too: `nt` is what `os` is made of there, `_winapi` what `subprocess` is made of, and
+# webbrowser.open is os.startfile, which starts any program. The rest (pywin32 comes with the mcp package) starts or
+# ends programs, or changes the registry, services, accounts and files.
+_SKILL_WINDOWS_MODULES = {
+    "nt", "_winapi", "winreg", "webbrowser", "winpty", "win32", "win32api", "win32com", "win32comext", "win32cred",
+    "win32crypt", "win32ctypes", "win32file", "win32job", "win32net", "win32pipe", "win32process", "win32profile",
+    "win32security", "win32service", "win32serviceutil", "win32ts", "win32ui", "pythonwin", "Pythonwin", "pywin",
+    "pythoncom", "regutil", "dde", "wmi", "comtypes", "clr", "pythonnet",
 }
 _SKILL_SAFE_MODULES = {
     "json", "re", "math", "datetime", "collections", "itertools", "functools",
@@ -979,6 +998,8 @@ def is_dangerous_skill_code(code: str, strict: bool = False) -> tuple[bool, str]
     import ast
 
     DANGEROUS_MODULES = (_SKILL_DANGEROUS_MODULES | _SKILL_STRICT_EXTRA_MODULES) if strict else _SKILL_DANGEROUS_MODULES
+    if codec_portable.WINDOWS:
+        DANGEROUS_MODULES = DANGEROUS_MODULES | _SKILL_WINDOWS_MODULES
     SAFE_MODULES = _SKILL_SAFE_MODULES
     DANGEROUS_CALLS = _SKILL_DANGEROUS_CALLS
     DANGEROUS_ATTRS = _SKILL_DANGEROUS_ATTRS

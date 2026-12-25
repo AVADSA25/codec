@@ -17,6 +17,7 @@ try:
 except ImportError:
     SKILLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)))
     is_dangerous_skill_code = None
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 
@@ -145,6 +146,9 @@ CODE TO CONVERT:
         with open(filepath, "w") as f:
             f.write(raw)
 
+        if codec_portable.WINDOWS:
+            return (f"Skill '{skill_name}' forged and saved to `{filepath}`. "
+                    "Choose Stop CODEC in the Start menu, then open CODEC again to use it.")
         return (
             f"Skill '{skill_name}' forged and saved to {filepath}. "
             f"Run: pm2 restart ava-autopilot to activate it."

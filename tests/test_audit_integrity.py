@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import assert_private, not_on_windows
+
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
@@ -300,10 +302,10 @@ def test_audit_log_created_with_0600(_isolate_audit_and_keychain):
     assert not test_audit.exists()
     codec_audit.audit(event="first_event", source="codec-test")
     assert test_audit.exists()
-    mode = os.stat(test_audit).st_mode & 0o777
-    assert mode == 0o600, f"Expected 0o600, got 0o{mode:o}"
+    assert_private(test_audit)
 
 
+@not_on_windows("no file mode to tighten; test_audit_log_created_with_0600 checks who may read the log there")
 def test_existing_audit_log_chmod_enforced(_isolate_audit_and_keychain):
     """If an existing audit.log has 0644 perms (legacy or external tool),
     the next write must defensively chmod it to 0600."""
@@ -468,9 +470,7 @@ def test_audit_log_perms_match_keychain_secret_perms(_isolate_audit_and_keychain
     creeps back in."""
     codec_audit, kc, test_audit = _isolate_audit_and_keychain
     codec_audit.audit(event="test", source="codec-test")
-    audit_mode = os.stat(test_audit).st_mode & 0o777
-    assert audit_mode == 0o600
+    assert_private(test_audit)
     # Fallback key file (only exists if Keychain unavailable on this host)
     if kc._FALLBACK_KEY_PATH.exists():
-        key_mode = os.stat(kc._FALLBACK_KEY_PATH).st_mode & 0o777
-        assert key_mode == 0o600
+        assert_private(kc._FALLBACK_KEY_PATH)

@@ -17,8 +17,13 @@ import os
 import shlex
 import subprocess
 import re
+import collections
+import fnmatch
+import stat
+import time
 
 import codec_applescript
+import codec_portable
 import codec_terminal_text
 
 _HEADER = "\n\033[38;2;232;113;26m━━━ CODEC FILE SEARCH ━━━\033[0m\n\n"
@@ -57,7 +62,10 @@ def _extract_query(task: str) -> str:
     # Strip quotes and trailing punctuation
     q = q.strip('"\'').rstrip("?.,!").strip()
     # Strip trailing "please"/"on my mac"/etc
-    for tail in ["on my mac", "on the mac", "please", "for me"]:
+    tails = ["on my mac", "on the mac", "please", "for me"]
+    if codec_portable.WINDOWS:
+        tails += ["on my pc", "on this pc", "on my computer", "on this computer", "on my laptop"]
+    for tail in tails:
         if q.lower().endswith(tail):
             q = q[: -len(tail)].strip()
     return q
@@ -86,11 +94,51 @@ def _show_in_terminal(text):
         codec_terminal_text.remove(folder)
 
 
+def _left_out(path):
+    """What the search on Windows does not show or enter: hidden, or a link (a junction can lead anywhere, also back up)."""
+    if os.path.basename(path).startswith(".") or codec_portable.is_link(path):
+        return True
+    try:
+        return bool(getattr(os.lstat(path), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_HIDDEN)
+    except OSError:
+        return True
+
+
+def _search_windows(query, seconds=5):
+    """(up to 12 paths of files and folders whose name holds `query`, whether the time ran out). The user's own
+    folders, the near ones first, so a deep Documents does not keep Desktop from being looked at."""
+    import codec_winpaths
+    pattern = "*" + query.lower().replace("[", "[[]") + "*"
+    queue = collections.deque(codec_winpaths.known_folder(n) for n in ("Documents", "Desktop", "Downloads"))
+    queue.append(os.path.join(os.path.expanduser("~"), "Projects"))
+    found, end = [], time.monotonic() + seconds
+    while queue:
+        if time.monotonic() > end:
+            return found, True
+        folder, folders, files = next(os.walk(queue.popleft()), ("", [], []))
+        folders = [d for d in folders if not _left_out(os.path.join(folder, d))]
+        for name in folders + files:
+            path = os.path.join(folder, name)
+            if fnmatch.fnmatchcase(name.lower(), pattern) and path not in found and not _left_out(path):
+                found.append(path)
+                if len(found) == 12:
+                    return found, False
+        queue.extend(os.path.join(folder, d) for d in folders)
+    return found, False
+
+
 def run(task, app="", ctx=""):
     query = _extract_query(task)
     if not query or len(query) < 2:
         return "What file should I search for? (e.g. 'find file CLAUDE.md')"
     try:
+        if codec_portable.WINDOWS:
+            files, cut = _search_windows(query)
+            note = "\nThe search stopped after 5 seconds, before it had looked everywhere." if cut else ""
+            if not files:
+                return f"No files found matching '{query}' in Documents, Desktop, Downloads and Projects.{note}"
+            # In backticks: the chat page would read a backslash before a dot or an underscore as Markdown.
+            return f"Found {len(files)} files matching '{query}':\n" + "\n".join(f"`{f}`" for f in files) + note
         r = subprocess.run(["mdfind", "-name", query],
                            capture_output=True, text=True, timeout=10)
         files = [f for f in r.stdout.strip().split("\n") if f][:12]

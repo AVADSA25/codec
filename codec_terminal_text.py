@@ -19,6 +19,8 @@ import stat
 import tempfile
 import time
 
+import codec_portable
+
 PREFIX = "codec_show_"
 FILENAME = "text.txt"
 LEFTOVER_SECONDS = 600
@@ -92,7 +94,7 @@ def sweep(now=None) -> int:
         folder = os.path.join(root, name)
         try:
             st = os.lstat(folder)
-            if not stat.S_ISDIR(st.st_mode) or (uid is not None and st.st_uid != uid):
+            if not stat.S_ISDIR(st.st_mode) or codec_portable.is_link(folder) or (uid is not None and st.st_uid != uid):
                 continue
             if now - st.st_mtime < LEFTOVER_SECONDS:
                 continue

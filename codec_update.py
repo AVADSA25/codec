@@ -44,9 +44,13 @@ DEFAULT_FEED_URL   = "https://github.com/AVADSA25/codec-updates/releases/latest/
 DEFAULT_PUBLIC_KEY = "Az+iqcmusmWvyLEB7lW4j2J2kxGy6uLobNaH7ZIahys="
 
 _SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 _CHUNK = 1 << 20                 # download piece size (P-027: the DMG is never held in memory)
 _MAX_UNSIZED_BYTES = 4 << 30     # cap for an appcast item that gives no length
+# The feed holds the Mac app.
+ON_WINDOWS = ("To update CODEC on Windows, run install.ps1 again; if it came as a ZIP file, unpack the new one over its "
+              "folder first.")
 
 
 @dataclass
@@ -150,6 +154,8 @@ def check_for_update(feed_url: Optional[str] = None, *, timeout: float = 8.0,
     Return the latest UpdateInfo if it's newer than the running version, else None.
     Network/parse errors return None (never raises) — update checks are best-effort.
     """
+    if codec_portable.WINDOWS:
+        return None
     url = feed_url or _feed_url(cfg)
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
@@ -215,6 +221,8 @@ def download_and_verify(info: UpdateInfo, *, dest_dir: Optional[Path] = None,
     P-027: the file is streamed to a hidden .partial file in `dest_dir` and verified over an mmap of it,
     so it is never held in memory; only a verified file with a state copy reaches its final name.
     """
+    if codec_portable.WINDOWS:
+        raise ValueError(ON_WINDOWS)
     dest_dir = dest_dir or Path(os.path.expanduser("~/Downloads"))
     dest_dir.mkdir(parents=True, exist_ok=True)
     fname = info.url.rstrip("/").split("/")[-1] or "CODEC-update.dmg"

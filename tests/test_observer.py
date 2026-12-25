@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import sys
 import time
 import types
@@ -31,6 +30,7 @@ if str(_REPO) not in sys.path:
 
 import codec_audit
 import codec_observer
+from platform_twins import WINDOWS, assert_private, not_on_windows
 
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -182,7 +182,7 @@ def test_poll_emits_observation_tick_metadata_only(fresh_buffer, cfg_default,
     # Verify metadata fields present
     assert extra["active_app"] == "TestApp"
     assert extra["active_title_len"] == len("test window")
-    assert extra["ocr_chars"] == len("OCR'd screen text")
+    assert extra["ocr_chars"] == (0 if WINDOWS else len("OCR'd screen text"))  # the screen is not read there yet
     assert extra["clipboard_kind"] == "url"
     # Verify content fields ABSENT
     serialized = json.dumps(extra)
@@ -311,6 +311,7 @@ def test_cadence_respects_config_overrides(fresh_buffer, temp_audit_log,
     assert extra["cadence_used_s"] == 30
 
 
+@not_on_windows("Windows knows the idle time without Quartz; tests/test_win_engine.py")
 def test_idle_seconds_returns_zero_when_quartz_unavailable(monkeypatch):
     """When pyobjc Quartz isn't importable, _idle_seconds returns 0.0."""
     monkeypatch.setattr(codec_observer, "_HAS_QUARTZ", False)
@@ -551,7 +552,7 @@ def test_ocr_enabled_true_calls_screenshot(fresh_buffer, temp_audit_log,
         return ("", True)   # mocked skip — doesn't actually screencapture
     monkeypatch.setattr(codec_observer, "_get_screenshot_ocr", _track_call)
     codec_observer.poll(buffer=fresh_buffer, cfg=cfg, emit_audit=False)
-    assert call_count[0] == 1
+    assert call_count[0] == (0 if WINDOWS else 1)  # the screen is not read there yet
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -637,7 +638,7 @@ def test_disk_mirror_is_owner_only(disk_path):
     buf = codec_observer.RingBuffer(maxlen=5)
     buf.append({"ts": "t", "active_window": {"app": "Figma"}})
     codec_observer._persist_buffer_to_disk(buf)
-    assert stat.S_IMODE(disk_path.stat().st_mode) == 0o600
+    assert_private(disk_path)
     assert json.loads(disk_path.read_text())["entries"][0]["active_window"]["app"] == "Figma"
 
 

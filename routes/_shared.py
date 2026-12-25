@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 log = logging.getLogger("codec_dashboard")
 
 DASHBOARD_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 TASK_QUEUE = os.path.expanduser("~/.codec/task_queue.txt")
 try:
@@ -155,8 +156,12 @@ def _load_cfg():
     try:
         with open(config_path()) as f:
             return json.load(f)
-    except Exception:
-        return {}
+    except Exception as e:
+        if not codec_portable.WINDOWS or isinstance(e, FileNotFoundError):
+            return {}
+        # PowerShell and Notepad can save the file in a form json refuses: that must not open the page to every account.
+        log.critical("config.json could not be read (%s): the login is on until it can", type(e).__name__)
+        return {"auth_enabled": True}
 
 _bio_cfg = _load_cfg()
 AUTH_ENABLED = _bio_cfg.get("auth_enabled", False)
@@ -253,11 +258,15 @@ _load_e2e_keys()
 
 
 def _is_auth_compiled():
+    if codec_portable.WINDOWS:  # the helper is a Mac program, and os.access says yes to every file there
+        return False
     return os.path.isfile(AUTH_BINARY) and os.access(AUTH_BINARY, os.X_OK)
 
 
 def _auth_available():
     """Check if any auth method is available (Touch ID binary or PIN configured)."""
+    if codec_portable.WINDOWS:  # a login switched on without a PIN stays shut, never open
+        return True
     return _is_auth_compiled() or bool(AUTH_PIN_HASH)
 
 

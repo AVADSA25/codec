@@ -32,6 +32,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 import codec_jsonstore
+import codec_words
 
 STORE_PATH = os.path.expanduser("~/.codec/passkeys.json")
 CHALLENGE_TTL_S = 120
@@ -74,7 +75,8 @@ def rp_for(scheme: str, host: str) -> tuple:
     name = host[1:host.find("]")] if host.startswith("[") else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
     try:
         ipaddress.ip_address(name)
-        raise PasskeyError("ip_host", "A passkey needs a name, not an address: open CODEC at localhost on this Mac.")
+        raise PasskeyError("ip_host", codec_words.here(
+            "A passkey needs a name, not an address: open CODEC at localhost on this Mac."))
     except ValueError:
         pass
     if not name:

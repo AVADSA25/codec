@@ -14,6 +14,7 @@ even if a malicious file reached disk via some other path, the load-time
 hash + AST check refuses it.
 """
 import json
+import ntpath
 import os
 import re
 from datetime import datetime, timezone
@@ -21,6 +22,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+import codec_portable
+import codec_winpaths
 from routes._shared import (
     log, _get_skills_dir, _pending_skills,
 )
@@ -49,6 +52,21 @@ def _reviews_dir() -> str:
     return _REVIEWS_DIR
 
 
+def _name_problem(name: str) -> str:
+    """Why Windows would not keep a file under exactly this name, or "" (always "" on the Mac)."""
+    if not codec_portable.WINDOWS:
+        return ""
+    return "The name holds a folder." if ntpath.basename(name) != name else codec_winpaths.problem(name)
+
+
+def _not_here(name: str) -> bool:
+    """A built-in skill the registry leaves out on Windows."""
+    if not codec_portable.WINDOWS:
+        return False
+    from codec_skill_registry import NOT_ON_WINDOWS
+    return name in NOT_ON_WINDOWS
+
+
 def _safe_review_id(review_id) -> str | None:
     """Return `review_id` iff it is a safe single-path-segment filename stem,
     else None. Defends the on-disk review path against traversal / absolute
@@ -56,7 +74,7 @@ def _safe_review_id(review_id) -> str | None:
     rid = str(review_id or "")
     if not _REVIEW_ID_RE.match(rid):
         return None
-    if os.path.basename(rid) != rid:
+    if os.path.basename(rid) != rid or _name_problem(rid):
         return None
     return rid
 
@@ -173,6 +191,9 @@ async def skill_review(request: Request):
     import uuid
     body = await request.json()
     code = body.get("code", "")
+    why = _name_problem(body.get("filename", "custom_skill.py"))
+    if why:
+        return JSONResponse({"error": f"This skill needs another file name. {why}"}, status_code=400)
     filename = os.path.basename(body.get("filename", "custom_skill.py"))
     if not filename.endswith(".py"):
         filename += ".py"
@@ -208,6 +229,9 @@ async def skill_approve(request: Request):
         return JSONResponse({"error": "Review not found or already approved"}, status_code=404)
     code = pending["code"]
     filename = pending["filename"]
+    why = _name_problem(filename)
+    if why:
+        return JSONResponse({"error": f"This skill needs another file name. {why}"}, status_code=400)
     if "SKILL_DESCRIPTION" not in code or "def run(" not in code:
         return JSONResponse({"error": "Invalid skill: must contain SKILL_DESCRIPTION and def run()"}, status_code=400)
     # Fix #7b (H2/H6): never let an approved skill take a hash-pinned built-in's
@@ -300,7 +324,7 @@ async def skills():
     result = []
     try:
         for f in sorted(os.listdir(skills_dir)):
-            if f.endswith(".py") and not f.startswith("_"):
+            if f.endswith(".py") and not f.startswith("_") and not _not_here(f[:-3]):
                 path = os.path.join(skills_dir, f)
                 name = f.replace(".py", "")
                 triggers = []
@@ -355,7 +379,7 @@ async def list_triggers():
     skills = []
     try:
         for fname in sorted(os.listdir(skills_dir)):
-            if not fname.endswith(".py") or fname.startswith("_"):
+            if not fname.endswith(".py") or fname.startswith("_") or _not_here(fname[:-3]):
                 continue
             name = fname[:-3]
             triggers, description = [], ""
@@ -401,6 +425,8 @@ async def list_triggers():
         {"key": "L (during dictate)", "action": "Live typing mode", "editable": False},
     ]
     wake_words = ["hey codec", "hey", "okay codec", "hey codex", "hey coda", "hey queue"]
+    if codec_portable.WINDOWS:  # hotkeys, dictation and the wake word are not there yet
+        hotkeys, wake_words = [], []
     return {"skills": skills, "hotkeys": hotkeys, "wake_words": wake_words}
 
 

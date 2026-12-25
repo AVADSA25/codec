@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from platform_twins import not_on_windows
 
 _REPO = Path(__file__).resolve().parents[1]
 if str(_REPO) not in sys.path:
@@ -408,6 +409,7 @@ def test_macos_channel_dispatched_when_configured(monkeypatch, temp_codec_dir):
     assert dispatched == ["macos"]
 
 
+@not_on_windows("a Windows notification there; tests/test_win_engine.py has the twin")
 def test_dispatch_to_channel_macos_invokes_osascript(monkeypatch, temp_codec_dir):
     """_dispatch_to_channel('macos', ...) builds an osascript command and runs it."""
     import codec_agent_messaging as cam
@@ -448,6 +450,7 @@ def _imessage_config(temp_codec_dir):
     (temp_codec_dir / "config.json").write_text(json.dumps({"notifications": {"imessage_recipient": "+15550100"}}))
 
 
+@not_on_windows("Messages is a Mac app")
 def test_imessage_channel_gets_the_skill_through_the_registry(monkeypatch, temp_codec_dir):
     """known-issues 2026-11-03: the notice imported imessage_send by bare name after a
     sys.path insert; it now comes through codec_dispatch.feature_module."""

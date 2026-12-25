@@ -17,6 +17,7 @@ log = logging.getLogger("codec_mcp")
 # Per-tool timeout (seconds). Prevents one hung skill from blocking the server.
 SKILL_TIMEOUT_SEC = int(os.environ.get("CODEC_SKILL_TIMEOUT", "30"))
 
+import codec_portable
 from codec_audit import audit as _audit
 from codec_concurrency import run_with_timeout
 from codec_hooks import HookVeto, run_with_hooks
@@ -93,7 +94,8 @@ def build_mcp(auth=None):
     """
     m = FastMCP(
         "CODEC",
-        instructions="Voice-controlled computer agent with 50+ skills",
+        instructions=("Voice-controlled computer agent with 50+ skills" if not codec_portable.WINDOWS
+                      else "CODEC, a computer agent on the owner's Windows PC: its skills are the tools"),
         auth=auth,
     )
     m._tools = _ToolsProxy(m)
@@ -394,7 +396,13 @@ def _register_job_tool(mcp):
     if not claude_jobs_enabled():
         return
 
+    def _named(fn):  # Claude reads the docstring: it names the computer CODEC runs on
+        if codec_portable.WINDOWS:
+            fn.__doc__ = fn.__doc__.replace("the owner's Mac", "the owner's PC")
+        return fn
+
     @mcp.tool()
+    @_named
     def codec_job(action: str, request: str = "", name: str = "", job: str = "") -> str:
         """Start a long job on the owner's Mac, or look at one you started.
 

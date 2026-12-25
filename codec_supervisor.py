@@ -1,9 +1,10 @@
-"""Which supervisor runs CODEC's services on this Mac, and launchd's list in PM2's shape (P-032).
+"""Which supervisor runs CODEC's services here, and launchd's list in PM2's shape (P-032).
 
 The Studio (a checkout) runs the fleet under PM2; a buyer's Mac (the .app) runs it as launchd
 LaunchAgents `ai.avadigital.codec.<name>` (packaging/macos/launchd). `kind()` says which one, and
 `launchd_jlist()` gives the LaunchAgents as `pm2 jlist` entries, so the heartbeat, Connections and
-Cortex read either with the code they already have. Read only: `launchctl list` and `launchctl
+Cortex read either with the code they already have. On Windows it is "windows": codec_win_supervisor
+runs them and has its own `jlist()`. Read only: `launchctl list` and `launchctl
 print` only, nothing is loaded, started or stopped. Stdlib only. docs/LAUNCHD-STATUS-DESIGN.md
 """
 from __future__ import annotations
@@ -22,10 +23,11 @@ PS = "/bin/ps"
 AGENTS_DIR = os.path.expanduser("~/Library/LaunchAgents")
 LOG_DIR = os.path.expanduser("~/Library/Logs/CODEC")
 REPO = os.path.dirname(os.path.abspath(__file__))
-SUPERVISORS = ("pm2", "launchd")
+SUPERVISORS = ("pm2", "launchd", "windows")
 _TIMEOUT_S = 10
 _PRINT_WORKERS = 8
 
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 
@@ -39,12 +41,14 @@ def _config() -> dict:
 
 
 def kind(cfg: dict | None = None, repo: str | None = None) -> str:
-    """'pm2' (the default) or 'launchd'. config.json `supervisor` ("pm2" / "launchd") wins; else a
-    CODEC that runs from inside the .app bundle is launchd's (codec_doctor.install_kind's rule)."""
+    """'pm2' (the default), 'launchd' or 'windows'. config.json `supervisor` (one of them) wins; else a CODEC
+    that runs from inside the .app bundle is launchd's (codec_doctor.install_kind's rule)."""
     cfg = _config() if cfg is None else cfg
     choice = cfg.get("supervisor") if isinstance(cfg, dict) else None
     if choice in SUPERVISORS:
         return choice
+    if codec_portable.WINDOWS:
+        return "windows"
     try:
         import codec_doctor
         return "launchd" if codec_doctor.install_kind(repo or REPO) == "app" else "pm2"
@@ -54,8 +58,11 @@ def kind(cfg: dict | None = None, repo: str | None = None) -> str:
 
 def logs_hint(name: str, supervisor: str | None = None) -> str:
     """Where to read a service's output, for an alert text."""
-    if (supervisor or kind()) == "launchd":
+    supervisor = supervisor or kind()
+    if supervisor == "launchd":
         return f"its log ~/Library/Logs/CODEC/{name}.err"
+    if supervisor == "windows":
+        return rf"its log ~\.codec\logs\{name}.log"
     return f"pm2 logs {name}"
 
 

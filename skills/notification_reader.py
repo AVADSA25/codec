@@ -3,6 +3,7 @@ import sys
 import os
 import json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import codec_portable
 
 SKILL_NAME = "notification_reader"
 SKILL_DESCRIPTION = "Read unread CODEC notifications and their count. Pass 'count' for count only, 'read-all' to mark all as read, or leave empty to list recent notifications."
@@ -18,7 +19,7 @@ def run(task: str = "", context: str = "") -> str:
     """Read or manage CODEC notifications."""
     from urllib.request import urlopen, Request
 
-    base = "http://localhost:8090"
+    base = "http://127.0.0.1:8090" if codec_portable.WINDOWS else "http://localhost:8090"  # there localhost waits for ::1
     # PR-2D (D-11 closure): replace `x-internal: codec` literal with HMAC token.
     try:
         from codec_keychain import get_internal_token

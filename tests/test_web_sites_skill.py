@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from outside_fakes import write_config
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 AID = "ab" * 16
@@ -67,6 +68,7 @@ def gate(tmp_path, monkeypatch):
     return mod
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_lists_sites_and_actions(gate):
     out = gate.run("what sites can you use")
     assert "pisos" in out and "search (read)" in out and "comment (write)" in out and "close (write, blocked)" in out
@@ -74,6 +76,7 @@ def test_lists_sites_and_actions(gate):
     assert gate.calls() == [["sites"]]
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_runs_a_read_action_with_a_fixed_argv(gate):
     out = gate.run('check new rentals on pisos search {"zone": "madrid-centro"}')
     assert gate.calls()[-1] == ["run", "pisos.search", "--params", '{"zone": "madrid-centro"}', "--as", "codec"]
@@ -81,31 +84,37 @@ def test_runs_a_read_action_with_a_fixed_argv(gate):
     assert "[DATA " in out and "[END DATA " in out        # what a website returned is fenced as data
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_a_missing_param_reports_gates_reason(gate):
     out = gate.run("check new rentals on pisos search")
     assert "zone is required" in out
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_asks_which_action_when_the_site_has_several(gate):
     out = gate.run("check pisos")
     assert out.startswith("Which action on pisos?") and not [c for c in gate.calls() if c[0] == "run"]
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_one_read_action_runs_without_naming_it(gate):
     out = gate.run("look at github issues")
     assert gate.calls()[-1][:2] == ["run", "github.issues"] and "ran" in out
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_a_blocked_action_is_not_run(gate):
     out = gate.run("close the github issue")
     assert "blocked" in out and not [c for c in gate.calls() if c[0] == "run"]
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_unknown_site_gets_the_list(gate):
     out = gate.run("check new rentals on idealista")
     assert out.startswith("Websites I can use") and not [c for c in gate.calls() if c[0] == "run"]
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_a_write_waits_for_the_inbox_then_runs_with_the_approval(gate):
     out = gate.run('comment on github {"issue": 3, "text": "Looks good"}')
     assert "Inbox" in out and "passkey" in out and "continue the website action" in out
@@ -124,6 +133,7 @@ def test_no_gate_installed(tmp_path, monkeypatch):
     assert "not installed" in mod.run("test")
 
 
+@not_on_windows("Gate is a private Mac program and the skill is hidden there (tests/test_win_skills.py)")
 def test_the_child_gets_no_secret_env(gate, monkeypatch, tmp_path):
     monkeypatch.setenv("SERPER_API_KEY", "s3cret")
     probe = tmp_path / "env-probe"

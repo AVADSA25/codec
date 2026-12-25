@@ -24,6 +24,7 @@ if str(REPO) not in sys.path:
 
 import codec_config
 import codec_image  # noqa: E402
+from platform_twins import WINDOWS, not_on_windows  # noqa: E402
 
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
@@ -62,6 +63,8 @@ print(json.dumps({"stage": "done"}), flush=True)
 
 @pytest.fixture
 def img(tmp_path, monkeypatch):
+    if WINDOWS:
+        pytest.skip("creating images is off there; tests/test_win_engine.py checks the refusal")
     model = tmp_path / "model"
     model.mkdir()
     (model / "model_index.json").write_text("{}")
@@ -215,6 +218,7 @@ def test_unfinished_job_from_before_a_restart_reads_as_failed(img):
     assert again["state"] == "failed" and "restarted" in again["error"]
 
 
+@not_on_windows("no local model can be loaded there at all; tests/test_win_service_callers.py checks the refusal")
 def test_no_local_model_loads_while_a_job_runs(img, tmp_path, monkeypatch):
     import codec_models
     cfg = tmp_path / "models.json"

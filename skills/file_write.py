@@ -45,6 +45,10 @@ import re
 import json
 from datetime import datetime
 
+import codec_portable
+import codec_winpaths
+import codec_write_policy
+
 # ── Configurable limits ──
 _MAX_WRITE_BYTES = 500_000   # 500 KB per call — plenty for notes, code, docs
 _AUDIT_LOG = os.path.expanduser("~/.codec/file_write.log")
@@ -99,7 +103,8 @@ def _codec_blocked_roots() -> list[str]:
 # Realpath-resolved blocklist. Built once at module load.
 def _build_blocked_roots() -> list[str]:
     roots: list[str] = []
-    for p in _BLOCKED_SYSTEM_ROOTS:
+    # On Windows /etc would be C:\etc, an ordinary folder. check_write knows the system folders there.
+    for p in [] if codec_portable.WINDOWS else _BLOCKED_SYSTEM_ROOTS:
         try:
             roots.append(os.path.realpath(p))
         except Exception:
@@ -143,7 +148,10 @@ def _is_safe_target(path: str):
     """
     if not path:
         return False, "Empty path."
-    expanded = os.path.expanduser(path)
+    refused = codec_write_policy.typed_problem(path)
+    if refused:
+        return False, refused
+    expanded = codec_winpaths.expand(path)
     # re-audit N4: realpath the FULL path so a symlinked FINAL component is
     # resolved too. The old parent-only realpath (realpath(parent) + raw
     # basename) let ~/Documents/x.md -> a symlink into ~/.codec / ~/.zshrc slip
@@ -166,13 +174,13 @@ def _is_safe_target(path: str):
 
     # Blocked root check (system tree + ~/.codec/ + <repo>/skills/).
     for blocked in _BLOCKED_ROOTS_REAL:
-        if real_path == blocked or real_path.startswith(blocked + os.sep):
+        if real_path == blocked or real_path.startswith(blocked + os.sep) \
+                or codec_portable.WINDOWS and codec_write_policy.near(real_path, blocked):
             return False, f"Blocked path: {blocked}"
 
     # P-006: only the allowed write folders (Documents, Desktop, Downloads,
     # Projects, codec-workspace, /tmp), and no scripts or launch files there.
     # The blocklist above stays as a second check.
-    import codec_write_policy
     return codec_write_policy.check_write(real_path)
 
 
@@ -191,6 +199,8 @@ _MODE_RE = re.compile(r'(?:^|\s)mode\s*[:=]\s*(write|append|overwrite)\b', re.I)
 
 def _extract_path(task: str):
     """Best-effort path extraction from a natural-language instruction."""
+    if codec_portable.WINDOWS:
+        return codec_write_policy.path_in(task)
     for pat in _PATH_HINTS:
         m = re.search(pat, task, re.IGNORECASE | re.MULTILINE)
         if m:
@@ -301,9 +311,9 @@ def run(task: str, context: str = "") -> str:
         # ~/.codec/audit.log and see what was attempted.
         try:
             from codec_audit import log_event
-            expanded = os.path.expanduser(path)
-            try:
-                real_path = os.path.realpath(expanded)
+            expanded = codec_winpaths.expand(path)
+            try:  # a path refused by its text is not looked up: that would sign in on a network server
+                real_path = path if codec_write_policy.typed_problem(path) else os.path.realpath(expanded)
             except Exception:
                 real_path = expanded
             log_event(
@@ -330,7 +340,7 @@ def run(task: str, context: str = "") -> str:
     # _is_safe_target validated) so a symlinked final component can't redirect
     # the write between check and open, and the write lands on the validated
     # file rather than following the symlink.
-    target = os.path.realpath(os.path.expanduser(path))
+    target = os.path.realpath(codec_winpaths.expand(path))
 
     # Ensure parent dir exists.
     parent = os.path.dirname(target)
@@ -341,7 +351,7 @@ def run(task: str, context: str = "") -> str:
             return f"file_write: cannot create directory {parent}: {e}"
 
     try:
-        with open(target, fmode, encoding="utf-8") as f:
+        with open(target, fmode, encoding="utf-8", newline="") as f:
             f.write(content)
     except PermissionError as e:
         return f"file_write: permission denied for {path}: {e}"

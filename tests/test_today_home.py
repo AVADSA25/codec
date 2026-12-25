@@ -11,7 +11,6 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -20,6 +19,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 HOME = (REPO / "codec_dashboard.html").read_text(encoding="utf-8")
@@ -95,7 +95,7 @@ def test_a_snoozed_thread_leaves_today_for_that_long(today):
     assert timedelta(hours=23) < until - datetime.now() <= timedelta(hours=24)
     assert [t["key"] for t in today.client.get("/api/today/home").json()["threads"]] == ["thread:working_on:roof-quote"]
     path = today.tmp / "thread_snooze.json"
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert_private(path)
     import codec_today
     assert codec_today.snoozed_threads(now=datetime.now() + timedelta(hours=25)) == set(), "it comes back"
     for bad in ({"key": "notes", "hours": 24}, {"key": "thread:working_on:x", "hours": 0},

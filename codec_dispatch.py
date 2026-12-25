@@ -12,6 +12,7 @@ import secrets
 import threading
 import time
 
+import codec_portable
 # Audit emits route through the unified log_event adapter (real, not no-op)
 # per docs/PHASE1-STEP1-DESIGN.md.
 from codec_audit import log_event
@@ -142,7 +143,8 @@ def timeout_message(name, limit):
     """The short reply for a run that passed its limit."""
     secs = f"{limit:g}"
     return (f"{str(name).replace('_', ' ')} timed out after {secs} second{'' if secs == '1' else 's'}. "
-            "If a macOS permission prompt is open, answer it and try again.")
+            + ("Try again in a moment." if codec_portable.WINDOWS else
+               "If a macOS permission prompt is open, answer it and try again."))
 
 
 def note_timeout(err, via, correlation_id=None):

@@ -171,7 +171,7 @@ def test_briefing_time_budget(tmp_path, monkeypatch):
     monkeypatch.setattr(codec_daybreak, "DEFAULT_TIME_BUDGET_S", 0.3)
     t0 = time.monotonic()
     out = codec_daybreak.assemble_briefing()
-    assert time.monotonic() - t0 < 2.0             # reaped, not waited out
+    assert time.monotonic() - t0 < 4.0             # reaped, not waited out (5 s); a busy test machine took 2.6
     assert isinstance(out, str)
 
 

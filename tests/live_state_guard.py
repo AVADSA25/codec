@@ -46,11 +46,13 @@ REAL_SECURITY = "/usr/bin/security"
 # grace state; a test that migrates a key could blank the live config.json. Reads stay allowed.
 PROTECTED_NAMES = ("memory.db", "notifications.", "pending_questions.", "audit.log",
                    "shift_report_state.", "qchat.db", "vibe.db", "overlay_events.",
-                   "license_pubkey.", ".license_state.", "config.json")
+                   "license_pubkey.", ".license_state.", "config.json",
+                   # Windows (docs/WINDOWS-PORT-DESIGN.md): the store with every secret, and the supervisor's files
+                   "secrets.enc.", "supervisor_", "supervisor.lock")
 # Reads of these are refused too (docs/TEST-CONFIG-ISOLATION-DESIGN.md, 17 Nov 2026): every module
 # reads config.json through codec_config.CONFIG_PATH, which conftest points at a missing temp file
 # (CODEC_CONFIG_PATH), so a read of the owner's file means a module built its own path.
-READ_PROTECTED_NAMES = ("config.json",)
+READ_PROTECTED_NAMES = ("config.json", "secrets.enc.")
 
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
@@ -168,7 +170,7 @@ class Guard:
             p = os.fsdecode(path)
         except TypeError:
             return None
-        base = os.path.basename(p)
+        base = os.path.basename(p).lower()      # one file on a Mac and on Windows, whatever the case
         name = next((n for n in names if base.startswith(n)), None)
         if name is None:
             return None

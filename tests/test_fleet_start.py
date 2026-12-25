@@ -30,11 +30,14 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parents[1]
 PKG = REPO / "packaging" / "macos"
 ENTRY = PKG / "launcher" / "codec_app_main.py"
 BUILD = PKG / "build_app.sh"
 INSTALL_SH = PKG / "launchd" / "install_launchagents.sh"
+off_windows = not_on_windows("a bash script of the Mac app; on Windows codec_win_supervisor starts the services (test_win_supervisor.py)")
 
 
 def _load(path: Path, name: str):
@@ -262,6 +265,7 @@ def test_install_script_errors_clearly_when_node_is_missing():
     assert "node is required" in src and "--services-json" in src
 
 
+@off_windows
 @pytest.mark.parametrize("workdir", ["/Volumes/CODEC Installer 1/Sovereign AI Workstation.app/Contents/Resources/app",
                                      "/private/var/folders/x/AppTranslocation/ABC/d/CODEC.app/Contents/Resources/app"])
 def test_install_script_refuses_an_ephemeral_location_even_with_force(workdir):
@@ -285,11 +289,13 @@ def test_fleet_loaded_counts_fleet_labels_not_the_app_itself(entry, monkeypatch)
     assert entry._fleet_loaded() == 2
 
 
+@off_windows
 def test_install_script_is_valid_bash():
     r = subprocess.run(["bash", "-n", str(INSTALL_SH)], capture_output=True, text=True)
     assert r.returncode == 0, f"syntax error: {r.stderr}"
 
 
+@off_windows
 def test_build_app_is_valid_bash():
     r = subprocess.run(["bash", "-n", str(BUILD)], capture_output=True, text=True)
     assert r.returncode == 0, f"syntax error: {r.stderr}"
@@ -314,7 +320,7 @@ def test_first_run_passes_bundle_paths_to_the_installer(first_run, tmp_path):
     assert "--workdir" in args, "services must run from Resources/app"
     assert "--services-json" in args, "must use the prebuilt service list (no node)"
     interp = args[args.index("--interpreter") + 1]
-    assert interp.endswith("Resources/python/bin/python3")
+    assert Path(interp).as_posix().endswith("Resources/python/bin/python3")
 
 
 def test_first_run_passes_nothing_extra_outside_a_bundle(first_run):

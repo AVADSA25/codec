@@ -18,6 +18,7 @@ import subprocess
 import requests
 
 import codec_models
+import codec_portable
 import codec_service_watchdog
 import codec_tts
 
@@ -63,6 +64,18 @@ def run(task, app="", ctx=""):
     clean = re.sub(r'\*+', '', clean)
     clean = re.sub(r'#+\s*', '', clean)
     clean = clean.replace('"', '').strip()
+
+    if codec_portable.WINDOWS:   # Windows' own voice until CODEC's comes with stage 2
+        import threading
+
+        import codec_win
+        said = []
+        t = threading.Thread(target=lambda: said.append(codec_win.speak(clean)), daemon=True)
+        t.start()
+        t.join(1)   # it blocks until the last word, but it fails at once
+        if said == [False]:
+            return "Windows could not speak it. Check that a speaker is connected."
+        return f"Speaking: {clean}"
 
     codec_service_watchdog.ensure_up("tts")   # still down after that: macOS say, below
     try:

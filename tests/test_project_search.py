@@ -1,6 +1,5 @@
 """Project search (docs/PROJECT-SEARCH-DESIGN.md): the local index of project Markdown and notes, and the
 `projects` skill's search, ask, read and map. Made-up projects in tmp_path; the model is a fake."""
-import fcntl
 import importlib.util
 import json
 import os
@@ -13,6 +12,9 @@ import pytest
 
 import codec_config
 import codec_project_index as idx
+import codec_words
+from codec_jsonstore import lock_fd
+from platform_twins import assert_private
 
 _REPO = Path(__file__).resolve().parents[1]
 
@@ -94,11 +96,11 @@ def test_chunks_cut_at_headings_outside_code_and_at_size():
 def test_walk_leaves_out_links_worktrees_secrets_big_and_excluded(tree, tmp_path):
     counts = idx.refresh(_sources(tree, tmp_path), ["Private"])
     files = idx.files_under([str(tmp_path) + os.sep])
-    names = sorted(os.path.relpath(p, tmp_path) for p in files)
+    names = sorted(os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in files)
     assert names == ["Projects/Alpha/HANDOVER.md", "Projects/Alpha/docs/oven-schedule.md",
                      "Projects/Beta/README.md", "Vault/Daily.md", "Vault/Projects/Alpha/Alpha MOC.md"]
     assert counts == {"files_seen": 5, "files_read": 5, "files_removed": 0}
-    assert oct(os.stat(idx.index_path()).st_mode & 0o777) == "0o600"
+    assert_private(idx.index_path())
     projects = {r[1]: r[0] for r in idx.search("rye flour mill")} | {r[1]: r[0] for r in idx.search("oven rota")}
     assert set(projects.values()) == {"Notes", "Alpha"}
 
@@ -123,7 +125,7 @@ def test_second_refresher_returns_at_once(tree, tmp_path):
     lock = os.path.splitext(idx.index_path())[0] + ".lock"
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     with open(lock, "w") as f:
-        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        lock_fd(f.fileno())
         assert idx.refresh(_sources(tree, tmp_path)) is None
     assert idx.refreshed_at() is None
 
@@ -254,7 +256,7 @@ def test_ask_on_cloud_or_remote_model_shows_matches_and_calls_nothing(tree, tmp_
     cfg = json.loads(Path(codec_config.CONFIG_PATH).read_text())
     cfg["llm_base_url"] = "https://api.example.com/v1"
     Path(codec_config.CONFIG_PATH).write_text(json.dumps(cfg))
-    assert _load().run("ask my projects which port the bakery dashboard uses").startswith("Chat is not on this Mac")
+    assert _load().run("ask my projects which port the bakery dashboard uses").startswith(codec_words.here("Chat is not on this Mac"))
 
 
 def test_ask_with_the_local_server_down_shows_matches(tree, monkeypatch):

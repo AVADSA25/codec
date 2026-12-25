@@ -8,9 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import os
 import sqlite3
-import stat
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -18,6 +16,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 SECRET = "lives at 12 Example Street"
@@ -93,7 +92,8 @@ def test_about_me_is_capped_and_owner_only(mem):
     r = mem.client.put("/api/memory/about", json={"text": "  I build CODEC.\r\nShort answers, please.  "})
     assert r.json() == {"ok": True, "text": "I build CODEC.\nShort answers, please."}
     path = Path(mem.cmu.IDENTITY_PATH)
-    assert path.read_text() == "I build CODEC.\nShort answers, please.\n" and stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert path.read_text() == "I build CODEC.\nShort answers, please.\n"
+    assert_private(path)
     assert mem.client.get("/api/memory/about").json()["text"] == "I build CODEC.\nShort answers, please."
     assert mem.client.put("/api/memory/about", json={"text": "x" * 1501}).status_code == 400
 

@@ -48,7 +48,7 @@ def _load_lines(path: Path):
     if not path.exists():
         return []
     records = []
-    for line in path.read_text(errors="replace").splitlines():
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         line = line.strip()
         if not line:
             continue
@@ -206,7 +206,7 @@ def run(task: str = "", context: str = "") -> str:
     md = _render(report_date, summary)
 
     out = _REPORTS / f"{report_date}.md"
-    out.write_text(md)
+    out.write_text(md, encoding="utf-8")
     return f"Report written to {out}\n\n{md}"
 
 

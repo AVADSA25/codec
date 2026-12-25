@@ -12,7 +12,6 @@ import json
 import os
 import shutil
 import sqlite3
-import stat
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -23,6 +22,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import routes.qchat as qchat
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 if str(REPO / "skills") not in sys.path:
@@ -140,7 +140,8 @@ def test_backup_before_the_feedback_table_on_a_database_with_rows(tmp_path, monk
     try:
         conn = qchat.qchat_db()
         bak = Path(str(path) + ".bak-p2.7")
-        assert bak.exists() and stat.S_IMODE(bak.stat().st_mode) == 0o600
+        assert bak.exists()
+        assert_private(bak)
         b = sqlite3.connect(bak)
         assert b.execute("SELECT content FROM qchat_messages").fetchone()[0] == "Water the roses"
         assert not b.execute("SELECT 1 FROM sqlite_master WHERE name='qchat_feedback'").fetchone()

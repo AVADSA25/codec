@@ -15,6 +15,8 @@ SKILL_MCP_EXPOSE = False  # starts PM2 processes — local/dashboard/voice only 
 
 
 def run(task, app="", ctx=""):
+    if probe.unavailable():
+        return probe.unavailable()
     model_id = args.parse_model_id(task)
     if not model_id:
         return ("Which model? Say e.g. 'cookbook serve qwen3-30b-a3b'. Known: "

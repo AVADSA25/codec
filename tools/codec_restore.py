@@ -37,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import codec_backup  # noqa: E402
+import codec_words  # noqa: E402
 
 VERB = "restore"
 # Database backups by name: series prefix -> the live file it restores.
@@ -110,7 +111,7 @@ def _items(members) -> list:
 def _ask(question: str) -> bool:
     """Strict consent through codec_ask_user: the answer must hold the literal verb 'restore'."""
     import codec_ask_user
-    _say("Waiting for your answer in CODEC (Inbox, on the Mac or the phone): reply 'restore' to go ahead.")
+    _say(codec_words.here("Waiting for your answer in CODEC (Inbox, on the Mac or the phone): reply 'restore' to go ahead."))
     answer = codec_ask_user.ask(question, options=["Restore", "Cancel"], destructive=True,
                                 destructive_verb=VERB, agent="Restore tool", asked_from="chat",
                                 tool_name="codec_restore")

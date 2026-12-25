@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 
 import codec_config
 import codec_tts
+from platform_twins import not_on_windows, windows_only
 
 REPO = Path(__file__).resolve().parent.parent
 MP3 = b"ID3\x04\x00" + b"\xff\xf3" * 300
@@ -158,10 +159,11 @@ def test_a_long_text_stays_on_kokoro_so_the_clone_cannot_hold_the_server(cfg, se
 def test_inline_reference_words_and_a_home_folder_path(cfg, clone_files, monkeypatch):
     ref, _ = clone_files
     monkeypatch.setenv("HOME", str(ref.parent))
+    monkeypatch.setenv("USERPROFILE", str(ref.parent))               # the home folder on Windows
     cfg["tts_clone"].update({"ref_audio": "~/reference.wav", "ref_text": "  Spoken words. ", "lang_code": "english"})
     del cfg["tts_clone"]["ref_text_file"]
     s = codec_tts.clone_settings(cfg, "speak")
-    assert s["ref_audio"] == str(ref) and s["ref_text"] == "Spoken words." and s["lang_code"] == "english"
+    assert s["ref_audio"] == f"{ref.parent}/reference.wav" and s["ref_text"] == "Spoken words." and s["lang_code"] == "english"
 
 
 # ── payloads ─────────────────────────────────────────────────────────────────
@@ -261,6 +263,10 @@ def _bodies(server):
     return [c["json"] for c in server["calls"]]
 
 
+_NOT_ON_WINDOWS = not_on_windows(
+    "no speech server until stage 2; test_windows_speaks_with_its_own_voice_and_asks_no_server checks these callers")
+
+
 def _load_skill(name, monkeypatch):
     spec = importlib.util.spec_from_file_location(f"codec_skill_{name}_under_test", REPO / "skills" / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
@@ -268,6 +274,7 @@ def _load_skill(name, monkeypatch):
     return mod
 
 
+@_NOT_ON_WINDOWS
 def test_pwa_read_aloud_uses_the_clone_for_the_owners_voice_but_not_for_a_voice_picked_by_hand(cfg, server, tmp_path, monkeypatch):
     import routes.tts as rt
     path = tmp_path / "config.json"
@@ -292,6 +299,7 @@ def test_pwa_read_aloud_uses_the_clone_for_the_owners_voice_but_not_for_a_voice_
         {"model": "mlx-community/Kokoro-82M-bf16", "voice": "bf_emma", "speed": 0.9, "input": "Hello there."}]
 
 
+@_NOT_ON_WINDOWS
 def test_pwa_read_aloud_keeps_its_two_error_answers(cfg, server, tmp_path, monkeypatch):
     import routes.tts as rt
     path = tmp_path / "config.json"
@@ -306,6 +314,7 @@ def test_pwa_read_aloud_keeps_its_two_error_answers(cfg, server, tmp_path, monke
     assert client.post("/api/tts", json={"text": "Hi."}).status_code == 502
 
 
+@_NOT_ON_WINDOWS
 def test_the_say_skill(server, cfg, monkeypatch):
     mod = _load_skill("tts_say", monkeypatch)
     started = []
@@ -326,6 +335,7 @@ def test_the_say_skill(server, cfg, monkeypatch):
     assert "Kokoro offline" in mod.run("say all done captain") and started[-1][0] == "say"
 
 
+@_NOT_ON_WINDOWS
 def test_the_timer_announcement(server, cfg, config_file, monkeypatch):
     mod = _load_skill("timer", monkeypatch)
     fired = []
@@ -377,6 +387,7 @@ def test_the_morning_briefing_voice(server, cfg, config_file):
     assert codec_briefing._tts("Good morning.") is None
 
 
+@_NOT_ON_WINDOWS
 def test_scheduled_results_spoken_on_the_mac(server, cfg, monkeypatch, tmp_path):
     import codec_scheduler as sch
     played = []
@@ -405,6 +416,53 @@ def test_the_watcher_speaks_with_voice_02_when_asked(server, cfg, config_file, m
     config_file["cfg"] = cfg
     w.speak("**Draft** ready.")
     assert "ref_audio" in _bodies(server)[0] and played[-1][0] == "afplay"
+
+
+@windows_only
+def test_windows_speaks_with_its_own_voice_and_asks_no_server(server, cfg, monkeypatch, tmp_path):
+    import subprocess
+    import threading
+
+    import codec_scheduler as sch
+    import codec_win
+    import routes.tts as rt
+    said, shown, timers, started = [], [], [], []
+    monkeypatch.setattr(codec_win, "speak", lambda text: said.append(text) or True)
+    monkeypatch.setattr(codec_win, "notify", lambda *a: shown.append(a) or True)
+    monkeypatch.setattr(codec_win, "chime", lambda times=1: True)
+    for name in ("Popen", "run"):
+        monkeypatch.setattr(subprocess, name, lambda *a, **k: started.append(a))
+
+    say = _load_skill("tts_say", monkeypatch)
+    say._cfg = cfg                                                   # voice 02 is on: still Windows' voice
+    assert say.run("say all done captain") == "Speaking: all done captain"
+    say.run("say " + "a" * 1000)
+    assert said == ["all done captain", "a" * 400]
+
+    class FakeTimer:
+        def __init__(self, seconds, fn, args):
+            timers.append((seconds, fn, args))
+
+        def start(self):
+            pass
+
+    said.clear()
+    monkeypatch.setattr(threading, "Timer", FakeTimer)
+    assert _load_skill("timer", monkeypatch).run("set a timer for 2 minutes") == "Timer set for 2 minutes."
+    (seconds, ring, args), = timers
+    ring(*args)
+    assert seconds == 120 and said == ["Your 2 minutes timer is done."] and shown == [("CODEC", "Timer: 2 minutes is up!")]
+
+    said.clear()
+    monkeypatch.setattr(sch, "VOICE_SESSION_PATH", str(tmp_path / "no-voice-call"))
+    sch._speak_on_mac("The report is ready.")
+    assert said == ["The report is ready."]
+
+    app = FastAPI()
+    app.include_router(rt.router)
+    r = TestClient(app).post("/api/tts", json={"text": "Hi."})
+    assert r.status_code == 503 and r.json() == {"error": "Speech is not available on Windows yet."}
+    assert server["calls"] == [] and started == []
 
 
 # ── what is deliberately left alone ──────────────────────────────────────────
@@ -518,6 +576,7 @@ def test_the_idle_check_asks_nothing_without_a_clone_and_survives_a_stopped_serv
     assert codec_tts.unload_idle(cfg, now=used.stat().st_mtime + 601) == "failed"
 
 
+@_NOT_ON_WINDOWS
 def test_the_say_skill_caps_text_at_400(server, monkeypatch):
     mod = _load_skill("tts_say", monkeypatch)
     monkeypatch.setattr(mod.subprocess, "Popen", lambda args, **k: None)

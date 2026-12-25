@@ -1,6 +1,5 @@
 """CODEC Heartbeat — periodic check of logs, memory, and pending tasks"""
 import copy
-import fcntl
 import re
 import time
 import sqlite3
@@ -17,7 +16,10 @@ log = logging.getLogger('heartbeat')
 
 # Audit emits route through the unified log_event adapter (real, not no-op)
 # per docs/PHASE1-STEP1-DESIGN.md.
+import codec_portable
+import codec_words
 from codec_audit import log_event
+from codec_jsonstore import lock_fd
 
 try:
     import sys as _sys
@@ -111,6 +113,9 @@ def check_system_health(procs=None, now_ts=None):
         "Kokoro": "http://localhost:8085/v1/models",
         "Dashboard": "http://localhost:8090/",
     }
+    if codec_portable.WINDOWS and procs is not None:  # only what CODEC runs there: no model or voice server yet
+        ours = {p.get("name") for p in procs} | {"codec-dashboard"}
+        services = {n: url for n, url in services.items() if _HEALTH_PM2_APPS[n] in ours}
     # An image job paused the model server on purpose (docs/IMAGE-JOB-MEMORY-DESIGN.md):
     # while its marker is live, its silence is not a service_down event.
     try:
@@ -186,7 +191,7 @@ _RESTART_STORM_REALERT_S = 6 * 3600  # re-alert a persisting storm every 6h
 
 
 def _supervisor() -> str:
-    """'pm2' or 'launchd' (P-032, codec_supervisor.kind); 'pm2' if that cannot be read."""
+    """'pm2', 'launchd' or 'windows' (P-032, codec_supervisor.kind); 'pm2' if that cannot be read."""
     try:
         import codec_supervisor
         return codec_supervisor.kind()
@@ -204,9 +209,13 @@ def _logs_hint(name: str) -> str:
 
 
 def _pm2_jlist() -> list:
-    if _supervisor() == "launchd":  # P-032: a buyer's Mac runs the fleet as LaunchAgents, in PM2's shape
+    kind = _supervisor()
+    if kind == "launchd":  # P-032: a buyer's Mac runs the fleet as LaunchAgents, in PM2's shape
         import codec_supervisor
         return codec_supervisor.launchd_jlist()
+    if kind == "windows":
+        import codec_win_supervisor
+        return codec_win_supervisor.jlist()
     try:
         env = os.environ.copy()
         env["PATH"] = "/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:" + env.get("PATH", "")
@@ -233,7 +242,8 @@ def check_pm2_restart_storms(procs=None) -> list:
     last_alert = state.get("last_alert", {})
     now = datetime.now()
     storms = []
-    launchd = _supervisor() == "launchd"  # P-032: launchd's own words, and a line for each restart
+    supervisor = _supervisor()
+    launchd = supervisor == "launchd"  # P-032: launchd's own words, and a line for each restart
 
     for p in procs:
         env = p.get("pm2_env", {}) or {}
@@ -242,7 +252,9 @@ def check_pm2_restart_storms(procs=None) -> list:
         name = p.get("name", "")
         n = int(env.get("restart_time", 0) or 0)
         prev = counts.get(name)
-        if prev is not None and (n - prev) >= _RESTART_STORM_DELTA:
+        if supervisor == "windows" and env.get("status") == "errored":
+            pass  # check_errored_codec_apps says it: the try every 5 minutes there counts as a restart too
+        elif prev is not None and (n - prev) >= _RESTART_STORM_DELTA:
             delta = n - prev
             storms.append((name, delta))
             realert_ok = True
@@ -256,6 +268,9 @@ def check_pm2_restart_storms(procs=None) -> list:
                 last_alert[name] = now.isoformat()
                 msg = (f"🔁 {'launchd' if launchd else 'PM2'} restart storm: '{name}' restarted {delta}× since "
                        f"the last heartbeat ({n} total) — likely crash-looping.")
+                if supervisor == "windows":
+                    msg = (f"CODEC ALERT: {name} restarted {delta} times since the last check ({n} in all). "
+                           f"It probably keeps crashing: check {_logs_hint(name)}.")
                 log.warning(f"  {msg}")
                 log_event("pm2_restart_storm", "codec-heartbeat", msg,
                           outcome="warning", level="warning",
@@ -307,12 +322,18 @@ def check_errored_codec_apps(procs=None) -> list:
         if status == "errored":
             errored.append(name)
             # P-032: under launchd, "errored" is a KeepAlive service launchd is not starting again
-            what = ("is down and launchd is not starting it again" if _supervisor() == "launchd"
+            supervisor = _supervisor()
+            what = ("is down and launchd is not starting it again" if supervisor == "launchd"
+                    else "keeps crashing. CODEC tries it again every 5 minutes" if supervisor == "windows"
                     else "crashed repeatedly and PM2 gave up restarting it")
             alert_once(key, "critical",
                        f"CODEC ALERT: {name} {what}. "
                        f"It needs a look ({_logs_hint(name)}).")
         elif status == "online":
+            if codec_portable.WINDOWS:
+                import codec_models
+                if codec_models.pm2_app_loading(procs, name):
+                    continue  # maybe one of the tries every 5 minutes: the next check knows
             alert_resolved(key, f"CODEC RECOVERED: {name} is running again.")
     return errored
 
@@ -427,6 +448,11 @@ def daily_status_text(procs=None) -> str:
     if procs is None:
         procs = _pm2_jlist()
     apps = [p for p in procs or [] if _is_codec_app(p.get("name", ""))]
+    pull = f"auto-pull {_last_auto_pull()}, "
+    if codec_portable.WINDOWS:
+        # "stopped" there is the owner's choice, or a service with nothing to do (Telegram without a token)
+        apps = [p for p in apps if (p.get("pm2_env") or {}).get("status") != "stopped"]
+        pull = pull if os.path.exists(_AUTO_PULL_LOG) else ""  # a Mac script writes it
     online = sum(1 for p in apps if (p.get("pm2_env") or {}).get("status") == "online")
     free_gb = shutil.disk_usage("/").free / (1024 ** 3)
     labels = []
@@ -436,7 +462,7 @@ def daily_status_text(procs=None) -> str:
                       f"{what} down" if kind == "down" else
                       f"{what} {kind}" if kind in ("silent", "failing") else key.replace("_", " "))
     return (f"CODEC daily, {datetime.now().strftime('%d %b')}: {online}/{len(apps)} apps online, "
-            f"auto-pull {_last_auto_pull()}, {free_gb:.0f} GB free, "
+            f"{pull}{free_gb:.0f} GB free, "
             + (f"open problems: {', '.join(labels)}." if labels else "no open problems."))
 
 
@@ -708,10 +734,14 @@ def check_alerts():
         for msg in triggered:
             # macOS notification (visible immediately)
             try:
-                import codec_applescript
-                subprocess.run(["osascript", "-e", codec_applescript.notification_script(
-                    msg[:120], "CODEC Alert", sound="Glass")],
-                    capture_output=True, timeout=5)
+                if codec_portable.WINDOWS:
+                    import codec_win
+                    codec_win.notify("CODEC Alert", msg[:120])
+                else:
+                    import codec_applescript
+                    subprocess.run(["osascript", "-e", codec_applescript.notification_script(
+                        msg[:120], "CODEC Alert", sound="Glass")],
+                        capture_output=True, timeout=5)
             except Exception:
                 pass
             # Save to notifications.json for dashboard bell icon. Fix #9 Phase 2:
@@ -842,6 +872,8 @@ _UNIT = {"": 1, "B": 1, "K": 1024, "KB": 1024, "M": 1024 ** 2, "MB": 1024 ** 2,
 
 def _mem_cmd(args) -> "str | None":
     """stdout of a read-only memory tool, or None (missing tool, error exit, timeout)."""
+    if codec_portable.WINDOWS:
+        return None  # all of them are the Mac's: every figure stays "unknown", which never alerts
     try:
         r = subprocess.run(args, capture_output=True, text=True, timeout=_MEM_CMD_TIMEOUT_S)
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -1125,9 +1157,9 @@ def heartbeat(*, min_gap_s=None):
     try:
         if fd is not None:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_fd(fd, blocking=False)
             except BlockingIOError:
-                log.info("Heartbeat skipped: another heartbeat is running on this Mac")
+                log.info(codec_words.here("Heartbeat skipped: another heartbeat is running on this Mac"))
                 return None
             except OSError as e:  # a folder that cannot lock: run, as before this guard
                 log.warning(f"Heartbeat lock not taken ({type(e).__name__}); running without it")

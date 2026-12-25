@@ -9,7 +9,6 @@ from __future__ import annotations
 import importlib.util
 import os
 import sqlite3
-import stat
 import subprocess
 import tarfile
 from datetime import datetime, timedelta
@@ -20,6 +19,7 @@ import pytest
 
 import codec_alerts
 import codec_backup
+from platform_twins import assert_private, not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -63,10 +63,6 @@ def _corrupt(path: Path) -> None:
     path.write_bytes(bytes(data))
 
 
-def _mode(p: Path) -> int:
-    return stat.S_IMODE(p.stat().st_mode)
-
-
 def _big_db(path: Path) -> None:
     with sqlite3.connect(path) as c:
         c.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, body TEXT)")
@@ -82,9 +78,9 @@ def test_backup_sqlite_writes_a_checked_0600_copy_and_keeps_n(cb):
         assert r["ok"] and r["check"] == "ok"
     names = sorted(os.listdir(cb.bk))
     assert names == [f"memory_2026-10-{d:02d}.db" for d in range(4, 11)]
-    assert _mode(cb.bk) == 0o700
+    assert_private(cb.bk, 0o700)
     for n in names:
-        assert _mode(cb.bk / n) == 0o600
+        assert_private(cb.bk / n)
     latest = cb.bk / "memory_2026-10-10.db"
     assert codec_backup.quick_check(latest) == "ok"
     assert codec_backup.content_checksum(latest) == codec_backup.content_checksum(db)
@@ -92,7 +88,7 @@ def test_backup_sqlite_writes_a_checked_0600_copy_and_keeps_n(cb):
         assert c.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
     st = codec_backup.load_status()["databases"]["memory"]
     assert st["last_ok_file"] == "memory_2026-10-10.db" and st["last_check"] == "ok" and st["keep"] == 7
-    assert _mode(codec_backup.status_path()) == 0o600
+    assert_private(codec_backup.status_path())
 
 
 def test_backup_sqlite_rejects_a_corrupt_copy_keeps_older_ones_and_alerts(cb):
@@ -136,6 +132,7 @@ def test_backup_sqlite_clears_the_alert_only_after_a_failure(cb):
     assert cb.resolved == ["backup_check:memory"]
 
 
+@not_on_windows("a bash script launchd starts; the heartbeat's daily copy there is the same backup_sqlite, tested above")
 def test_the_launchd_script_makes_a_checked_copy_through_the_module(tmp_path):
     home = tmp_path / "codec"
     home.mkdir()
@@ -145,7 +142,8 @@ def test_the_launchd_script_makes_a_checked_copy_through_the_module(tmp_path):
                        text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
     copy = home / "backups" / f"memory_{datetime.now():%Y-%m-%d}.db"
-    assert "written and checked" in r.stdout and _mode(copy) == 0o600 and codec_backup.quick_check(copy) == "ok"
+    assert "written and checked" in r.stdout and codec_backup.quick_check(copy) == "ok"
+    assert_private(copy)
     again = subprocess.run(["bash", str(REPO / "scripts" / "backup_memory.sh")], env=env, capture_output=True,
                            text=True, timeout=60)
     assert again.returncode == 0 and "already written and checked" in again.stdout
@@ -178,7 +176,7 @@ def test_backup_sqlite_rotates_the_old_script_names_and_tightens_their_mode(cb):
     left = set(os.listdir(cb.bk))
     assert {"memory-2026-09-02.db", "memory-2026-09-03.db", "memory_2026-10-01.db"} <= left
     assert {"memory.db.bak-1776181333", "memory_pre-retention_2026-09-01.db", "qchat_2026-09-01.db"} <= left
-    assert _mode(cb.bk / "memory-2026-09-02.db") == 0o600
+    assert_private(cb.bk / "memory-2026-09-02.db")
 
 
 def test_backup_sqlite_without_a_database_does_nothing(cb):
@@ -217,7 +215,7 @@ def test_state_tar_holds_every_item_is_0600_and_keeps_7(cb):
     tars = sorted(n for n in os.listdir(cb.bk) if n.endswith(".tar.gz"))
     assert tars == [f"state_2026-10-{d:02d}.tar.gz" for d in range(3, 10)]  # 7 dates; old agents_ tars rotated too
     latest = cb.bk / "state_2026-10-09.tar.gz"
-    assert _mode(latest) == 0o600
+    assert_private(latest)
     manifest = codec_backup.tar_manifest(latest)
     assert set(manifest) == set(files)  # no lock file, no link, no other voice
     with tarfile.open(latest) as tf:

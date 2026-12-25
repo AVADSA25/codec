@@ -17,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 TUE_8 = datetime(2026, 9, 29, 8, 0)
@@ -169,6 +170,7 @@ class _Proc:
         return 0
 
 
+@not_on_windows("Windows reads it out itself; tests/test_win_engine.py has the twin")
 @pytest.mark.parametrize("trigger,reason", [("stop", "stopped"), ("wake", "wake word"), ("call", "voice call"), (None, "done")])
 def test_the_speaker_plays_a_chime_and_stops_three_ways(br, monkeypatch, trigger, reason):
     cb = br.cb

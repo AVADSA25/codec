@@ -15,6 +15,8 @@ import os
 import re
 import subprocess
 
+import codec_portable
+
 # Phrases that mean "save this": a message with one of them is a write, never a read.
 WRITE_VERBS = ("take a note", "save a note", "new note", "add a note",
                "make a note", "write a note", "note that", "remember that",
@@ -38,6 +40,8 @@ _COMMANDS = sorted([
 
 NO_TEXT = "Tell me what to save, for example: save a note, buy lemons. Or press the bookmark under a reply."
 NOT_BY_A_MODEL = "I only save a note when you ask me directly, in your own message."
+NO_APPLE_NOTES = ('Apple Notes is not available on Windows. Say "save a note" in CODEC itself to keep one in '
+                  "Tasks > Notes.")
 
 
 def _is_remote_transport() -> bool:
@@ -166,6 +170,8 @@ def _save_to_apple(task: str):
 def run(task, app="", ctx=""):
     low = task.lower()
     apple = re.search(r"\bapple\s+notes?\b", low) is not None
+    if codec_portable.WINDOWS and (apple or _is_remote_transport()):  # over MCP, CODEC Notes stays out of reach
+        return NO_APPLE_NOTES
     is_write = any(w in low for w in WRITE_VERBS)
     is_read = "notes" in low and any(v in low for v in READ_VERBS)
     if is_read and not is_write:

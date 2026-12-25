@@ -16,6 +16,8 @@ SKILL_MCP_EXPOSE = True  # read-only, safe to expose
 
 
 def run(task, app="", ctx=""):
+    if probe.unavailable():
+        return probe.unavailable()
     ctx_len = args.parse_context(task)
     role = args.parse_role(task)
     entries = catalog.by_role(role) if role else catalog.all_entries()

@@ -10,7 +10,6 @@ model, skills, crews and deliveries are fakes.
 from __future__ import annotations
 
 import json
-import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +18,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import codec_config
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 TUE_10 = datetime(2026, 9, 29, 10, 0)  # a Tuesday
@@ -198,7 +198,7 @@ def test_history_keeps_full_output_and_reads_old_lines(sch):
     runs = cs.read_runs()
     assert [r["title"] for r in runs] == ["daily_briefing", "Old run", "Long"]
     assert runs[1]["output"] == "short preview" and runs[2]["output"] == long
-    assert (os.stat(cs.RUNS_LOG).st_mode & 0o777) == 0o600
+    assert_private(cs.RUNS_LOG)
 
 
 def test_check_and_run_claims_due_jobs_first(sch, monkeypatch):
@@ -259,7 +259,7 @@ def test_today_cards_store(sch):
     assert len(cards) == t.MAX_CARDS and cards[0]["title"] == "Card 34"
     assert t.dismiss(cards[0]["id"]) is True and t.dismiss(cards[0]["id"]) is False
     assert cards[0]["id"] not in {c["id"] for c in t.list_cards()}
-    assert (os.stat(t.TODAY_PATH).st_mode & 0o777) == 0o600
+    assert_private(t.TODAY_PATH)
 
 
 def test_pages_offer_the_new_schedules():

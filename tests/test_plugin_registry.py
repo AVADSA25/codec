@@ -14,12 +14,13 @@ Reference: docs/audits/PHASE-1-SECURITY.md finding D-18.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import time
 from pathlib import Path
 
 import pytest
+
+from platform_twins import assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -239,8 +240,7 @@ def test_allowlist_file_has_0600_perms(plugin_env):
     _write_plugin(plugins_dir, "p.py", _BENIGN_PLUGIN.format(name="p"))
     reg.scan()
     assert allowlist_path.exists()
-    mode = os.stat(allowlist_path).st_mode & 0o777
-    assert mode == 0o600, f"plugins.allowlist must be 0600; got 0o{mode:o}"
+    assert_private(allowlist_path)
 
 
 def test_approve_plugin_helper_adds_entry(plugin_env, monkeypatch):

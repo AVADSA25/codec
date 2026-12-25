@@ -10,6 +10,7 @@ reloads the previous one before returning, so a bad request can never leave
 CODEC unable to answer.
 """
 import codec_models
+import codec_portable
 
 SKILL_NAME = "model_switch"
 SKILL_DESCRIPTION = (
@@ -90,13 +91,19 @@ def run(task, app="", ctx=""):
     t = (task or "").lower()
     data = codec_models.list_models()
     models, active = data["models"], data["active"]
+    where, hint = "Available locally", "Try: \"switch to the coding model\"."
+    if codec_portable.WINDOWS:
+        if not active:
+            return "CODEC has no model yet. Enter its server address and its name in Settings, under Language model."
+        where = "Available"
+        hint = "To use another model, enter its server address and its name in Settings, under Language model."
 
     # Pure query — never switch on an ambiguous question.
     if any(p in t for p in ("which model", "what model", "current model",
                             "list model", "available model", "model list")):
         cur = next((m for m in models if m["id"] == active), None)
         head = f"Currently using {cur['label']}" if cur else f"Currently using {active}"
-        return f"{head}.\n\nAvailable locally:\n{_fmt(models, active)}"
+        return f"{head}.\n\n{where}:\n{_fmt(models, active)}"
 
     # Strip the command words so only the model name is left.
     want = t
@@ -107,8 +114,8 @@ def run(task, app="", ctx=""):
 
     if not target:
         return ("I could not tell which model you meant.\n\n"
-                f"Available locally:\n{_fmt(models, active)}\n\n"
-                "Try: \"switch to the coding model\".")
+                f"{where}:\n{_fmt(models, active)}\n\n"
+                f"{hint}")
 
     if target == active:
         label = next((m["label"] for m in models if m["id"] == target), target)

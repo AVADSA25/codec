@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parent.parent
 ECO = REPO / "ecosystem.config.js"
 PINNED = ("codec-mcp-http", "codec-dictate", "codec-autopilot", "codec-observer", "codec-agent-runner")
@@ -39,6 +41,7 @@ def test_codec_python_wins():
     assert {scripts[n] for n in PINNED} == {"/custom/bin/python3.13"}
 
 
+@not_on_windows("PM2's file; on Windows codec_win_supervisor runs the services with its own Python (test_win_supervisor.py)")
 def test_a_python313_on_path_is_found(tmp_path):
     fake = tmp_path / "python3.13"
     fake.write_text("#!/bin/sh\n")

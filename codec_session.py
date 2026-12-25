@@ -14,11 +14,15 @@ import tempfile
 import subprocess
 import threading
 import base64
-import resource
 import atexit
 import select
 import logging
 from datetime import datetime
+
+try:
+    import resource
+except ImportError:  # Windows has no process limits of this kind
+    resource = None
 
 # Audit emits route through the unified envelope (schema:1) per
 # docs/PHASE1-STEP1-DESIGN.md. log_event is now a real adapter, not a no-op.
@@ -55,6 +59,8 @@ def _tts_speed() -> float:
 
 
 def _apply_resource_limits():
+    if resource is None:
+        return
     try:
         # RLIMIT_AS not available on macOS — only set CPU limit
         if hasattr(resource, "RLIMIT_AS"):

@@ -36,8 +36,10 @@ from codec_hooks import (
     run_with_hooks as _voice_run_with_hooks,
 )
 from codec_llm_proxy import llm_queue, Priority
+import codec_portable
 import codec_tts
 import codec_voice_speech
+import codec_words
 
 # Per-session correlation_id contextvar — set at VoicePipeline.run entry,
 # inherited by every audit emit during the session lifetime (incl. nested
@@ -383,9 +385,10 @@ def _build_system_prompt() -> str:
     from codec_config import ASSISTANT_NAME, USER_NAME
     now = _dt.datetime.now()
     days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
-    date_str = now.strftime(f"{days[now.weekday()]}, %-d %B %Y")
-    time_str = now.strftime("%-I:%M %p")
-    zone = os.path.realpath("/etc/localtime").partition("zoneinfo/")[2] or "this Mac's local time"
+    date_str = codec_portable.time_text(now, f"{days[now.weekday()]}, %-d %B %Y")
+    time_str = codec_portable.time_text(now, "%-I:%M %p")
+    zone = (now.astimezone().tzname() if codec_portable.WINDOWS
+            else os.path.realpath("/etc/localtime").partition("zoneinfo/")[2] or "this Mac's local time")
     _aname = ASSISTANT_NAME or "CODEC"
     _uname = USER_NAME
     _user_ref = _uname if _uname else "the user"
@@ -407,7 +410,7 @@ def _build_system_prompt() -> str:
     except Exception:
         log.debug("voice: facts injection into system prompt skipped", exc_info=True)
 
-    return f"""You are {_aname} — CODEC Voice, a JARVIS-class local AI running on a Mac Studio M1 Ultra.{_boot}
+    return f"""You are {_aname} — CODEC Voice, a JARVIS-class local AI running on {codec_words.here("a Mac Studio M1 Ultra")}.{_boot}
 {f'The user is {_uname}. ' if _uname else ''}Fully local. No cloud. No external logs.
 
 CURRENT DATE AND TIME: {date_str}, {time_str} ({zone}, UTC{now.astimezone():%z})
@@ -1473,6 +1476,7 @@ class VoicePipeline:
         message on interrupt/timeout, or None to fall through to plain LLM."""
         try:
             from codec_agents import Agent
+            from codec_identity import for_this_computer
 
             async def think_cb(update):
                 # Narrate each tool call — this IS the extended-wait keepalive.
@@ -1485,7 +1489,7 @@ class VoicePipeline:
                         return
                     await self._speak_outside_a_turn(msg)
 
-            agent = Agent(name="CODEC", role=self._THINK_ROLE,
+            agent = Agent(name="CODEC", role=for_this_computer(self._THINK_ROLE),
                           tools=self._think_tools(),
                           max_tool_calls=int(THINK_CFG.get("max_tool_calls", 6)),
                           verbose=False)

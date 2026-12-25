@@ -1,7 +1,7 @@
 """CODEC Skill: Stop a Cookbook-served model (guarded; confirm required)."""
 import re
 
-from codec_cookbook import args, serve
+from codec_cookbook import args, probe, serve
 
 SKILL_NAME = "cookbook_stop"
 SKILL_DESCRIPTION = (
@@ -44,6 +44,8 @@ def _resolve_target(task):
 
 
 def run(task, app="", ctx=""):
+    if probe.unavailable():
+        return probe.unavailable()
     target, msg = _resolve_target(task)
     if msg:
         return msg

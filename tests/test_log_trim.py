@@ -11,6 +11,9 @@ import pytest
 import codec_heartbeat
 import codec_log_trim as lt
 import codec_supervisor
+from platform_twins import not_on_windows
+
+pytestmark = not_on_windows("launchd's logs; on Windows the supervisor caps its own (test_win_supervisor.py)")
 
 
 def _fixture_log(path, size=12_000_000):

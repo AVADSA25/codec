@@ -15,7 +15,11 @@ import subprocess
 import tempfile
 import time
 
+import codec_portable
+
 log = logging.getLogger("codec_sandbox")
+
+NOT_ON_WINDOWS = "Running this needs a sandbox that CODEC does not have on Windows yet."
 
 SANDBOX_PROFILE_PATH = os.path.expanduser("~/.codec/sandbox.sb")
 SKILL_OUTPUT_DIR = os.path.expanduser("~/.codec/skill_output")
@@ -211,6 +215,8 @@ def run_skill_sandboxed(
 
     Returns (success: bool, result_or_error: str).
     """
+    if codec_portable.WINDOWS:
+        return False, NOT_ON_WINDOWS
     if not os.path.exists(skill_path):
         return False, f"Skill not found: {skill_path}"
 

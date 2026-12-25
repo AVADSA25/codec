@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CODEC Smoke Test — catches import errors, NameErrors, and path mismatches.
 
-A script, not a pytest module (it prints and exits). install.sh --update and update.sh run it after a pull and
+A script, not a pytest module (it prints and exits). install.sh --update, update.sh and install.ps1 run it after a pull and
 roll back with `git reset --keep` when it exits 1 (docs/SAFE-UPDATE-DESIGN.md, P-027). Run it by hand after a
 change to codec.py, codec_core.py, codec_overlays.py, codec_watcher.py or codec_dashboard.py:
     python3.13 scripts/smoke.py
@@ -19,6 +19,8 @@ import sys
 # The checkout this script belongs to wins over anything else on the path.
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
+if sys.platform == "win32":
+    os.system("")  # without it an older console window prints the colour codes below as text
 
 PASSED = 0
 FAILED = 0
@@ -112,7 +114,8 @@ def _paths():
     CODEC_SRC = src("codec.py")
     draft = mod("codec_config").DRAFT_TASK_FILE
     watcher = mod("codec_watcher").TASK_FILE
-    check("Draft task file path matches", draft == watcher, f"codec_config={draft} vs watcher={watcher}")
+    check("Draft task file path matches", os.path.normpath(draft) == os.path.normpath(watcher),
+          f"codec_config={draft} vs watcher={watcher}")
     check("codec.py takes DRAFT_TASK_FILE from codec_config",
           "DRAFT_TASK_FILE" in CODEC_SRC and not re.search(r"^DRAFT_TASK_FILE\s*=", CODEC_SRC, re.M),
           "codec.py defines its own DRAFT_TASK_FILE")

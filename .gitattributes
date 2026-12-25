@@ -1,0 +1,4 @@
+# Git never changes a line ending here, on any computer. Git for Windows would otherwise turn every
+# file into CRLF at checkout, and the files whose exact bytes are hashed (skills/.manifest.json, the
+# static file stamps, the hash locks) would no longer match: every built-in skill would be refused.
+* -text

@@ -68,10 +68,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--label", required=True, help="job name for the heading")
     ap.add_argument("junit")
-    ap.add_argument("coverage")
+    ap.add_argument("coverage", nargs="?", help="leave out when the job measures no coverage")
     args = ap.parse_args(argv)
     text = "\n".join([f"### Tests: {args.label}", "",
-                      *coverage_lines(args.coverage), *junit_lines(args.junit), ""])
+                      *(coverage_lines(args.coverage) if args.coverage else []), *junit_lines(args.junit), ""])
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

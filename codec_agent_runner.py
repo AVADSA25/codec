@@ -31,6 +31,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlsplit
 
+import codec_portable
+import codec_winpaths
+
 log = logging.getLogger("codec_agent_runner")
 
 # ── Audit event constants (mirror codec_audit) ────────────────────────────────
@@ -109,7 +112,12 @@ def _emit_gate_blocked(action_path: str, reason: str, agent_id: str = "") -> Non
     try:
         from codec_audit import log_event
         try:
-            real = os.path.realpath(os.path.expanduser(action_path)) if action_path else ""
+            if codec_portable.WINDOWS:
+                from codec_agent_plan import windows_path_refused, windows_real
+                # a refused text is not looked up: a network path would sign in there
+                real = action_path if windows_path_refused(action_path) else windows_real(action_path)
+            else:
+                real = os.path.realpath(os.path.expanduser(action_path)) if action_path else ""
         except Exception:
             real = action_path or ""
         log_event(
@@ -150,6 +158,8 @@ def _path_allowed(action_path: str, grants: Any) -> tuple[bool, str]:
     """
     if not action_path:
         return False, "empty_path"
+    if codec_portable.WINDOWS:
+        return _windows_path_allowed(action_path, grants)
 
     # Reject .. anywhere in the path. expanduser is enough here — we don't
     # need realpath to detect the segment "..".
@@ -204,6 +214,43 @@ def _path_allowed(action_path: str, grants: Any) -> tuple[bool, str]:
             return True, ""
         # Under the root but doesn't match this glob — keep checking other grants.
 
+    return False, "not_under_grant"
+
+
+def _windows_path_allowed(action_path: str, grants: Any) -> tuple[bool, str]:
+    """_path_allowed on Windows: the same checks and the same meaning of a grant.
+    Both texts are judged before anything looks at the disk, and a grant whose
+    text is refused grants nothing. The resolved paths are compared exactly:
+    codec_winpaths.under ignores letter case, so it is only for refusing."""
+    from codec_agent_plan import windows_path_refused, windows_real
+    if ".." in re.split(r"[\\/]", action_path):
+        return False, "path_traversal"
+    if windows_path_refused(action_path):
+        return False, "unsafe_path"
+    try:
+        action_real = windows_real(action_path)
+    except (OSError, RuntimeError, ValueError):
+        return False, "realpath_failed"
+
+    for grant in grants:
+        if not grant or windows_path_refused(grant, glob=True):
+            continue
+        root, star, rest = grant.replace("\\", "/").partition("*")
+        root = root.rstrip("/")
+        if codec_winpaths.problem(root):
+            continue  # a bare glob, or "D:": the folder that drive was last used in
+        try:
+            root_real = windows_real(root)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if action_real != root_real and not action_real.startswith(root_real + "\\"):
+            continue
+        inside = action_real[len(root_real) + 1:].replace("\\", "/")
+        glob = star + rest
+        if not glob or (not inside and glob in ("**", "*/**")):
+            return True, ""
+        if inside and fnmatch.fnmatchcase(inside.lower(), glob.lower()):
+            return True, ""
     return False, "not_under_grant"
 
 
@@ -502,6 +549,30 @@ Rules:
 """
 
 
+def _next_action_system_prompt() -> str:
+    """_NEXT_ACTION_SYSTEM_PROMPT, with what it says about paths and file_search true for Windows there."""
+    if not codec_portable.WINDOWS:
+        return _NEXT_ACTION_SYSTEM_PROMPT
+    text = _NEXT_ACTION_SYSTEM_PROMPT
+    for mac, windows in (
+        ("uses macOS Spotlight (mdfind). It opens a Terminal window, searches by\n"
+         "      FILE NAME across the whole Mac, and returns AT MOST 5 results.",
+         "searches by FILE NAME in the user's Documents, Desktop, Downloads and\n"
+         "      Projects folders, and returns only the first matches."),
+        ("write path against write_paths.\n",
+         "write path against write_paths.\n"
+         "- This computer runs Windows. Write every path with forward slashes, starting with ~/ or a\n"
+         "  drive letter: ~/Documents/x.md or C:/Users/name/x.md.\n"
+         "- Files can be written only in Documents, Desktop, Downloads, Projects, ~/codec-workspace and the\n"
+         "  project folder, and never as scripts or programs (.js, .bat, .ps1 and the like): put JavaScript\n"
+         "  inside the HTML file.\n"),
+        ("'/path/to/one/file.md'", "'~/path/to/one/file.md'"),
+        ("'/p' content", "'~/Documents/p.md' content"),
+    ):
+        text = text.replace(mac, windows)
+    return text
+
+
 def _qwen_chat(user_prompt: str, system_prompt: str = "",
                max_tokens: int = 2000) -> str:
     """Local Qwen-3.6 OpenAI-compatible call. Same shape as
@@ -554,7 +625,11 @@ def _extract_file_list(h_list: List[Dict[str, Any]]) -> list:
         result = entry.get("result", "")
         if isinstance(result, str) and "Files (" in result:
             # file_ops list output format: "Files (N):\n/path1\n/path2\n..."
-            paths = re.findall(r"(/[\w./_-]+\.[\w]+)", result)
+            if codec_portable.WINDOWS:  # C:\Users\me\My Files\a.md, one to a line
+                paths = [p.replace("\\", "/")
+                         for p in re.findall(r"(?m)^(?:[A-Za-z]:)?[\\/].*\.\w+$", result)]
+            else:
+                paths = re.findall(r"(/[\w./_-]+\.[\w]+)", result)
             if paths:
                 return paths
     return []
@@ -567,9 +642,12 @@ def _already_read(h_list: List[Dict[str, Any]]) -> set:
         result = entry.get("result", "")
         if isinstance(result, str):
             # file_ops read output: "File: /path ..."
-            m = re.match(r"File: (/[^\s(]+)", result)
+            if codec_portable.WINDOWS:
+                m = re.match(r"File: ((?:[A-Za-z]:)?[\\/].*?)(?: \([\d,]+ bytes\)|$)", result, re.M)
+            else:
+                m = re.match(r"File: (/[^\s(]+)", result)
             if m:
-                seen.add(m.group(1))
+                seen.add(m.group(1).replace("\\", "/") if codec_portable.WINDOWS else m.group(1))
     return seen
 
 
@@ -690,7 +768,7 @@ def _qwen_next_action(plan_dict: Dict[str, Any], checkpoint: Dict[str, Any],
     failure) → parse → build Action. Raises QwenUnavailableError or ValueError on
     bad JSON shape."""
     user_prompt = _build_action_prompt(plan_dict, checkpoint, history, max_history)
-    raw = _qwen_chat(user_prompt, _NEXT_ACTION_SYSTEM_PROMPT, max_tokens=4000).strip()
+    raw = _qwen_chat(user_prompt, _next_action_system_prompt(), max_tokens=4000).strip()
     d = _parse_action_json(raw)
     if d is None:
         # One retry with a shorter, sharper prompt.
@@ -709,7 +787,7 @@ def _qwen_next_action(plan_dict: Dict[str, Any], checkpoint: Dict[str, Any],
             "Return {\"kind\": \"checkpoint_done\"} if expected_output is satisfied, "
             "else the next skill call JSON."
         )
-        raw2 = _qwen_chat(retry_prompt, _NEXT_ACTION_SYSTEM_PROMPT).strip()
+        raw2 = _qwen_chat(retry_prompt, _next_action_system_prompt()).strip()
         d = _parse_action_json(raw2)
     if d is None:
         raise ValueError(f"qwen returned non-JSON next-action: raw={raw[:200]!r}")

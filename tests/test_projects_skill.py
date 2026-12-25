@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import codec_config
+import codec_winpaths
 import codec_write_policy
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -19,6 +20,13 @@ def _load(name):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture(autouse=True)
+def tmp_is_open(monkeypatch):
+    """tmp_path lies in AppData on Windows, which is closed to an AI (tests/test_win_write_guards.py checks that). Here
+    another rule is the subject, so it is opened."""
+    monkeypatch.setattr(codec_winpaths, "blocked_roots", lambda: [])
 
 
 @pytest.fixture

@@ -15,6 +15,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import codec_voice
+from platform_twins import not_on_windows
 from routes import qchat
 
 REPO = Path(__file__).resolve().parent.parent
@@ -153,6 +154,7 @@ def test_a_reconnect_does_not_write_a_line_twice(db, monkeypatch):
     assert p.session_id not in codec_voice.VoicePipeline._chat_progress, "hung up: the count is dropped"
 
 
+@not_on_windows("no voice calls there yet; tests/test_win_words.py has the twin")
 def test_the_route_passes_the_chat_id_and_the_page_sends_no_chat_text(monkeypatch):
     from routes import websocket as wsmod
     seen = []

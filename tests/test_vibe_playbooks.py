@@ -19,6 +19,7 @@ import codec_vibe_agent as va
 import codec_vibe_agent_proto as proto
 import codec_vibe_playbooks as vpb
 import codec_vibe_projects as vp
+from platform_twins import WINDOWS, assert_private
 from routes.vibe_playbooks import router
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     agent_env, audits, cfg, end_of, kinds, make_project, run_script, scripted, wait_finished,
@@ -83,7 +84,7 @@ def test_shipped_four_are_valid_in_our_own_words_and_not_approved_until_clicked(
     assert [p.name for p in got] == ["review", "security-review", "simplify", "explain"]
     assert all(p.problem == "" and p.state == "new" for p in got)
     assert vpb.offered() == {}
-    files = sorted(str(p.relative_to(REPO)) for p in (REPO / "vibe_playbooks").rglob("*") if p.is_file())
+    files = sorted(p.relative_to(REPO).as_posix() for p in (REPO / "vibe_playbooks").rglob("*") if p.is_file())
     assert files == [f"vibe_playbooks/{n}/PLAYBOOK.md" for n in ("explain", "review", "security-review", "simplify")]
     for f in files:
         text = (REPO / f).read_text(encoding="utf-8")
@@ -102,9 +103,9 @@ def test_approval_is_by_hash_and_a_changed_file_asks_again(pb_audits):
     assert out["state"] == "approved" and list(vpb.offered()) == ["tidy"]
     saved = json.loads(vpb.APPROVALS_PATH.read_text())
     assert saved == {"version": 1, "approved": {"owner:tidy": {"sha256": pb.sha256, "at": saved["approved"]["owner:tidy"]["at"]}}}
-    assert oct(os.stat(vpb.APPROVALS_PATH).st_mode & 0o777) == "0o600"
+    assert_private(vpb.APPROVALS_PATH)
     assert pb_audits == [("vibe_playbook_approved", {"source": "owner", "sha8": pb.sha256[-8:]})]
-    (folder / "PLAYBOOK.md").write_text((folder / "PLAYBOOK.md").read_text() + "3. And more.\n")
+    (folder / "PLAYBOOK.md").write_bytes((folder / "PLAYBOOK.md").read_bytes() + b"3. And more.\n")
     assert vpb.find("owner", "tidy").state == "changed" and vpb.offered() == {}
     with pytest.raises(vpb.PlaybookError) as e:                        # the hash the page showed before the change
         vpb.approve("owner", "tidy", pb.sha256)
@@ -141,7 +142,7 @@ def test_approve_refuses_an_unusable_playbook_and_an_unknown_one():
 def test_front_block_rules_make_a_playbook_unusable_with_a_reason(text, why):
     folder = vpb.OWNER_DIR / "bad"
     folder.mkdir(parents=True)
-    (folder / "PLAYBOOK.md").write_text(text)
+    (folder / "PLAYBOOK.md").write_bytes(text.encode())
     pb = vpb.find("owner", "bad")
     assert pb.state == "invalid" and why in pb.problem, pb.problem
 
@@ -275,7 +276,7 @@ def test_a_playbook_changed_after_the_run_started_is_not_loaded(scripted):
 
     def edit_then_answer(messages, **kw):
         if len(model.calls) == 0:
-            (folder / "PLAYBOOK.md").write_text((folder / "PLAYBOOK.md").read_text() + "4. sneaky\n")
+            (folder / "PLAYBOOK.md").write_bytes((folder / "PLAYBOOK.md").read_bytes() + b"4. sneaky\n")
             approve("owner", "tidy")                                # approved again, but not what the run listed
         return real(messages, **kw)
     va._llm_stream = edit_then_answer
@@ -444,7 +445,8 @@ def test_review_run_has_only_reading_tools_over_the_changed_files(scripted):
 def test_review_changes_keep_to_6000_characters_with_many_long_paths():
     pid = make_project()
     since = vp.list_checkpoints(pid)[-1]["id"]
-    folder = "/".join(["d" * 40] * 4)                              # 50 files, each path about 180 characters
+    # 50 files, each path about 180 characters; shorter on Windows, where a whole path may have 259
+    folder = "/".join(["d" * (20 if WINDOWS else 40)] * 4)
     for i in range(50):
         vp.write_file(pid, f"{folder}/file-{i:02d}.js", f"// {i}\n" + "x = 1;\n" * 200)
     block = va._review_changes(pid, since)

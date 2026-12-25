@@ -9,9 +9,18 @@ from pathlib import Path
 
 import pytest
 
+import codec_winpaths
 import codec_write_policy
+from platform_twins import not_on_windows
 
 _REPO = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def tmp_is_open(monkeypatch):
+    """tmp_path lies in AppData on Windows, which is closed to an AI (tests/test_win_write_guards.py checks that). Here
+    another rule is the subject, so it is opened."""
+    monkeypatch.setattr(codec_winpaths, "blocked_roots", lambda: [])
 
 
 def _file_write_skill():
@@ -58,7 +67,7 @@ ALLOWED = [
     "~/Downloads/table.csv",
     "~/Projects/demo/app.py",
     "~/codec-workspace/report.md",
-    "/tmp/codec-note.txt",
+    pytest.param("/tmp/codec-note.txt", marks=not_on_windows("no /tmp there: tests/test_win_write_guards.py refuses it")),
 ]
 
 
@@ -76,6 +85,7 @@ def test_allowed(which, path):
     assert ok is True, reason
 
 
+@not_on_windows("a sentence of its own there, checked in tests/test_win_write_guards.py")
 def test_refusal_names_the_allowed_folders():
     ok, reason = codec_write_policy.check_write(os.path.expanduser("~/.gitconfig"))
     assert not ok and "Documents, Desktop, Downloads, Projects, codec-workspace and /tmp" in reason
@@ -95,7 +105,7 @@ def test_crew_file_write_refused(path, monkeypatch):
     assert out.startswith("Error:")
 
 
-def test_crew_file_write_allowed_in_root(tmp_path, monkeypatch):
+def test_crew_file_write_allowed_in_root(tmp_path, monkeypatch, tmp_is_open):
     import codec_agents
     monkeypatch.setattr(codec_write_policy, "ALLOWED_ROOTS", [str(tmp_path)])
     target = tmp_path / "out" / "note.md"
@@ -104,7 +114,7 @@ def test_crew_file_write_allowed_in_root(tmp_path, monkeypatch):
     assert target.read_text() == "hello"
 
 
-def test_symlink_out_of_allowed_root_refused(tmp_path, monkeypatch):
+def test_symlink_out_of_allowed_root_refused(tmp_path, monkeypatch, tmp_is_open):
     allowed = tmp_path / "docs"
     outside = tmp_path / "outside"
     allowed.mkdir()
@@ -115,7 +125,7 @@ def test_symlink_out_of_allowed_root_refused(tmp_path, monkeypatch):
     assert ok is False
 
 
-def test_the_folder_codec_runs_from_is_refused_whatever_the_settings_say(tmp_path, monkeypatch):
+def test_the_folder_codec_runs_from_is_refused_whatever_the_settings_say(tmp_path, monkeypatch, tmp_is_open):
     """A CODEC folder inside Documents, with no `projects` setting or one that lists it as an output folder."""
     own = tmp_path / "Documents" / "codec"
     own.mkdir(parents=True)

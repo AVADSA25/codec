@@ -42,6 +42,7 @@ from codec_oauth_provider import PersistentOAuthProvider
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 
 from codec_mcp import build_mcp  # side-effect-free factory
+import codec_portable
 import uvicorn
 
 log = logging.getLogger("codec_mcp_http")
@@ -113,13 +114,13 @@ def _oauth_state_status(provider=None, state_file: str = _OAUTH_STATE_FILE) -> t
     clients in memory, OAuth still works, so that also counts.
 
     Returns (status, store): status is "ok" / "corrupt" / "missing"; store is
-    "keychain" / "fallback" / "legacy_file" / "memory" / "none".
+    "keychain" / "dpapi" / "fallback" / "legacy_file" / "memory" / "none".
     """
     blob, store = None, "none"
     try:
         import codec_keychain
         blob = codec_keychain.get_oauth_state()
-        store = "keychain" if codec_keychain.is_keychain_available() else "fallback"
+        store = codec_keychain.store_name()
     except Exception:
         blob = None
     corrupt = False
@@ -208,7 +209,7 @@ def main():
 
     # ---------- /health — deep check ----------
     import httpx
-    from codec_config import KOKORO_URL, QWEN_BASE_URL, DB_PATH
+    from codec_config import KOKORO_URL, DB_PATH
 
     async def _health(_req):
         checks = {}
@@ -230,14 +231,18 @@ def main():
         checks["oauth_state_store"] = oauth_store
 
         # Kokoro TTS
-        try:
-            async with httpx.AsyncClient(timeout=2.0) as c:
-                r = await c.get(KOKORO_URL.replace("/v1/audio/speech", "/health"))
-                checks["kokoro_tts"] = "ok" if r.status_code < 500 else f"http_{r.status_code}"
-        except Exception:
-            checks["kokoro_tts"] = "unreachable"
+        if codec_portable.WINDOWS:  # no speech server there: do not wait for one
+            checks["kokoro_tts"] = "not on Windows"
+        else:
+            try:
+                async with httpx.AsyncClient(timeout=2.0) as c:
+                    r = await c.get(KOKORO_URL.replace("/v1/audio/speech", "/health"))
+                    checks["kokoro_tts"] = "ok" if r.status_code < 500 else f"http_{r.status_code}"
+            except Exception:
+                checks["kokoro_tts"] = "unreachable"
 
         # Qwen LLM
+        from codec_config import QWEN_BASE_URL  # here: on Windows it changes while CODEC runs
         try:
             async with httpx.AsyncClient(timeout=2.0) as c:
                 r = await c.get(QWEN_BASE_URL.replace("/v1", "/health"))

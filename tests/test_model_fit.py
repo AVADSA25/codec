@@ -56,6 +56,7 @@ def mac(tmp_path, monkeypatch):
     def no_hub(*_a, **_k):
         raise AssertionError("the catalog must rank without the Hub")
 
+    monkeypatch.setattr("codec_cookbook.probe.unavailable", lambda: "")  # the Cookbook itself, on Windows too
     monkeypatch.setattr(fit, "load_config", no_hub)
     monkeypatch.setattr(fit, "weight_gb_from_hub", no_hub)
     monkeypatch.setattr(offer, "_active_model", lambda: state["active"])

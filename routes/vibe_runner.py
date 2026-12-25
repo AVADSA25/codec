@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 
 import codec_vibe_projects as vp
 import codec_vibe_runner as vr
+import codec_words
 
 router = APIRouter()
 
@@ -22,7 +23,7 @@ async def _local(request: Request, fn, *args):
         return JSONResponse({"error": "Vibe projects are switched off"}, status_code=404)
     from routes._shared import _is_remote_request
     if _is_remote_request(request):
-        return JSONResponse({"error": "Running a project works only on this Mac."}, status_code=403)
+        return JSONResponse({"error": codec_words.here("Running a project works only on this Mac.")}, status_code=403)
     try:
         return await asyncio.to_thread(fn, *args)
     except vp.VibeError as e:

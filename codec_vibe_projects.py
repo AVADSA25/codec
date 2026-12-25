@@ -27,6 +27,7 @@ module only see VibeError (status + message) for anything the user can fix.
 from __future__ import annotations
 
 import difflib
+import functools
 import hashlib
 import json
 import os
@@ -41,7 +42,9 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
+import codec_portable
 import codec_vibe_attach as va
+import codec_winpaths
 
 META_DIR = ".vibe"
 MAX_FILE_BYTES = 1_048_576          # 1 MB per file
@@ -61,6 +64,13 @@ _AGENT_BLOCKED_SEGMENTS = {".vscode", ".idea", ".husky", ".devcontainer", ".gith
 # The owner's project notes files at the project root: the agent reads them, never changes them (P-046,
 # docs/VIBE-AGENT-NOTES-DESIGN.md). Matched case-insensitively; the owner's own edits are unchanged.
 _AGENT_NOTES_FILES = {"agents.md", "claude.md"}
+# On Windows the desktop runs these, or follows them to another computer, when such a file is opened and for some when
+# its folder is only shown; a program's id in braces picks the program that opens the name. The AI writes none of them
+# but .js, which web projects are made of, and PowerShell files, which a double click only shows.
+_WINDOWS_ACTS_ON = codec_winpaths.RUNS_WHEN_OPENED + (
+    ".searchconnector-ms", ".appcontent-ms", ".osdx", ".wsb", ".vsto", ".slk", ".iqy", ".oqy", ".rqy", ".dqy")
+_WINDOWS_SCRIPTS = (".js", ".ps1", ".psm1", ".psd1")
+_PROGRAM_ID = re.compile(r"\.\{[0-9a-f-]{36}\}")
 # Folders a scan skips (listing, checkpoints).
 _SCAN_IGNORED_DIRS = {META_DIR, ".git", "node_modules", "__pycache__", ".venv", "venv", ".next", ".cache",
                       ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox",      # what test runs leave behind
@@ -268,14 +278,29 @@ def safe_rel_for(pid: str, rel: str) -> str:
     return _attached_rel(rel) if is_attached(pid) else safe_rel(rel)
 
 
+def _windows_problem(rel: str) -> str:
+    """Why Windows would open something else than this relative path says (GIT~1, .git::$INDEX_ALLOCATION, "x.html.",
+    C:/x, CON), or "". Always "" on the Mac."""
+    if not codec_portable.WINDOWS:
+        return ""
+    if any("\ud800" <= c <= "\udfff" for c in rel):     # half a character: the disk takes it, the history cannot
+        return "Bad file path"
+    return codec_winpaths.problem("./" + rel)           # ./ so that no colon passes as a drive
+
+
 def _check_rel(rel: str, max_len: int, max_depth: int) -> str:
     if not isinstance(rel, str) or not rel.strip() or len(rel) > max_len:
         raise VibeError(400, "Bad file path")
+    if codec_portable.WINDOWS and "\\" in rel:
+        raise VibeError(400, "Write the path with / between the names, like src/app.js")
     if "\x00" in rel or "\\" in rel or rel.startswith(("/", "~")) or any(ord(c) < 32 for c in rel):
         raise VibeError(400, "Bad file path")
     norm = posixpath.normpath(rel.strip())
     if norm in (".", "") or norm == ".." or norm.startswith("../") or norm.startswith("/"):
         raise VibeError(400, "The path leaves the project")
+    why = _windows_problem(norm)
+    if why:
+        raise VibeError(400, why)
     parts = norm.split("/")
     if len(parts) > max_depth:
         raise VibeError(400, "The path is too deep")
@@ -297,12 +322,15 @@ def _no_symlinks(pdir: Path, rel: str, *, include_last: bool) -> None:
     for i, seg in enumerate(parts):
         cur = cur / seg
         last = i == len(parts) - 1
-        if (not last or include_last) and os.path.islink(cur):
+        if (not last or include_last) and codec_portable.is_link(cur):
             raise VibeError(400, "Links are not allowed inside a project")
     real_p = os.path.realpath(pdir)
     real_t = os.path.realpath(pdir / rel)
     if real_t != real_p and not real_t.startswith(real_p + os.sep):
         raise VibeError(400, "The path leaves the project")
+    if (codec_portable.WINDOWS and include_last
+            and codec_winpaths.fold(os.path.relpath(real_t, real_p)) != codec_winpaths.fold(rel)):
+        raise VibeError(400, "That name stands for another file on Windows. Use the file's full name")
 
 
 def _ignored_name(name: str) -> bool:
@@ -318,7 +346,7 @@ def _walk(pdir: Path):
     base = str(pdir)
     for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
         dirnames[:] = [d for d in dirnames
-                       if d.lower() not in _SCAN_IGNORED_DIRS and not os.path.islink(os.path.join(dirpath, d))]
+                       if d.lower() not in _SCAN_IGNORED_DIRS and not codec_portable.is_link(os.path.join(dirpath, d))]
         for name in filenames:
             full = os.path.join(dirpath, name)
             if _ignored_name(name) or os.path.islink(full):
@@ -329,7 +357,10 @@ def _walk(pdir: Path):
                 continue
             if size > MAX_FILE_BYTES:
                 continue
-            yield os.path.relpath(full, base).replace(os.sep, "/"), full, size
+            rel = os.path.relpath(full, base).replace(os.sep, "/")
+            if _windows_problem(rel):       # a restore could never write it back
+                continue
+            yield rel, full, size
 
 
 def _count_files(pdir: Path) -> int:
@@ -371,7 +402,7 @@ def _walk_attached(fdir: Path) -> _Tree:
     base = str(fdir)
     for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames
-                             if d.lower() not in _SCAN_IGNORED_DIRS and not os.path.islink(os.path.join(dirpath, d)))
+                             if d.lower() not in _SCAN_IGNORED_DIRS and not codec_portable.is_link(os.path.join(dirpath, d)))
         for name in sorted(filenames):
             if _ignored_name(name) or name.lower() == ".git" or looks_secret(name):
                 continue
@@ -421,14 +452,44 @@ def _room(ctx: _Ctx, rel: str, size: int, tree: _Tree | None = None) -> _Tree:
 
 
 def _read_nofollow(path) -> bytes:
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    fd = codec_portable.open_nofollow(path, os.O_RDONLY | codec_portable.NONBLOCK)
     with os.fdopen(fd, "rb") as f:
         return f.read(MAX_FILE_BYTES + 1)
 
 
-def _stat_key(st: os.stat_result) -> list:
+def _stat_key(st: os.stat_result, path) -> list:
     # ctime is in the key because a command can set mtime back (touch -r) but not ctime
-    return [st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino]
+    return [st.st_size, st.st_mtime_ns, _changed_at(path) if codec_portable.WINDOWS else st.st_ctime_ns, st.st_ino]
+
+
+@functools.lru_cache(maxsize=1)
+def _kernel32():
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32")
+    k.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                              wintypes.DWORD, wintypes.HANDLE]
+    k.CreateFileW.restype = wintypes.HANDLE
+    k.GetFileInformationByHandleEx.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    return k
+
+
+def _changed_at(path) -> int:
+    """When anything about a file last changed on Windows: what st_ctime says on the Mac. There st_ctime is the time
+    the file was made. 0 when the disk does not keep it."""
+    import ctypes
+    from ctypes import wintypes
+    k = _kernel32()
+    # opened for its attributes only, shared with everybody, the link itself when it is one
+    handle = k.CreateFileW(str(path), 0x80, 7, None, 3, 0x02200000, None)
+    if handle in (None, wintypes.HANDLE(-1).value):
+        return 0
+    try:
+        times = (ctypes.c_longlong * 5)()       # FILE_BASIC_INFO: made, read, written, changed, attributes
+        return times[3] if k.GetFileInformationByHandleEx(handle, 0, times, ctypes.sizeof(times)) else 0
+    finally:
+        k.CloseHandle(handle)
 
 
 def _load_stat_cache(rdir: Path) -> dict:
@@ -449,7 +510,7 @@ def _scan_attached(rdir: Path, fdir: Path, tree: _Tree | None = None) -> dict[st
     fresh: dict[str, list] = {}
     out: dict[str, tuple[int, str]] = {}
     for rel, st in tree.files:
-        key = _stat_key(st)
+        key = _stat_key(st, fdir / rel)
         ent = cache.get(rel)
         if (isinstance(ent, list) and len(ent) == 5 and ent[:4] == key and isinstance(ent[4], str)
                 and _SHA_RE.match(ent[4])):
@@ -457,19 +518,20 @@ def _scan_attached(rdir: Path, fdir: Path, tree: _Tree | None = None) -> dict[st
             fresh[rel] = ent
             continue
         try:
-            fd = os.open(fdir / rel, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+            fd = codec_portable.open_nofollow(fdir / rel, os.O_RDONLY | codec_portable.NONBLOCK)
         except OSError:
             continue
         with os.fdopen(fd, "rb") as f:
             fst = os.fstat(f.fileno())      # before the read: a write during it changes ctime, so the next scan reads again
             if not stat.S_ISREG(fst.st_mode):
                 continue
+            key = _stat_key(fst, fdir / rel)
             data = f.read(MAX_FILE_BYTES + 1)
         if len(data) > MAX_FILE_BYTES:
             continue
         sha = hashlib.sha256(data).hexdigest()
         out[rel] = (len(data), sha)
-        fresh[rel] = _stat_key(fst) + [sha]
+        fresh[rel] = key + [sha]
     if fresh != cache:
         _write_json_atomic(rdir / META_DIR / STAT_CACHE, fresh)
     return out
@@ -574,7 +636,7 @@ def _load_checkpoints(pdir: Path) -> list[dict]:
 
 def _append_checkpoint(pdir: Path, rec: dict) -> None:
     line = json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"
-    with open(_cp_path(pdir), "a", encoding="utf-8") as f:
+    with open(_cp_path(pdir), "a", encoding="utf-8", newline="\n") as f:
         size = os.fstat(f.fileno()).st_size
         f.write(line)
         f.flush()
@@ -886,6 +948,18 @@ def _trash_dest(pid: str) -> Path:
     return dest
 
 
+def _move(src: Path, dest: Path) -> None:
+    if codec_portable.WINDOWS:
+        try:
+            os.replace(src, dest)
+            return
+        except PermissionError:     # shutil.move would copy the folder and then delete only half of it
+            raise VibeError(409, "Another program has a file or folder of this project open. Close it and try again") from None
+        except OSError:             # the trash is on another drive
+            pass
+    shutil.move(str(src), str(dest))
+
+
 def trash_project(pid: str) -> dict:
     """A created project's folder goes to the trash. An attached one is detached: only its record moves (R-18)."""
     pdir = record_dir(pid)
@@ -894,7 +968,7 @@ def trash_project(pid: str) -> dict:
     with _lock(pid):
         _refuse_during_agent_run(pid)
         dest = _trash_dest(pid)
-        shutil.move(str(pdir), str(dest))
+        _move(pdir, dest)
     _audit("vibe_project_trash", "Vibe project moved to the trash", {"project": pid})
     return {"ok": True, "trash": str(dest)}
 
@@ -983,7 +1057,7 @@ def detach_project(pid: str) -> dict:
         except OSError:
             runs = 0
         dest = _trash_dest(pid)
-        shutil.move(str(rdir), str(dest))
+        _move(rdir, dest)
     _audit("vibe_project_detach", "Vibe detached a folder", {"project": pid, "checkpoints": checkpoints, "runs": runs})
     return {"ok": True, "detached": True, "trash": str(dest)}
 
@@ -1013,6 +1087,10 @@ def _attached_info(pid: str, rdir: Path) -> dict:
 
 # ── files ────────────────────────────────────────────────────────────────
 
+def _in_use(target: Path) -> VibeError:
+    return VibeError(409, f"Another program has {target.name} open, or it is read-only. Close it and try again")
+
+
 def _check_content(content) -> bytes:
     if not isinstance(content, str):
         raise VibeError(400, "File content must be text")
@@ -1033,6 +1111,8 @@ def _write_bytes_locked(pdir: Path, rel: str, data: bytes, *, attached: bool = F
         raise VibeError(400, "That path is a folder")
     if not attached and not target.exists() and _count_files(pdir) >= MAX_FILES:
         raise VibeError(413, f"A project can hold at most {MAX_FILES} files")
+    if codec_portable.WINDOWS and (len(str(target.parent)) > 247 or len(str(target) + _TMP_SUFFIX) > 259):
+        raise VibeError(400, "That path is too long for Windows. Use shorter names")
     keep_mode = None
     if attached:
         try:
@@ -1045,15 +1125,19 @@ def _write_bytes_locked(pdir: Path, rel: str, data: bytes, *, attached: bool = F
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _no_symlinks(pdir, rel, include_last=True)
     tmp = target.with_name(target.name + _TMP_SUFFIX)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    fd = codec_portable.open_nofollow(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-            if keep_mode is not None:
+            if keep_mode is not None and not codec_portable.WINDOWS:    # a file has no mode there
                 os.fchmod(f.fileno(), keep_mode)
         os.replace(tmp, target)
+    except PermissionError:
+        if codec_portable.WINDOWS:      # it cannot replace a file that is open elsewhere, or read-only
+            raise _in_use(target)
+        raise
     finally:
         try:
             os.unlink(tmp)
@@ -1140,6 +1224,14 @@ def read_file(pid: str, rel: str) -> dict:
         return {"path": rel, "size": size, "binary": True}
 
 
+def _not_for_the_desktop(rel: str, who: str) -> None:
+    low = rel.lower()
+    if codec_portable.WINDOWS and (_PROGRAM_ID.search(low) or (
+            low.endswith(_WINDOWS_ACTS_ON) and not low.endswith(_WINDOWS_SCRIPTS))):
+        raise VibeError(400, f"{who} may not change '{rel}': Windows runs this type of file, or what it points to, when it "
+                             "is opened. The owner can edit it in the editor.")
+
+
 def _prepare_blocks(blocks, existing: set[str], *, attached: bool = False) -> list[tuple[str, str]]:
     """Validate every block before anything is written. Later blocks win over earlier ones for the same path.
     attached: chat apply in an attached folder also refuses what the agent may not change (R-15)."""
@@ -1189,6 +1281,8 @@ def apply_blocks(pid: str, blocks: list[dict], label: str = "AI change") -> dict
         prepared = _prepare_blocks(blocks, existing)
         if not prepared:
             raise VibeError(400, "No files to apply")
+        for rel, _c in prepared:
+            _not_for_the_desktop(rel, "The AI")
         before = _snapshot_locked(pid, pdir, "Before: " + str(label or "")[:180], "before")
         parent_rec = before or _last_checkpoint(pdir)
         old_state: dict[str, bytes | None] = {}
@@ -1316,10 +1410,13 @@ def _restore_locked(pid: str, pdir: Path, target: dict, label: str, extra: dict,
         if rel in current and current[rel][1] == sha:
             continue
         _write_bytes_locked(pdir, rel, _blob(pdir, sha))
+    if codec_portable.WINDOWS:      # Readme.md is README.md there: deleting it would take what was just written
+        kept = {codec_winpaths.fold(rel) for rel in files}
+        current = {rel: v for rel, v in current.items() if codec_winpaths.fold(rel) not in kept}
     for rel in current:
         if rel not in files:
             try:
-                (pdir / rel).unlink()
+                _delete(pdir / rel)
             except OSError:
                 pass
             _prune_empty_dirs(pdir, (pdir / rel).parent)
@@ -1377,16 +1474,17 @@ def _restore_attached_locked(ctx: _Ctx, target: dict, label: str, extra: dict, *
         total += new_size - sizes.get(rel, 0)
     if count > va.MAX_FILES or total > va.MAX_BYTES:
         raise VibeError(413, "That version would take the folder past its limits" + _READ_ONLY)
+    kept = {codec_winpaths.fold(rel) for rel in files} if codec_portable.WINDOWS else ()    # as in _restore_locked
     for rel in paths:
         want, have = files.get(rel), current.get(rel)
-        if want == (have[1] if have else None):
+        if want == (have[1] if have else None) or (want is None and kept and codec_winpaths.fold(rel) in kept):
             continue
         if want is None:
             _no_symlinks(fdir, rel, include_last=False)
             try:
                 st = os.lstat(fdir / rel)
                 if stat.S_ISREG(st.st_mode):
-                    os.unlink(fdir / rel)
+                    _delete(fdir / rel)
             except OSError:
                 pass
         else:
@@ -1631,7 +1729,7 @@ def fork_project(pid: str, cid: str) -> dict:
                 if hashlib.sha256(data).hexdigest() != sha:
                     raise VibeError(500, "A stored file version is damaged")
                 _store_blob(dest, sha, data)
-            with open(_cp_path(dest), "w", encoding="utf-8") as f:
+            with open(_cp_path(dest), "w", encoding="utf-8", newline="\n") as f:
                 for c, files in zip(history, maps):     # the copy is a created project: the map in each line
                     f.write(json.dumps(_with_files(c, files), ensure_ascii=False, separators=(",", ":")) + "\n")
             with _lock(new):
@@ -1677,13 +1775,14 @@ def unversioned(pid: str) -> dict:
         keep = []
         for d in dirnames:
             full, low = os.path.join(dirpath, d), d.lower()
-            if os.path.islink(full):
+            if codec_portable.is_link(full):
                 links += 1
             elif low in (META_DIR, ".git"):
                 pass
             elif low in _SCAN_IGNORED_DIRS:
                 n = 0
-                for _dp, _dn, fn in os.walk(full, followlinks=False):
+                for dp, dn, fn in os.walk(full, followlinks=False):
+                    dn[:] = [x for x in dn if not codec_portable.is_link(os.path.join(dp, x))]
                     n += len(fn)
                     seen += len(fn) + 1
                     if seen > UNVERSIONED_WALK_CAP:
@@ -1719,13 +1818,14 @@ def _unversioned_attached(ctx: _Ctx) -> dict:
         keep = []
         for d in dirnames:
             full, low = os.path.join(dirpath, d), d.lower()
-            if os.path.islink(full):
+            if codec_portable.is_link(full):
                 links += 1
             elif low in (META_DIR, ".git"):
                 pass
             elif low in _SCAN_IGNORED_DIRS:
                 n = 0
-                for _dp, _dn, fn in os.walk(full, followlinks=False):
+                for dp, dn, fn in os.walk(full, followlinks=False):
+                    dn[:] = [x for x in dn if not codec_portable.is_link(os.path.join(dp, x))]
                     n += len(fn)
                     seen += len(fn) + 1
                     if seen > UNVERSIONED_WALK_CAP:
@@ -1936,6 +2036,7 @@ def _agent_rel(rel: str, *, attached: bool = False, who: str = "The agent") -> s
     if rel.casefold() in _AGENT_NOTES_FILES:
         raise VibeError(400, f"'{rel}' is the owner's project notes file: {who.lower()} reads it but may not change "
                              "it. Say in your report what should change in it.")
+    _not_for_the_desktop(rel, who)
     return rel
 
 
@@ -1973,6 +2074,19 @@ def agent_write(pid: str, rel: str, content: str) -> dict:
     return {"path": rel, "size": size, "created": not existed}
 
 
+def _delete(target: Path) -> None:
+    end = time.monotonic() + 1
+    while True:
+        try:
+            return target.unlink()
+        except PermissionError:
+            if not codec_portable.WINDOWS:
+                raise
+            if time.monotonic() >= end:
+                raise _in_use(target) from None
+            time.sleep(0.02)        # the preview or a virus scanner may be reading it, which takes a moment
+
+
 def agent_delete(pid: str, rel: str) -> dict:
     ctx = _ctx(pid)
     if ctx.attached:
@@ -1989,7 +2103,7 @@ def agent_delete(pid: str, rel: str) -> dict:
                 raise VibeError(404, "No such file") from None
             if not stat.S_ISREG(st.st_mode):
                 raise VibeError(404, "No such file")
-            target.unlink()         # empty folders are left in an attached folder
+            _delete(target)         # empty folders are left in an attached folder
         return {"path": rel}
     pdir = project_dir(pid)
     rel = _agent_rel(rel)
@@ -1999,7 +2113,7 @@ def agent_delete(pid: str, rel: str) -> dict:
         target = pdir / rel
         if not target.is_file():
             raise VibeError(404, "No such file")
-        target.unlink()
+        _delete(target)
         _prune_empty_dirs(pdir, target.parent)
     return {"path": rel}
 

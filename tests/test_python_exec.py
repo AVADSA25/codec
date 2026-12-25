@@ -24,12 +24,16 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "skills"))
 
 import python_exec  # noqa: E402
+from platform_twins import not_on_windows, windows_only
 from route_table import route_methods
+
+needs_run = not_on_windows("python_exec: off until stage 3")
 
 
 # ── AST-validation tests (no sandbox subprocess needed) ──────────────────────
 
 
+@needs_run
 def test_python_exec_blocks_dunder_import():
     """`__import__('os').system(...)` must be refused at the AST gate."""
     result = python_exec.run(
@@ -38,18 +42,21 @@ def test_python_exec_blocks_dunder_import():
     assert "Blocked for safety" in result, result
 
 
+@needs_run
 def test_python_exec_blocks_eval():
     """`eval(...)` is in DANGEROUS_CALLS — refused at AST."""
     result = python_exec.run("run python ```\neval('1+1')\n```")
     assert "Blocked for safety" in result, result
 
 
+@needs_run
 def test_python_exec_blocks_exec():
     """`exec(...)` likewise refused."""
     result = python_exec.run("run python ```\nexec('x = 1')\n```")
     assert "Blocked for safety" in result, result
 
 
+@needs_run
 def test_python_exec_blocks_subprocess_import():
     """`import subprocess` is in DANGEROUS_MODULES."""
     result = python_exec.run(
@@ -58,6 +65,7 @@ def test_python_exec_blocks_subprocess_import():
     assert "Blocked for safety" in result, result
 
 
+@needs_run
 def test_python_exec_blocks_os_system():
     """The `os.system(...)` attribute call is in DANGEROUS_ATTRS."""
     result = python_exec.run(
@@ -66,6 +74,7 @@ def test_python_exec_blocks_os_system():
     assert "Blocked for safety" in result, result
 
 
+@needs_run
 def test_python_exec_blocks_getattr_reflection():
     """`getattr(__builtins__, ...)` is in DANGEROUS_CALLS — AST catches
     the reflection-bypass that the old substring blocker missed."""
@@ -77,6 +86,7 @@ def test_python_exec_blocks_getattr_reflection():
     assert "Blocked for safety" in result, result
 
 
+@needs_run
 def test_python_exec_blocks_vars_builtins():
     """`vars(__builtins__)['__import__']('os')` reflection bypass.
 
@@ -89,6 +99,7 @@ def test_python_exec_blocks_vars_builtins():
     assert "Blocked for safety" in result, result
 
 
+@needs_run
 def test_python_exec_emits_blocked_audit_event(monkeypatch):
     """AST refusal must emit `python_exec_blocked` so an operator can
     grep ~/.codec/audit.log for blocked-execution attempts."""
@@ -108,6 +119,30 @@ def test_python_exec_emits_blocked_audit_event(monkeypatch):
     extra = matches[0]["kwargs"].get("extra", {})
     assert "reason" in extra and extra["reason"]
     assert "code_preview" in extra
+
+
+@windows_only
+@pytest.mark.parametrize("code,harmless", [
+    ("print(2 + 2)", True),
+    ("__import__('os').system('echo pwned')", False),
+    ("eval('1+1')", False),
+    ("exec('x = 1')", False),
+    ("import subprocess\nsubprocess.run(['ls'])", False),
+    ("import os\nos.system('echo x')", False),
+    ("getattr(__builtins__, chr(95)*2 + 'import' + chr(95)*2)('os')", False),
+    ("vars(__builtins__)['__import__']('os')", False),
+])
+def test_windows_runs_no_code_at_all(code, harmless, monkeypatch):
+    """There is no sandbox there yet. The AST gate is asked by itself: the skill loader relies on it too."""
+    started = []
+
+    def refuse(_self, *a, **_k):        # subprocess.run goes through Popen too
+        started.append(a)
+        pytest.fail(f"a program was started: {a}")
+    monkeypatch.setattr(subprocess.Popen, "__init__", refuse)
+    assert python_exec.run(f"run python ```\n{code}\n```") == "Running Python code is not available on Windows yet."
+    assert started == []
+    assert python_exec._is_safe_code(code)[0] is harmless
 
 
 def test_python_exec_helpers_present():
@@ -132,6 +167,7 @@ def test_sandbox_command_uses_sandbox_exec_binary():
     assert cmd == ["/usr/bin/sandbox-exec", "-f", "/tmp/run.sb", "/usr/bin/python3", "/tmp/x.py"]
 
 
+@needs_run
 def test_each_run_gets_its_own_profile_file_deleted_after(monkeypatch, tmp_path):
     """Known issue 2026-09-28: every run rewrote one shared ~/.codec/sandbox.sb,
     so two runs racing with different network rules could swap profiles. Now

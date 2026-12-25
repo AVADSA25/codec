@@ -23,6 +23,7 @@ sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(REPO / "skills"))
 
 import file_ops  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 
 # ── ~/.codec/ tree must be blocked (the D-20 gap) ────────────────────────────
@@ -83,7 +84,7 @@ _ALLOWED = [
     "~/Documents/notes.txt",
     "~/Desktop/report.md",
     "~/Projects/app/main.py",
-    "/tmp/scratch.txt",
+    pytest.param("/tmp/scratch.txt", marks=not_on_windows("no /tmp there: tests/test_win_write_guards.py refuses it")),
     "~/codec-workspace/output.json",
 ]
 

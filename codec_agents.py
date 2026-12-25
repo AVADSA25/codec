@@ -23,6 +23,9 @@ from codec_hooks import HookVeto, run_with_hooks
 from codec_llm_proxy import llm_queue, Priority
 import codec_fence
 import codec_models
+import codec_portable
+import codec_winpaths
+import codec_write_policy
 
 log = logging.getLogger("codec_agents")
 
@@ -287,19 +290,39 @@ def _web_fetch(url: str) -> str:
         return f"Fetch error: {e}"
 
 
+def _windows_path(path: str):
+    """Windows: (where a path an agent typed really is, "") or (the path, why it is refused). As on the Mac, a name
+    without a folder means ~/codec-workspace."""
+    path = path.strip("\"'` ")
+    refused = codec_write_policy.typed_problem(path)
+    if not refused:
+        path = codec_winpaths.expand(path)
+        if not os.path.splitdrive(path)[0]:
+            path = os.path.join(codec_winpaths.expand("~/codec-workspace"), path)
+        path = codec_write_policy._real(path)
+        place = codec_write_policy.blocked_place(path)
+        # the text again: a link or a drive letter can lead to a network share
+        refused = codec_write_policy.typed_problem(path) or (f"Blocked path: {place}" if place else "")
+    return path, refused
+
+
 def _file_read(path: str) -> str:
     path = path.strip()
-    if path.startswith("~/"):
+    if codec_portable.WINDOWS:
+        path, refused = _windows_path(path)
+        if refused:
+            return f"Error: {refused}"
+    elif path.startswith("~/"):
         path = os.path.expanduser(path)
     elif not path.startswith("/"):
         path = os.path.join(os.path.expanduser("~/codec-workspace"), path)
     # Resolve symlinks and .. to prevent traversal
     path = os.path.realpath(path)
     home = os.path.realpath(os.path.expanduser("~"))
-    if not path.startswith(home):
+    if not (codec_write_policy.in_home(path) if codec_portable.WINDOWS else path.startswith(home)):
         return "Error: cannot read files outside home directory."
     try:
-        with open(path, "r", errors="ignore") as f:
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
             content = f.read()
         if len(content) > 10000:
             return content[:10000] + f"\n\n[TRUNCATED: file was {len(content)} chars, showing first 10000]"
@@ -323,18 +346,21 @@ def _file_write(input_str: str) -> str:
         content = lines[1] if len(lines) > 1 else ""
     workspace = os.path.expanduser("~/codec-workspace")
     os.makedirs(workspace, exist_ok=True)
-    if not path.startswith("/"):
+    if codec_portable.WINDOWS:
+        path, refused = _windows_path(path)
+        if refused:
+            return f"Error: {refused}"
+    elif not path.startswith("/"):
         path = os.path.join(workspace, path)
     # Resolve symlinks and .. to prevent traversal
     path = os.path.realpath(path)
     # P-006: only the allowed write folders, no scripts or launch files.
-    import codec_write_policy
     ok, reason = codec_write_policy.check_write(path)
     if not ok:
         return f"Error: {reason}"
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8", newline="") as f:
             f.write(content)
         return f"Written {len(content)} chars to {path}"
     except Exception as e:
@@ -396,6 +422,7 @@ _SHELL_TIMEOUT_SECONDS = 30
 _SHELL_CARD_CHARS = 200
 _SHELL_PATH = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin"
 _SHELL_OUTPUT_SUBDIR = os.path.join("codec-workspace", "agent-shell")
+_SHELL_NOT_ON_WINDOWS = "Running shell commands is not available on Windows yet."
 _SHELL_DENIED_HINT = ("\n[sandbox] Something was refused: shell commands here have no network, "
                       "cannot read secret folders and write only in {out} and /tmp.")
 
@@ -470,6 +497,9 @@ def _shell_execute(cmd: str, *, home: str = None, output_dir: str = None,
     if not cmd:
         _shell_refused("empty", cmd)
         return "BLOCKED: no command given."
+    if codec_portable.WINDOWS:  # before the owner is asked: there is nothing to allow
+        _shell_refused("not_on_windows", cmd)
+        return _SHELL_NOT_ON_WINDOWS
     if not _shell_sandbox_available():
         _shell_refused("no_sandbox", cmd)
         return ("BLOCKED: shell_execute runs commands only inside the macOS sandbox "
@@ -525,6 +555,11 @@ BUILTIN_TOOLS = [
                               "writes only in ~/codec-workspace/agent-shell (the working folder) and /tmp. "
                               "Dangerous commands need the owner's OK. Input: cmd",                    _shell_execute),
 ]
+# What a tool's description says on Windows where the one above is only true on the Mac.
+_WINDOWS_TOOL_TEXT = {
+    "file_write": "Write a file. Input: 'path: ~/Documents/note.txt\\ncontent: text'",
+    "shell_execute": _SHELL_NOT_ON_WINDOWS,
+}
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -569,6 +604,9 @@ def load_skill_tools() -> List[Tool]:
 
 
 def get_all_tools() -> List[Tool]:
+    if codec_portable.WINDOWS:
+        return [Tool(t.name, _WINDOWS_TOOL_TEXT.get(t.name, t.description), t.fn)
+                for t in BUILTIN_TOOLS] + load_skill_tools()
     return BUILTIN_TOOLS + load_skill_tools()
 
 

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import pytest
 
 import codec_webcam as w
+from platform_twins import not_on_windows, windows_only
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -119,7 +120,7 @@ def test_snapshot_waits_for_the_camera_to_settle_then_takes_a_fresh_frame():
     t0 = time.monotonic()
     data = w.snapshot_jpeg(settle_s=0.2, quality=0.92, backend=b)
     elapsed = time.monotonic() - t0
-    assert elapsed >= 0.2
+    assert elapsed >= 0.18                      # a Windows clock moves in steps of about 15 ms
     assert data[:2] == b"\xff\xd8" and data[2] > 1  # not the first frame
     assert b.qualities == [0.92] and b.stopped
 
@@ -245,6 +246,8 @@ def test_frame_callback_and_jpeg_encoder_keep_colours_and_orientation():
 
 # ── routes ────────────────────────────────────────────────────────────────────
 
+_NO_WEBCAM_ON_WINDOWS = not_on_windows("the webcam: off until stage 2; test_windows_routes_open_no_camera checks the refusal")
+
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
@@ -262,6 +265,7 @@ def client(tmp_path, monkeypatch):
     return TestClient(app), tmp_path
 
 
+@_NO_WEBCAM_ON_WINDOWS
 def test_snapshot_route_returns_and_saves_the_picture(client, monkeypatch):
     c, tmp = client
     monkeypatch.setattr(w, "snapshot_jpeg", lambda: b"\xff\xd8JPEGDATA")
@@ -273,6 +277,7 @@ def test_snapshot_route_returns_and_saves_the_picture(client, monkeypatch):
     assert (tmp / ".codec" / "photos" / body["filename"]).read_bytes() == b"\xff\xd8JPEGDATA"
 
 
+@_NO_WEBCAM_ON_WINDOWS
 def test_snapshot_route_says_why_when_the_camera_is_off_limits(client, monkeypatch):
     c, _ = client
 
@@ -284,6 +289,7 @@ def test_snapshot_route_says_why_when_the_camera_is_off_limits(client, monkeypat
     assert r.status_code == 500 and "Privacy & Security > Camera" in r.json()["error"]
 
 
+@_NO_WEBCAM_ON_WINDOWS
 def test_stream_route_sends_frames_then_closes_the_camera(client, monkeypatch):
     c, _ = client
     cams = []
@@ -312,6 +318,7 @@ def test_stream_route_sends_frames_then_closes_the_camera(client, monkeypatch):
     assert cams[0].stopped
 
 
+@_NO_WEBCAM_ON_WINDOWS
 def test_stream_route_reports_a_camera_that_will_not_open(client, monkeypatch):
     c, _ = client
 
@@ -322,6 +329,18 @@ def test_stream_route_reports_a_camera_that_will_not_open(client, monkeypatch):
     monkeypatch.setattr(w, "Camera", Broken)
     r = c.get("/api/webcam/stream")
     assert r.status_code == 500 and "no camera found" in r.json()["error"]
+
+
+@windows_only
+def test_windows_routes_open_no_camera(client, monkeypatch):
+    c, tmp = client
+    opened = []
+    monkeypatch.setattr(w, "snapshot_jpeg", lambda *a, **k: opened.append("snapshot"))
+    monkeypatch.setattr(w, "Camera", lambda *a, **k: opened.append("stream"))
+    picture = {"image": base64.b64encode(b"\xff\xd8JPEGDATA").decode(), "analyze": True}
+    for r in (c.get("/api/webcam/snapshot"), c.get("/api/webcam/stream"), c.post("/api/webcam", json=picture)):
+        assert r.status_code == 500 and r.json() == {"error": "The webcam is not available on Windows yet."}
+    assert opened == [] and not (tmp / ".codec").exists(), "no camera opened, no picture kept"
 
 
 # ── OpenCV stays out ──────────────────────────────────────────────────────────

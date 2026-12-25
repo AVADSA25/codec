@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from platform_twins import WINDOWS
 
 REPO = Path(__file__).resolve().parent.parent
 CHAT = (REPO / "codec_chat.html").read_text(encoding="utf-8")
@@ -63,7 +64,7 @@ def test_mentions_lists_picks_by_skill_name_in_groups(pal):
     d = pal.client.get("/api/mentions").json()
     assert {s["name"]: s["group"] for s in d["skills"]} == {
         "AI News Digest": "Reports", "time": "Tools", "google_calendar": "Google", "chrome_open": "Browser",
-        "terminal": "Mac"}, "the chat allowlist only, minus create_skill; never python_exec or mcp_connect"
+        "terminal": "PC" if WINDOWS else "Mac"}, "the chat allowlist only, minus create_skill; never python_exec or mcp_connect"
     assert [s["name"] for s in d["skills"]] == ["google_calendar", "chrome_open", "terminal", "AI News Digest", "time"], \
         "by group (the SKILL_GROUPS order), then name: one heading per group"
     assert d["skills"][3]["description"] == "AI News Digest does its job"

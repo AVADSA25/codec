@@ -18,6 +18,8 @@ import os
 import re
 import shlex
 
+import codec_portable
+
 MAX_RULE_CHARS = 200
 MAX_RULE_WORDS = 6                  # literal words before the *
 MAX_COMMAND_CHARS = 500             # the runner's own limit (codec_vibe_runner.MAX_COMMAND_CHARS)
@@ -196,6 +198,8 @@ def check_rule(text, project=None) -> str:
         if where == "refused":
             raise RuleRefused(f"{first} leads to {os.path.basename(real)}, which cannot be a rule.")
         if where != "found":
+            if codec_portable.WINDOWS:
+                raise RuleRefused("CODEC does not run commands on Windows yet, so there is nothing to allow.")
             raise RuleRefused(f"No program called {first} was found on this Mac.")
     return " ".join(words) + " *"
 

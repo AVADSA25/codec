@@ -13,10 +13,13 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from platform_twins import not_on_windows, windows_only
 
 _REPO = Path(__file__).resolve().parents[1]
 if str(_REPO) not in sys.path:
@@ -94,11 +97,26 @@ class _FakeReq:
         return self._payload
 
 
+@not_on_windows("/api/run_code: off until stage 3")
 def test_run_code_rejects_unsupported_language():
     import routes.vibe_exec as ve
     resp = asyncio.run(ve.run_code(_FakeReq({"code": "SELECT 1;", "language": "sql"})))
     # JSONResponse with 400 — sql isn't runnable, must not fall through to python3.13
     assert getattr(resp, "status_code", None) == 400
+
+
+@windows_only
+@pytest.mark.parametrize("code,language", [("SELECT 1;", "sql"), ("print(1)", "python"), ("rm -rf /", "bash")])
+def test_windows_run_code_refuses_every_language(code, language, monkeypatch):
+    import routes.vibe_exec as ve
+    started = []
+
+    def refuse(_self, *a, **_k):        # subprocess.run and asyncio's go through Popen too
+        started.append(a)
+        pytest.fail(f"a program was started: {a}")
+    monkeypatch.setattr(subprocess.Popen, "__init__", refuse)
+    resp = asyncio.run(ve.run_code(_FakeReq({"code": code, "language": language})))
+    assert getattr(resp, "status_code", None) == 501 and started == []
 
 
 def test_run_code_still_accepts_python():

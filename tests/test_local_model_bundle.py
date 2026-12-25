@@ -23,6 +23,7 @@ if str(REPO) not in sys.path:
 
 import codec_config
 import codec_setup  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 
 @pytest.fixture
@@ -57,6 +58,7 @@ def _wait(pred, timeout=5.0):
 
 # ── G4 ───────────────────────────────────────────────────────────────────────
 
+@not_on_windows("no local model is loaded there; tests/test_win_llm.py checks the refusal")
 def test_download_progress_duplicates_and_failure(iso, capsys):
     gate = threading.Event()
     def slow_fetch(repo, dest):
@@ -100,6 +102,7 @@ def test_download_progress_duplicates_and_failure(iso, capsys):
 
 # ── G5 ───────────────────────────────────────────────────────────────────────
 
+@not_on_windows("no local model is loaded there; tests/test_win_llm.py checks the refusal")
 def test_discovered_after_download_and_selectable(iso, capsys):
     assert codec_setup.discover_local_models() == [], "must start empty"
     assert codec_setup.start_download(fetch=lambda repo, dest: _fake_weights(dest))["ok"]

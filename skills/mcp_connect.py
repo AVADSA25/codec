@@ -43,6 +43,8 @@ import logging
 import os
 import re
 
+import codec_portable
+
 log = logging.getLogger("codec")
 
 CONFIG_PATH = os.path.expanduser("~/.codec/mcp_servers.json")
@@ -200,9 +202,37 @@ def _find_server(name: str) -> dict | None:
 _TOKEN_SERVICE = "ai.avadigital.codec.mcp_tokens"
 
 
+def _windows_token_store():
+    """Windows' own credential store takes 2,560 bytes an entry and a sign-in is
+    larger, so there the sign-ins go into CODEC's encrypted store (codec_keychain)."""
+    import codec_keychain
+    from key_value.aio.stores.base import BaseStore
+
+    def name(collection, key):
+        return f"{_TOKEN_SERVICE}/{collection}/{key}"
+
+    class WindowsStore(BaseStore):
+        async def _get_managed_entry(self, *, key, collection):
+            text = codec_keychain._fallback_get(name(collection, key))
+            return self._serialization_adapter.load_json(json_str=text) if text else None
+
+        async def _put_managed_entry(self, *, key, collection, managed_entry):
+            text = self._serialization_adapter.dump_json(entry=managed_entry, key=key, collection=collection)
+            if not codec_keychain._fallback_set(name(collection, key), text):
+                raise OSError("the sign-in could not be saved")
+
+        async def _delete_managed_entry(self, *, key, collection):
+            there = codec_keychain._fallback_get(name(collection, key)) is not None
+            return codec_keychain._fallback_delete(name(collection, key)) and there
+
+    return WindowsStore(stable_api=True)
+
+
 def _token_store():
     """Persistent AsyncKeyValue for OAuth tokens. macOS Keychain first; a 0600
     on-disk store is the fallback (headless/CI, or Keychain unavailable)."""
+    if codec_portable.WINDOWS:
+        return _windows_token_store()
     try:
         import warnings
         with warnings.catch_warnings():

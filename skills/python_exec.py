@@ -41,9 +41,13 @@ SKILL_MCP_EXPOSE = False  # Too powerful for remote
 
 import os
 import re
-import resource
 import subprocess
 import tempfile
+
+try:
+    import resource
+except ImportError:  # Windows has no process limits of this kind
+    resource = None
 
 # Resource caps applied to the sandboxed subprocess via preexec_fn.
 _RLIMIT_CPU_SECONDS = 5         # wall-clock CPU max
@@ -174,6 +178,8 @@ def run(task, app="", ctx=""):
     code = _extract_code(task)
     if not code:
         return "No Python code provided. Use: run python ```your code here```"
+    if resource is None:        # Windows: no sandbox and no limits here, so nothing runs
+        return "Running Python code is not available on Windows yet."
 
     # ── Stage 1: AST validation ──
     safe, reason = _is_safe_code(code)

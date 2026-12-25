@@ -25,6 +25,7 @@ import subprocess
 import time
 from typing import Optional, Tuple
 
+import codec_portable
 from codec_jsonstore import atomic_write_json, file_lock
 
 HOST = "127.0.0.1"
@@ -151,7 +152,7 @@ def _alive(pid: int) -> bool:
         _children.pop(pid, None)
         return False
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:
@@ -288,6 +289,8 @@ def endpoint(cfg: Optional[dict] = None) -> Tuple[Optional[str], Optional[str]]:
     """(base URL ending in /v1, None) to send UI-TARS requests to, or (None, a message
     for the owner) when the server cannot run. Starts the server when needed; blocks up
     to `load_timeout_s` while it loads."""
+    if codec_portable.WINDOWS:
+        return None, "Mouse control is not available on Windows yet."
     cfg = _load_cfg() if cfg is None else cfg
     base = cfg.get("ui_tars_base_url")
     if isinstance(base, str) and base.strip():

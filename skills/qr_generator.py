@@ -7,7 +7,10 @@ SKILL_MCP_EXPOSE = True
 import subprocess
 import os
 import tempfile
+import time
 import re
+
+import codec_portable
 
 def run(task, app="", ctx=""):
     text = task
@@ -42,6 +45,16 @@ def run(task, app="", ctx=""):
         import qrcode
         img = qrcode.make(content)
         path = os.path.join(tempfile.gettempdir(), "codec_qr.png")
+        if codec_portable.WINDOWS:
+            import codec_win
+            try:
+                img.save(path)
+            except OSError:   # a viewer still holds the last one open
+                path = os.path.join(tempfile.gettempdir(), f"codec_qr_{time.time_ns()}.png")
+                img.save(path)
+            if not codec_win.open_picture(path):
+                return f"QR code generated for: {content}\nIt could not be shown. The picture is here: `{path}`"
+            return f"QR code generated for: {content}"
         img.save(path)
         subprocess.run(["open", path])
         return f"QR code generated for: {content}"

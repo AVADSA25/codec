@@ -11,6 +11,7 @@ import json
 import subprocess
 import re
 
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 # Services a chat or voice sentence must never restart. The owner adds his own
@@ -36,6 +37,8 @@ def _protected_services():
 def _restart_refusal(name):
     """Why `pm2 restart <name>` must not run from a sentence, or None."""
     hint = f"Restart it yourself in the terminal: pm2 restart {name}"
+    if codec_portable.WINDOWS:
+        hint = "Restart it yourself: choose Stop CODEC in the Start menu, then open CODEC again."
     if name == "all":
         return "I don't restart every service at once. Name one service."
     if not _NAME_RE.fullmatch(name):
@@ -47,6 +50,35 @@ def _restart_refusal(name):
         return (f"'{name}' is a protected service, so I don't restart it "
                 f"from chat or voice. {hint}")
     return None
+
+
+def _on_windows(action, name=""):
+    """List, logs and restart through CODEC's own supervisor: Windows has no PM2."""
+    import codec_win_supervisor
+    try:
+        names = [s["name"] for s in codec_win_supervisor.services()]
+        if action != "list" and name not in names:
+            return f"Which service do you mean? CODEC has: {', '.join(names)}."
+        if action == "logs":
+            try:
+                return codec_win_supervisor.tail(name, 15)[-800:] or "No logs."
+            except FileNotFoundError:
+                return "No logs."
+        apps = codec_win_supervisor.jlist()
+        if not apps:
+            return "CODEC's services are not running in the background. Open CODEC from the Start menu to start them."
+        if action == "restart":
+            if codec_win_supervisor.restart(name):
+                return f"Restarted '{name}'."
+            return f"'{name}' did not start again. To see why, ask for its log: logs {name}"
+        lines = [f"CODEC's services ({len(apps)}):"]
+        for p in apps:
+            env = p["pm2_env"]
+            mark = "G" if env["status"] == "online" else "R" if env["status"] == "errored" else "Y"
+            lines.append(f"  [{mark}] {p['name']} — {env['status']} | restarts: {env['restart_time']}")
+        return "\n".join(lines)
+    except Exception as e:
+        return f"Error: {e}"
 
 
 def run(task, app="", ctx=""):
@@ -61,6 +93,8 @@ def run(task, app="", ctx=""):
             refusal = _restart_refusal(name)
             if refusal:
                 return refusal
+            if codec_portable.WINDOWS:
+                return _on_windows("restart", name)
             try:
                 r = subprocess.run(["pm2", "restart", name],
                                    capture_output=True, text=True, timeout=15)
@@ -81,6 +115,8 @@ def run(task, app="", ctx=""):
     if "logs" in t or "log" in t:
         match = re.search(r'logs?\s+(?:for\s+)?(\S+)', t)
         name = match.group(1).strip() if match else "--lines 20"
+        if codec_portable.WINDOWS:
+            return _on_windows("logs", name)
         try:
             r = subprocess.run(["pm2", "logs", name, "--nostream", "--lines", "15"],
                                capture_output=True, text=True, timeout=10)
@@ -92,6 +128,8 @@ def run(task, app="", ctx=""):
             return f"Error: {e}"
 
     # ── Default: list all services ──
+    if codec_portable.WINDOWS:
+        return _on_windows("list")
     try:
         r = subprocess.run(["pm2", "jlist"], capture_output=True, text=True, timeout=10)
         if r.returncode != 0:

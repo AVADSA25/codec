@@ -22,6 +22,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows, windows_only
+
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
@@ -32,6 +34,7 @@ needs_sandbox = pytest.mark.skipif(
     sys.platform != "darwin" or not os.path.exists(SANDBOX_EXEC),
     reason="macOS sandbox-exec is not available here")
 needs_git = pytest.mark.skipif(not shutil.which("git"), reason="git is not installed")
+off_windows = not_on_windows("the terminal skill: off until stage 3")
 
 
 def _this_checkout(name, monkeypatch):
@@ -117,6 +120,7 @@ def _terminal(monkeypatch):
     return mod
 
 
+@off_windows
 def test_terminal_commands_cannot_see_a_secret_looking_variable(monkeypatch, probe):
     term = _terminal(monkeypatch)
     # The skill lower-cases the command, hence grep -i.
@@ -130,12 +134,14 @@ def test_terminal_commands_cannot_see_a_secret_looking_variable(monkeypatch, pro
     assert f"MY_API_TOKEN={probe}" in leaked.splitlines()
 
 
+@off_windows
 def test_terminal_commands_keep_path_and_home(monkeypatch, probe):
     term = _terminal(monkeypatch)
     assert term.run("env | grep -i ^home=") == f"HOME={os.environ['HOME']}"
     assert term.run("env | grep -i ^path=") == f"PATH={os.environ['PATH']}"[:500]
 
 
+@off_windows
 @needs_git
 def test_git_status_still_works_through_the_terminal_skill(monkeypatch, tmp_path, probe):
     repo = tmp_path / "repo"
@@ -146,11 +152,21 @@ def test_git_status_still_works_through_the_terminal_skill(monkeypatch, tmp_path
     assert out.startswith("# branch.oid (initial)") and "# branch.head " in out, out
 
 
+@off_windows
 def test_without_the_filter_the_terminal_skill_runs_nothing(monkeypatch):
     term = _terminal(monkeypatch)
     monkeypatch.setattr(term, "_scrub_env", None)
     monkeypatch.setattr(term.subprocess, "run", lambda *a, **k: pytest.fail("nothing may start"))
     assert term.run("echo hi").startswith("Blocked: the environment filter")
+
+
+@windows_only
+def test_on_windows_the_terminal_skill_starts_nothing_and_shows_no_variable(monkeypatch, probe):
+    term = _terminal(monkeypatch)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("nothing may start"))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("nothing may start"))
+    for task in ("run command echo hi", "echo %MY_API_TOKEN%", "set", "env | grep -i my_api", "del /s /q *", "rm -rf /"):
+        assert term.run(task) == "Running a terminal command is not available on Windows yet.", task
 
 
 # ── the crew / custom-agent shell_execute (real sandbox) ──

@@ -20,6 +20,8 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, Iterable, List, Optional
 
+import codec_words
+
 log = logging.getLogger("codec_auto_router")
 
 SHORTLIST_SIZE = 8
@@ -291,7 +293,7 @@ def ask_model(text: str, history: List[Dict[str, str]], tools: List[Dict[str, An
     import codec_thinking
     base, model, key = _llm_target(cfg)
     plan = codec_thinking.plan("exact", model, cfg)   # thinking off; our own sampling and length
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history + [{"role": "user", "content": text}]
+    messages = [{"role": "system", "content": codec_words.here(SYSTEM_PROMPT)}] + history + [{"role": "user", "content": text}]
     for _ in range(2):
         calls, said = None, ""
         for item in _llm_stream(messages, base_url=base, model=model, api_key=key, max_tokens=MAX_TOKENS,

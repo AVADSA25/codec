@@ -44,6 +44,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+import codec_portable
 from codec_jsonstore import atomic_write_json
 
 log = logging.getLogger("codec.image")
@@ -135,6 +136,8 @@ def _flag(value: Any) -> bool:
 
 def unavailable_reason(s: Optional[Dict[str, Any]] = None) -> str:
     """Why Create image cannot run on this Mac, or "" when it can."""
+    if codec_portable.WINDOWS:
+        return "Creating images is not available on Windows yet."
     s = s or settings()
     if not os.access(s["python"], os.X_OK):
         return "The image model's Python is not installed on this Mac."
@@ -148,6 +151,8 @@ def unavailable_reason(s: Optional[Dict[str, Any]] = None) -> str:
 def free_memory_gb() -> float:
     """Free plus inactive memory from vm_stat, in GB. 0.0 when it cannot be
     read, so the guard refuses rather than guesses."""
+    if codec_portable.WINDOWS:
+        return 0.0
     try:
         out = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True,
                              timeout=5).stdout
@@ -163,7 +168,7 @@ def free_memory_gb() -> float:
 
 def _alive(pid: int) -> bool:
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     except PermissionError:

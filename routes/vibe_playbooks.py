@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 import codec_vibe_agent as va
 import codec_vibe_playbooks as vpb
 import codec_vibe_projects as vp
+import codec_words
 
 router = APIRouter()
 
@@ -49,7 +50,7 @@ def _listed() -> dict:
 async def _mac_only(request: Request):
     from routes._shared import _is_remote_request
     if _is_remote_request(request):
-        return JSONResponse({"error": "Playbooks are approved only at this Mac."}, status_code=403)
+        return JSONResponse({"error": codec_words.here("Playbooks are approved only at this Mac.")}, status_code=403)
     return None
 
 

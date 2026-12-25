@@ -9,6 +9,8 @@ import subprocess
 import sys
 import time
 
+import codec_portable
+
 # ── Swift CODECOverlay IPC channel ──────────────────────────────────────────
 # Primary render path. Flip _USE_SWIFT=False to force the legacy tkinter path.
 _USE_SWIFT = True
@@ -43,6 +45,8 @@ def _emit(event):
 
 def _swift_alive():
     """True if the Swift CODECOverlay process is running (result cached 5s)."""
+    if codec_portable.WINDOWS:
+        return False
     now = time.time()
     if _alive_cache["alive"] is not None and now - _alive_cache["ts"] < 5:
         return _alive_cache["alive"]
@@ -61,6 +65,10 @@ def _swift_alive():
 def _play_sound(path):
     """Play a system sound off-thread (never blocks the overlay)."""
     import threading
+    if codec_portable.WINDOWS:
+        import codec_win
+        threading.Thread(target=codec_win.chime, daemon=True).start()
+        return
     threading.Thread(
         target=lambda: subprocess.run(["afplay", path],
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),
@@ -271,6 +279,10 @@ def show_overlay(text, color="#E8711A", duration=2500):
         _emit({"type": "notify", "text": text, "color": color,
                "duration": (duration / 1000.0) if duration else 2.5})
         return None
+    if codec_portable.WINDOWS:
+        import codec_win
+        codec_win.notify("CODEC", text)
+        return None
     if _USE_APPKIT:
         return _appkit_overlay(text, color, duration)
     return _tk_overlay(text, color, duration)
@@ -281,6 +293,8 @@ def show_recording_overlay(key_label="F18"):
         _emit({"type": "recording_start", "title": "Listening",
                "subtitle": f"release {key_label} to send"})
         return None
+    if codec_portable.WINDOWS:
+        return None  # nothing shows this there yet (the same in the three below)
     if _USE_APPKIT:
         return _appkit_overlay(f"\U0001f3a4  Recording — release {key_label} to send", "#E8711A", duration=0)
     return _tk_recording(key_label)
@@ -304,6 +318,8 @@ def show_live_overlay():
     if _USE_SWIFT and _swift_alive():
         _emit({"type": "live"})
         return None
+    if codec_portable.WINDOWS:
+        return None
     return _tk_overlay("LIVE  ·  press F5 to stop", "#ff3b3b", 0)
 
 
@@ -312,6 +328,8 @@ def show_refining_overlay():
     if _USE_SWIFT and _swift_alive():
         _emit({"type": "refining"})
         return None
+    if codec_portable.WINDOWS:
+        return None
     return _tk_overlay("Refining…", "#00aaff", 0)
 
 
@@ -319,6 +337,8 @@ def show_processing_overlay(text="Transcribing...", duration=4000):
     if _USE_SWIFT and _swift_alive():
         _emit({"type": "transcribing", "text": text,
                "duration": (duration / 1000.0) if duration else 0})
+        return None
+    if codec_portable.WINDOWS:
         return None
     if _USE_APPKIT:
         return _appkit_overlay(f"\u26a1 {text}", "#00aaff", duration)
@@ -353,6 +373,10 @@ def show_toggle_overlay(is_on, shortcuts=""):
     _play_sound(snd)
     if _USE_SWIFT and _swift_alive():
         _emit({"type": "toggle_on", "shortcuts": shortcuts} if is_on else {"type": "toggle_off"})
+        return None
+    if codec_portable.WINDOWS:
+        import codec_win
+        codec_win.notify("CODEC", f"CODEC is on. {shortcuts}".strip() if is_on else "CODEC is off.")
         return None
     color = '#E8711A' if is_on else '#ff3333'
     label = 'C O D E C' if is_on else 'S I G N I N G   O U T'

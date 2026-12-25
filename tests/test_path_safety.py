@@ -19,6 +19,7 @@ sys.path.insert(0, str(REPO))
 
 import codec_agent_plan as cap  # noqa: E402
 import codec_agent_runner as car  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 
 # ── B-18: _path_allowed glob precision ────────────────────────────────────────
@@ -72,6 +73,7 @@ def _routes(tmp_path, monkeypatch):
     return ra, root
 
 
+@not_on_windows("Explorer opens it there; tests/test_win_engine_routes.py has the twin")
 def test_open_folder_allows_in_root(monkeypatch, _routes, tmp_path):
     ra, root = _routes
     pdir = root / "myproj"

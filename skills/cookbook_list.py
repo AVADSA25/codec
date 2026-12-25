@@ -1,5 +1,5 @@
 """CODEC Skill: List Cookbook-served models (read-only)."""
-from codec_cookbook import serve
+from codec_cookbook import probe, serve
 
 SKILL_NAME = "cookbook_list"
 SKILL_DESCRIPTION = (
@@ -15,6 +15,8 @@ SKILL_MCP_EXPOSE = True  # read-only, safe to expose
 
 
 def run(task, app="", ctx=""):
+    if probe.unavailable():
+        return probe.unavailable()
     served = serve.list_served()
     if not served:
         return "Cookbook isn't serving any models. Use 'cookbook serve <id>' to start one."

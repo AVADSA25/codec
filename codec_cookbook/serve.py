@@ -157,6 +157,8 @@ def launch(entry: dict, context_length: int = 8192,
            wait_health: bool = True) -> dict:
     """Allocate a free 8110-8119 port and start the model under PM2. Returns a
     status dict. Never touches an existing service."""
+    if probe.unavailable():
+        return {"status": "error", "reason": probe.unavailable()}
     port = allocate_port()
     if port is None:
         return {"status": "error", "reason": "no_free_port",

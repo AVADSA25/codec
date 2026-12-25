@@ -15,6 +15,7 @@ have a real pynput and skip the stub entirely. Per PR-4F design doc
 (`docs/PR4F-STATE-LOCK-DESIGN.md`) — same pattern, lifted into conftest
 so it applies session-wide instead of per-test.
 """
+import errno
 import sys
 import os
 import importlib
@@ -84,11 +85,23 @@ if os.environ.get("CODEC_TESTS_LIVE") != "1":
 
     def _guarded_connect_ex(self, address):
         if _live_target(address):
-            return 61  # ECONNREFUSED on macOS
+            return errno.ECONNREFUSED
         return _real_connect_ex(self, address)
 
     _socket.socket.connect = _guarded_connect
     _socket.socket.connect_ex = _guarded_connect_ex
+
+    if sys.platform == "win32":  # asyncio connects through the system there, not through the socket's connect
+        from asyncio import windows_events as _windows_events
+        _real_proactor_connect = _windows_events.IocpProactor.connect
+
+        def _guarded_proactor_connect(self, conn, address):
+            if _live_target(address):
+                raise ConnectionRefusedError(
+                    f"tests may not reach the live CODEC server on port {address[1]} (set CODEC_TESTS_LIVE=1)")
+            return _real_proactor_connect(self, conn, address)
+
+        _windows_events.IocpProactor.connect = _guarded_proactor_connect
 
 # The owner's skills folder (~/.codec/skills) is read by every skill registry
 # and written by /api/skill/approve. Point it at an empty temp folder before
@@ -362,6 +375,17 @@ def _isolate_outside() -> None:
 _isolate_outside()
 
 
+def _isolate_supervisor() -> None:
+    """Keep the suite off the Windows supervisor's files and the owner's start at sign-in
+    (docs/WINDOWS-PORT-DESIGN.md): a request written there would stop or restart a running CODEC."""
+    import codec_win_supervisor
+    codec_win_supervisor.HOME = tempfile.mkdtemp(prefix="codec-test-supervisor-")
+    codec_win_supervisor.RUN_KEY = r"Software\CODEC-tests"
+
+
+_isolate_supervisor()
+
+
 def _isolate_backups() -> None:
     """Keep the suite away from the owner's backups and retention (D-38, docs/BACKUP-RETENTION-DESIGN.md).
 
@@ -548,6 +572,14 @@ def _heartbeat_runs_again():
 
 
 @pytest.fixture(autouse=True)
+def _import_path_stays():
+    """Some skills put ~/codec-repo first when they load: later tests would then read that copy, not this one."""
+    before = list(sys.path)
+    yield
+    sys.path[:] = before
+
+
+@pytest.fixture(autouse=True)
 def _suite_config_starts_empty():
     """Each test starts with no config.json at CODEC_CONFIG_PATH, so one test's write never reaches the next."""
     try:
@@ -572,14 +604,14 @@ def _live_state_untouched():
 
 @pytest.fixture(autouse=True, scope="session")
 def _owner_watch_list():
-    """macOS only: fail the run if a named hazard changed (P-009, read-only, counts only).
+    """The owner's machine only: fail the run if a named hazard changed (P-009, read-only, counts only).
 
     Watches three test file names in Documents, Desktop and Downloads, the
     agents/test_agent folder, the manual shift report and test-named entries of
     notifications.json, and shift_report_state.json (only when no scheduled report
     fired). Never whole folders: live daemons and Syncthing write there all the time.
     """
-    if sys.platform != "darwin":
+    if sys.platform not in ("darwin", "win32"):
         yield
         return
     before = live_state_guard.watch_snapshot()

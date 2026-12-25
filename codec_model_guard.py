@@ -22,13 +22,15 @@ written). config.json:model_guard is read on every tick.
 """
 from __future__ import annotations
 
-import fcntl
 import json
 import logging
 import os
 import sys
 import time
 import urllib.parse
+
+import codec_portable
+from codec_jsonstore import lock_fd
 
 log = logging.getLogger("codec_model_guard")
 
@@ -47,6 +49,7 @@ BOUNDS = {"interval_s": (30, 300), "restart_ratio": (1.5, 6.0), "restart_ram_pct
 _INT_KEYS = {"interval_s", "max_defer_s", "restarts_per_hour"}
 _RANK = {None: 0, "alert": 1, "restart": 2, "urgent": 3}
 _DEFERRABLE = ("voice_call", "vibe_run")
+NOT_ON_WINDOWS = "CODEC runs no model server of its own on Windows yet, so there is nothing to guard."
 
 _lock_fd = None          # held for the life of the process: one guard per Mac
 _ram_bytes = None        # hw.memsize, read once
@@ -301,6 +304,8 @@ def _save_state(state: dict) -> None:
 
 def status() -> dict:
     """The last reading for GET /api/status (figures only); {} before the first one."""
+    if codec_portable.WINDOWS and _supervisor() == "windows":
+        return {"note": NOT_ON_WINDOWS}
     state = _load_state()
     keys = ("checked_at", "footprint_gb", "model_gb", "ram_gb", "swap_pct", "ratio", "line",
             "lines_gb", "above_restart", "restarts_last_hour", "hold", "last_restart")
@@ -317,7 +322,7 @@ def _own_lock() -> bool:
     except OSError:
         return False
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_fd(fd, blocking=False)
     except OSError:
         os.close(fd)
         return False
@@ -338,6 +343,10 @@ async def run_loop(status: dict) -> None:
             delay = DEFAULT_INTERVAL_S
             try:
                 result = await asyncio.to_thread(tick)
+                if result.get("note"):  # Windows: nothing to do now or a minute later
+                    status["note"] = result["note"]
+                    log.info(f"[MODEL GUARD] {result['note']}")
+                    return
                 delay = result.get("interval_s") or delay
                 status["last_tick"] = datetime.now().isoformat()
             except asyncio.CancelledError:
@@ -366,6 +375,8 @@ def _tick(now: float) -> dict:
     global _restart_failed
     if not env_enabled():
         return {"interval_s": DEFAULT_INTERVAL_S, "action": "off"}
+    if codec_portable.WINDOWS and _supervisor() == "windows":
+        return {"interval_s": DEFAULT_INTERVAL_S, "action": "off", "note": NOT_ON_WINDOWS}
     cfg = _load_config()
     s = settings(cfg)
     done = {"interval_s": s["interval_s"]}

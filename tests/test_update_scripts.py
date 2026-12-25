@@ -16,8 +16,11 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parent.parent
 SCRIPTS = {"install": ["install.sh", "--update"], "update": ["update.sh"]}
+off_windows = not_on_windows("install.sh and update.sh are bash scripts; Windows updates through install.ps1")
 GIT_ENV = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
            "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
            "GIT_TERMINAL_PROMPT": "0"}
@@ -51,7 +54,7 @@ def _fixture(tmp_path: Path, next_version: str):
     _git("clone", "-q", str(origin), str(seed), cwd=tmp_path)
     for name in ("install.sh", "update.sh"):
         shutil.copy2(REPO / name, seed / name)
-    for name in ("codec_preupdate.py", "codec_backup.py"):
+    for name in ("codec_preupdate.py", "codec_backup.py", "codec_portable.py"):
         shutil.copy2(REPO / name, seed / name)
     _exe(seed / "deploy_skills.sh", '#!/bin/bash\necho deploy >> "$RECORD"\n')
     _exe(seed / "sync_to_pm2.sh", '#!/bin/bash\necho sync >> "$RECORD"\npm2 restart open-codec\n')
@@ -124,6 +127,7 @@ def test_scripts_call_the_real_smoke_and_never_reset_hard():
     assert not (REPO / "codec_smoke_test.py").exists()
 
 
+@off_windows
 @pytest.mark.parametrize("which", sorted(SCRIPTS))
 def test_passing_smoke_completes_at_new_commit(which, tmp_path):
     clone, a, b = _fixture(tmp_path, "B ok")
@@ -139,6 +143,7 @@ def test_passing_smoke_completes_at_new_commit(which, tmp_path):
     assert (clone / "mywork.txt").read_text() == "my notes\n"
 
 
+@off_windows
 @pytest.mark.parametrize("which", sorted(SCRIPTS))
 def test_failing_smoke_rolls_back_and_keeps_work(which, tmp_path):
     clone, a, b = _fixture(tmp_path, "B broken")
@@ -156,6 +161,7 @@ def test_failing_smoke_rolls_back_and_keeps_work(which, tmp_path):
     assert len(_snapshots(state)) == 1                                 # the copy was taken before the check
 
 
+@off_windows
 @pytest.mark.parametrize("which", sorted(SCRIPTS))
 def test_snapshot_failure_stops_the_update(which, tmp_path):
     clone, a, b = _fixture(tmp_path, "B ok")
@@ -168,6 +174,7 @@ def test_snapshot_failure_stops_the_update(which, tmp_path):
     assert _git("rev-parse", "HEAD", cwd=clone) == a and _snapshots(state) == []
 
 
+@off_windows
 @pytest.mark.parametrize("which", sorted(SCRIPTS))
 def test_rollback_that_reset_keep_refuses_exits_2_at_the_new_commit(which, tmp_path):
     # The failing check writes into a file the update changed: reset --keep refuses rather than overwrite it.
@@ -200,12 +207,13 @@ _STUBS = {
 
 
 def _smoke_tree(tmp_path: Path) -> Path:
-    """smoke.py with the real codec_overlays, codec_identity, codec.py and codec_dashboard.py (the last two are
-    only read) and small stand-ins for the modules that read the owner's settings when imported."""
+    """smoke.py with the real codec_overlays (and codec_portable, which it imports), codec_identity, codec.py and
+    codec_dashboard.py (the last two are only read) and small stand-ins for the modules that read the owner's
+    settings when imported."""
     tree = tmp_path / "tree"
     (tree / "scripts").mkdir(parents=True)
     shutil.copy2(REPO / "scripts" / "smoke.py", tree / "scripts" / "smoke.py")
-    for name in ("codec_overlays.py", "codec_identity.py", "codec.py", "codec_dashboard.py"):
+    for name in ("codec_overlays.py", "codec_portable.py", "codec_identity.py", "codec.py", "codec_dashboard.py"):
         shutil.copy2(REPO / name, tree / name)
     for name, text in _STUBS.items():
         (tree / name).write_text(text)

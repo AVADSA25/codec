@@ -101,7 +101,7 @@ def main():
             continue
         if args.only and f.stem != args.only:
             continue
-        text = f.read_text()
+        text = f.read_text(encoding="utf-8")
         meta = _extract_meta(text)
         if "SKILL_DESCRIPTION" not in meta:
             skipped += 1
@@ -132,7 +132,7 @@ def main():
         if args.apply:
             patched = _patch(text, new)
             if patched != text:
-                f.write_text(patched)
+                f.write_text(patched, encoding="utf-8", newline="\n")  # .manifest.json counts the bytes
                 changed += 1
     print(f"\n{'APPLIED' if args.apply else 'DRY RUN'}: {changed} changed, {skipped} skipped, {len(files)} files scanned.")
 

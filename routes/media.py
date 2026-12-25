@@ -22,15 +22,22 @@ from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 import codec_models
+import codec_portable
 from routes._shared import _audit_event
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 router = APIRouter()
 
 
+def _no_webcam():
+    return JSONResponse({"error": "The webcam is not available on Windows yet."}, status_code=500)
+
+
 @router.post("/api/webcam")
 async def webcam_capture(request: Request):
     """Save webcam photo and optionally analyze with vision model."""
+    if codec_portable.WINDOWS:
+        return _no_webcam()
     body = await request.json()
     image_b64 = body.get("image", "")
     analyze = body.get("analyze", False)
@@ -82,6 +89,8 @@ async def webcam_capture(request: Request):
 @router.get("/api/webcam/stream")
 async def webcam_stream():
     """MJPEG stream from the Mac's webcam — for remote viewing from phone/tablet."""
+    if codec_portable.WINDOWS:
+        return _no_webcam()
     import codec_webcam
 
     try:
@@ -108,6 +117,8 @@ async def webcam_stream():
 @router.get("/api/webcam/snapshot")
 async def webcam_snapshot():
     """Capture a single frame from the Mac's webcam and return as JPEG."""
+    if codec_portable.WINDOWS:
+        return _no_webcam()
     import codec_webcam
 
     try:
@@ -130,6 +141,8 @@ async def webcam_snapshot():
 @router.get("/api/screenshot")
 async def screenshot():
     """Take screenshot of Mac Studio and return image."""
+    if codec_portable.WINDOWS:
+        return JSONResponse({"error": "Screenshots are not available on Windows yet."}, status_code=500)
     try:
         path = os.path.expanduser("~/.codec/pwa_screenshot.png")
         await asyncio.to_thread(subprocess.run, ["screencapture", "-x", path], timeout=5)
@@ -143,6 +156,9 @@ async def screenshot():
 @router.get("/api/clipboard")
 async def get_clipboard():
     """Get Mac Studio clipboard content."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        return {"content": (await asyncio.to_thread(codec_win.clipboard_text))[:2000]}
     try:
         r = await asyncio.to_thread(subprocess.run, ["pbpaste"], capture_output=True, text=True, timeout=3)
         return {"content": r.stdout[:2000]}
@@ -155,6 +171,11 @@ async def set_clipboard(request: Request):
     """Set Mac Studio clipboard content."""
     body = await request.json()
     text = body.get("text", "")
+    if codec_portable.WINDOWS:
+        import codec_win
+        if await asyncio.to_thread(codec_win.set_clipboard_text, text):
+            return {"status": "copied"}
+        return JSONResponse({"error": "The text could not be copied. Try again."}, status_code=500)
     try:
         def _copy():  # one worker call: a cancel between the two lines would leave pbcopy half-fed
             p = subprocess.Popen(["pbcopy"], stdin=subprocess.PIPE)

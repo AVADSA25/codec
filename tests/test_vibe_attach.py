@@ -23,7 +23,9 @@ from fastapi.testclient import TestClient
 import codec_vibe_agent as vagent
 import codec_vibe_attach as vatt
 import codec_vibe_projects as vp
+import codec_words
 import codec_write_policy as wp
+from platform_twins import assert_private, not_on_windows
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     agent_env, audits, cfg, end_of, run_script, scripted, wait_finished,
 )
@@ -62,7 +64,7 @@ def tree(d: Path) -> dict:
             full = os.path.join(dp, n)
             st = os.lstat(full)
             body = Path(full).read_bytes() if os.path.isfile(full) and not os.path.islink(full) else None
-            out[os.path.relpath(full, d)] = (st.st_mode, st.st_mtime_ns, body)
+            out[os.path.relpath(full, d).replace(os.sep, "/")] = (st.st_mode, st.st_mtime_ns, body)
     return out
 
 
@@ -123,7 +125,8 @@ def test_r09_the_record_lives_under_the_vibe_root_and_the_folder_gains_no_file_o
     assert vp.record_dir(pid) == rdir and vp.files_dir(pid) == d and vp.is_attached(pid)
     meta = json.loads((rdir / ".vibe" / "attached.json").read_text())
     assert meta["path"] == str(d) and meta["folder_notes"] is False and not (rdir / ".vibe" / "project.json").exists()
-    assert oct(rdir.stat().st_mode & 0o777) == "0o700" and oct((rdir / ".vibe" / "objects").stat().st_mode & 0o777) == "0o700"
+    assert_private(rdir, 0o700)
+    assert_private(rdir / ".vibe" / "objects", 0o700)
     vp.write_file(pid, "notes.txt", "mine\n")
     vp.apply_blocks(pid, [{"path": "src/app.js", "content": "let a = 2;\n"}], "Change it")
     vp.checkpoint_now(pid)
@@ -157,6 +160,7 @@ def test_r09_a_vibe_folder_planted_in_the_attached_folder_never_reaches_vibe_or_
 
 # ── R-10: which folders can be attached ─────────────────────────────────
 
+@not_on_windows("the same rules in Windows' words: test_win_vibe_guards.test_what_may_not_be_attached_says_why")
 def test_r10_attach_refuses_each_broken_rule(tmp_path, monkeypatch):
     real = folder(tmp_path, "real")
     (tmp_path / "Projects" / "link").symlink_to(real)
@@ -215,6 +219,7 @@ def test_r10_the_protected_places_are_library_codec_state_the_code_vibe_and_obsi
     assert "inside the folder CODEC runs from" in e.value.message
 
 
+@not_on_windows("no owner numbers there: test_win_vibe_guards.test_two_attached_folders_never_overlap_in_any_letters")
 def test_r10_a_folder_inside_or_holding_an_attached_one_another_user_or_other_capitals_is_refused(tmp_path, monkeypatch):
     inner = folder(tmp_path, "outer/inner")
     (inner / "deeper").mkdir()
@@ -246,7 +251,7 @@ def test_r10_the_attach_route_answers_403_off_this_mac_and_404_when_switched_off
     c = client()
     for headers in REMOTE:
         r = c.post("/api/vibe/projects/attach", json={"path": str(d)}, headers=headers)
-        assert r.status_code == 403 and "only on this Mac" in r.json()["error"]
+        assert r.status_code == 403 and codec_words.here("only on this Mac") in r.json()["error"]
     assert vp.list_projects() == []
     r = c.post("/api/vibe/projects/attach", json={"path": str(d)})
     assert r.status_code == 200 and r.json()["attached"]["path"] == str(d) and r.json()["attached"]["folder_notes"] is False
@@ -577,7 +582,7 @@ def test_r18_the_delete_route_detaches_only_from_this_mac_and_works_when_the_fol
     c = client()
     for headers in REMOTE:
         r = c.delete(f"/api/vibe/projects/{pid}", headers=headers)
-        assert r.status_code == 403 and "only on this Mac" in r.json()["error"]
+        assert r.status_code == 403 and codec_words.here("only on this Mac") in r.json()["error"]
     assert vp.is_attached(pid)
     d.rename(d.parent / "moved")
     info = c.get(f"/api/vibe/projects/{pid}").json()
@@ -595,7 +600,7 @@ def _created_state(pid):
     for dp, _dn, fn in os.walk(root):
         for n in fn:
             full = os.path.join(dp, n)
-            rel = os.path.relpath(full, root)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
             if rel.startswith(".vibe/objects/"):
                 files[rel] = "blob"
             elif rel == ".vibe/project.json":

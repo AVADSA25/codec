@@ -7,7 +7,6 @@ reach the owner. No test here sends a real message or shows a real banner.
 """
 import json
 import os
-import stat
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +16,7 @@ import pytest
 import codec_alerts
 import codec_config
 import codec_heartbeat
+from platform_twins import assert_private, not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -65,7 +65,7 @@ def test_a_problem_alerts_once_repeats_after_6h_and_clears_once(sent):
     assert codec_alerts.alert_resolved("down:Dashboard", "back") is True
     assert codec_alerts.alert_resolved("down:Dashboard", "back") is False
     assert [m for *_, m in sent["telegram"]] == ["down", "down", "back"]
-    assert stat.S_IMODE(os.stat(codec_alerts.ALERTS_SENT_PATH).st_mode) == 0o600
+    assert_private(codec_alerts.ALERTS_SENT_PATH)
 
 
 def test_service_down_alerts_once_not_every_heartbeat(sent, monkeypatch):
@@ -162,6 +162,7 @@ def _run_auto_pull(repo, state, fake, record):
                           env=env, capture_output=True, text=True, timeout=120)
 
 
+@not_on_windows("scripts/auto_pull.sh, a bash script launchd starts; nothing on Windows pulls by itself")
 def test_auto_pull_failure_alerts_and_a_later_success_clears_it(tmp_path):
     fake, record = _fake_python(tmp_path)
     notgit = tmp_path / "notgit"

@@ -39,6 +39,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 import codec_jsonstore
+import codec_words
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 log = logging.getLogger("codec_push")
@@ -193,7 +194,7 @@ def ensure_key() -> Optional[str]:
 
 def _subject() -> str:
     try:
-        cfg = json.loads(Path(config_path()).read_text())
+        cfg = json.loads(Path(config_path()).read_text(encoding="utf-8"))
         sub = str(((cfg.get("push") or {}).get("subject")) or "").strip()
         if sub.startswith(("mailto:", "https://")):
             return sub
@@ -318,7 +319,7 @@ def _normalise(data: Any) -> Dict[str, Any]:
 
 def read_state() -> Dict[str, Any]:
     try:
-        return _normalise(json.loads(STATE_PATH.read_text()))
+        return _normalise(json.loads(STATE_PATH.read_text(encoding="utf-8")))
     except (FileNotFoundError, ValueError, OSError):
         return _empty_state()
 
@@ -400,7 +401,7 @@ def set_types(changes: Dict[str, Any]) -> Dict[str, bool]:
 # ── sending ───────────────────────────────────────────────────────────────────
 def payload(kind: str) -> Dict[str, str]:
     _switch, title, body, url, _ttl, _urgency = KINDS[kind]
-    return {"kind": kind, "title": title, "body": body, "url": url}
+    return {"kind": kind, "title": title, "body": codec_words.here(body), "url": url}
 
 
 def _post(endpoint: str, data: bytes, headers: Dict[str, str]) -> int:

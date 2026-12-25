@@ -19,6 +19,8 @@ import subprocess
 from functools import lru_cache
 from typing import Optional
 
+import codec_portable
+
 from . import fit
 
 log = logging.getLogger("codec_cookbook.probe")
@@ -43,6 +45,11 @@ SERVE_RANGE = range(8110, 8120)  # 8110-8119 inclusive
 OS_RESERVE_GB = 24
 
 
+def unavailable() -> str:
+    """What the page and the skills answer where the Cookbook can start no model (Windows), else ""."""
+    return "Starting local models from the Cookbook is not available on Windows yet." if codec_portable.WINDOWS else ""
+
+
 def _run(cmd: list[str], timeout: int = 10) -> Optional[str]:
     """Run a read-only command, return stdout or None. Never raises."""
     try:
@@ -59,6 +66,9 @@ def _run(cmd: list[str], timeout: int = 10) -> Optional[str]:
 @lru_cache(maxsize=1)
 def chip() -> str:
     """Apple Silicon chip string (e.g. 'Apple M1 Ultra'), or '' if unknown."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        return codec_win.computer().get("processor") or ""
     out = _run(["sysctl", "-n", "machdep.cpu.brand_string"])
     return (out or "").strip()
 
@@ -66,6 +76,9 @@ def chip() -> str:
 @lru_cache(maxsize=1)
 def unified_total_gb() -> float:
     """Total unified memory in GB (hw.memsize). 0.0 if unreadable."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        return codec_win.memory()[1] / 1e9
     out = _run(["sysctl", "-n", "hw.memsize"])
     if out:
         try:
@@ -79,6 +92,10 @@ def vm_free_gb() -> float:
     """Free + inactive memory in GB from vm_stat (a live, fluctuating figure).
     Used for the scan report only — fit uses the deterministic resident-sum
     formula in available_gb()."""
+    if codec_portable.WINDOWS:
+        import codec_win
+        used, total = codec_win.memory()
+        return (total - used) / 1e9
     out = _run(["vm_stat"])
     if not out:
         return 0.0
@@ -105,6 +122,8 @@ def _trailing_int(line: str) -> int:
 
 def pm2_jlist() -> list[dict]:
     """Raw `pm2 jlist` output as a list of dicts. [] on any failure."""
+    if codec_portable.WINDOWS:
+        return []  # no PM2 there, and the Cookbook starts nothing
     out = _run(["pm2", "jlist"])
     if not out:
         return []

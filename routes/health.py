@@ -23,9 +23,11 @@ from datetime import datetime
 import os
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
+import codec_portable
+import codec_words
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 router = APIRouter()
@@ -77,6 +79,10 @@ _SW_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 
 @router.get("/sw.js", include_in_schema=False)
 async def service_worker():
+    if codec_portable.WINDOWS:
+        with open(_SW_PATH, encoding="utf-8") as f:
+            return Response(codec_words.here(f.read()), media_type="text/javascript",
+                            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
     return FileResponse(_SW_PATH, media_type="text/javascript",
                         headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
@@ -106,9 +112,14 @@ async def status():
 
     # Check if CODEC process is alive
     try:
-        r = await asyncio.to_thread(subprocess.run, ["pgrep", "-f", "codec.py"],
-                                    capture_output=True, text=True, timeout=3)
-        alive = bool(r.stdout.strip())
+        if codec_portable.WINDOWS:  # codec.py (voice and hotkeys) is not there yet: CODEC is what its supervisor runs
+            import codec_win_supervisor
+            apps = await asyncio.to_thread(codec_win_supervisor.jlist)
+            alive = any((a.get("pm2_env") or {}).get("status") == "online" for a in apps)
+        else:
+            r = await asyncio.to_thread(subprocess.run, ["pgrep", "-f", "codec.py"],
+                                        capture_output=True, text=True, timeout=3)
+            alive = bool(r.stdout.strip())
     except (OSError, subprocess.SubprocessError) as e:
         log.warning(f"pgrep failed; assuming process not alive: {e}")
         alive = False

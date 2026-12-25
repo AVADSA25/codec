@@ -15,6 +15,7 @@ Pins:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,6 +29,7 @@ if str(REPO) not in sys.path:
 import codec_config
 import codec_audit
 import codec_watchdog as wd
+from platform_twins import not_on_windows
 
 FAKE_REPO = "/opt/codec-repo"
 
@@ -46,7 +48,7 @@ GENERIC = [
 CODEC = [
     "python3 codec_session.py",
     "/usr/local/bin/python3.13 -u codec_observer.py",
-    f"python3 {FAKE_REPO}/whisper_server.py",
+    f"python3 {os.path.join(FAKE_REPO, 'whisper_server.py')}",
     "python3 -m mlx_audio.server --host 0.0.0.0 --port 8085",
     "/Users/x/venv/bin/python -m mlx_vlm.server --model m --port 8083 --host 0.0.0.0",
 ]
@@ -174,6 +176,7 @@ def test_enforce_requires_exact_true(cfg):
     assert wd.enforce_enabled(cfg) is False
 
 
+@not_on_windows("this guard is a Mac service that lists processes with ps; Windows never starts it")
 def test_enforce_true_kills_stuck_codec_process(harness):
     """Positive control for the dry-run test: same process, enforce on → SIGTERM."""
     harness.cfg.write_text(json.dumps({"watchdog": {"enforce": True}}))
@@ -181,6 +184,19 @@ def test_enforce_true_kills_stuck_codec_process(harness):
     _cycles()
     assert (777, wd.signal.SIGTERM) in harness.kills
     assert "watchdog_kill" in [a[0] for a, _ in harness.events]
+
+
+def test_windows_never_runs_this_guard_and_without_ps_it_ends_nothing(harness, monkeypatch):
+    never = json.loads((REPO / "packaging" / "windows" / "services.json").read_text(encoding="utf-8"))["never"]
+    assert "codec-watchdog" in never
+
+    def no_such_program(argv, **kw):
+        raise FileNotFoundError(argv[0])
+    monkeypatch.setattr(wd.subprocess, "run", no_such_program)
+    harness.cfg.write_text(json.dumps({"watchdog": {"enforce": True}}))
+    assert wd.get_watched_processes() == []
+    _cycles(wd.IDLE_STRIKES_MAX + 2)
+    assert harness.kills == [] and harness.events == []
 
 
 def test_active_process_resets_strikes(harness):

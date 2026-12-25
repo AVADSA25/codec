@@ -30,7 +30,7 @@ class FakeCommands:
     def __call__(self, project, root, command, **kw):
         self.calls.append({"project": project, "root": root, "command": command, **kw})
         for name, text in self.writes.items():
-            (project / name).write_text(text)
+            (project / name).write_text(text, newline="\n")
         return self.result
 
 

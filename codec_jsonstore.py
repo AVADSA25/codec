@@ -8,20 +8,117 @@ only per-process `threading.Lock`s:
   `flush` + `os.fsync`, `os.replace`, `chmod 0600`. A reader never observes a
   half-written file (fixes the notifications.json corruption → fake-sample reseed,
   C-3).
-- `file_lock(path)` — a context manager taking an exclusive `fcntl.flock` on a
+- `file_lock(path)` — a context manager taking an exclusive lock (`lock_fd`) on a
   dedicated `<path>.lock` sidecar (NOT the data file, whose inode is swapped by
   the atomic replace). Hold it across a whole read→modify→write so two PROCESSES
   can't interleave and lose each other's append (fixes the pending_questions.json
   lost-question race, C-4). Per-open-fd + non-reentrant (like a `threading.Lock`).
+- `lock_fd(fd)` / `unlock_fd(fd)` — the lock itself, for modules that keep a lock file
+  open: `fcntl.flock` on macOS and Linux, one locked byte on Windows.
 """
 from __future__ import annotations
 
-import fcntl
+import builtins
+import errno
+import io
 import json
 import os
 import tempfile
+import time
 from contextlib import contextmanager
 from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
+    import socket
+
+# Windows locks bytes of a file and refuses reads of them, so lock_fd takes one byte far past
+# the end: the file stays readable while it is locked.
+_LOCK_BYTE = 1 << 30
+_LOCK_POLL_S = 0.05
+_REPLACE_WAIT_S = 2.0
+_READ_WAIT_S = 1.0
+
+
+def _windows_lock(fd: int, mode: int) -> None:
+    at = os.lseek(fd, 0, os.SEEK_CUR)
+    os.lseek(fd, _LOCK_BYTE, os.SEEK_SET)
+    try:
+        msvcrt.locking(fd, mode, 1)
+    finally:
+        os.lseek(fd, at, os.SEEK_SET)
+
+
+def lock_fd(fd: int, blocking: bool = True) -> None:
+    """Take the exclusive lock on the open file `fd`, held until `unlock_fd` or the file is closed.
+    With blocking=False raises BlockingIOError while another open file holds it."""
+    if fcntl:
+        fcntl.flock(fd, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        return
+    while True:
+        try:
+            return _windows_lock(fd, msvcrt.LK_NBLCK)
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EDEADLK):
+                raise
+        if not blocking:
+            raise BlockingIOError(errno.EWOULDBLOCK, "locked by another open file")
+        time.sleep(_LOCK_POLL_S)
+
+
+def unlock_fd(fd: int) -> None:
+    if fcntl:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    else:
+        _windows_lock(fd, msvcrt.LK_UNLCK)
+
+
+if fcntl is None:
+    # Windows refuses to replace a file another process has open, even for a read that lasts a
+    # millisecond, and refuses to read a file that is just being replaced. Every CODEC process
+    # imports this module, so both retries live here once instead of at each of those calls. The
+    # read matters most: about ninety places take "cannot be read" for "not there yet", and some
+    # of them then write their empty default over the file.
+    _os_replace = os.replace
+    _io_open = io.open
+
+    def _replace_with_retry(src, dst, **kwargs):
+        end = time.monotonic() + _REPLACE_WAIT_S
+        while True:
+            try:
+                return _os_replace(src, dst, **kwargs)
+            except PermissionError:
+                if time.monotonic() >= end or os.path.isdir(dst):
+                    raise
+                time.sleep(0.02)
+
+    def _open_with_retry(file, mode="r", *args, **kwargs):
+        end = time.monotonic() + _READ_WAIT_S
+        while True:
+            try:
+                return _io_open(file, mode, *args, **kwargs)
+            except PermissionError:
+                if set(mode) & set("wax+") or time.monotonic() >= end or os.path.isdir(file):
+                    raise
+                time.sleep(0.02)
+
+    os.replace = _replace_with_retry
+    builtins.open = io.open = _open_with_retry
+
+    # "localhost" is ::1 first on Windows, and a port nobody listens on there takes two seconds to say so. Ollama
+    # and CODEC's own servers listen on 127.0.0.1 only, and every request to a model opens a new connection.
+    _getaddrinfo = socket.getaddrinfo
+
+    def _ipv4_first(host, *args, **kwargs):
+        found = _getaddrinfo(host, *args, **kwargs)
+        if host in ("localhost", b"localhost"):
+            found.sort(key=lambda a: a[0] != socket.AF_INET)
+        return found
+
+    socket.getaddrinfo = _ipv4_first
 
 
 def atomic_write_json(
@@ -80,12 +177,12 @@ def file_lock(path: Any) -> Iterator[None]:
     lock_file = None
     try:
         lock_file = open(path + ".lock", "w")
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        lock_fd(lock_file.fileno())
         yield
     finally:
         if lock_file is not None:
             try:
-                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+                unlock_fd(lock_file.fileno())
             except Exception:
                 pass
             try:
@@ -142,7 +239,9 @@ def read_modify_write(
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError, OSError):
+        except (FileNotFoundError, json.JSONDecodeError, OSError) as e:
+            if fcntl is None and isinstance(e, PermissionError):
+                raise       # the file is there and in use: the default would replace what it holds
             data = default_factory()
         new_data = mutate_fn(data)
         atomic_write_json(path, new_data, default=default, sort_keys=sort_keys)

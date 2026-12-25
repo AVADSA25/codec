@@ -16,6 +16,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parents[1]
 PKG = REPO / "packaging" / "macos"
 MANIFEST = PKG / "python-runtime.json"
@@ -50,6 +52,7 @@ def test_bundler_script_contract():
     assert "--dry-run" in t, "must support --dry-run"
 
 
+@not_on_windows("a bash script of the Mac app; install.ps1 fetches and checks the Python for Windows")
 def test_dry_run_prints_arch_url_and_sha_without_downloading():
     d = json.loads(MANIFEST.read_text())
     expect_sha = d["assets"]["aarch64"]["sha256"]

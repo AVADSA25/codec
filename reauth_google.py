@@ -3,6 +3,8 @@
 import os
 import shutil
 
+import codec_portable
+
 CREDS_PATH = os.path.expanduser("~/.codec/google_credentials.json")
 TOKEN_PATH = os.path.expanduser("~/.codec/google_token.json")
 
@@ -30,6 +32,8 @@ with os.fdopen(fd, "w") as f:
 if os.path.exists(TOKEN_PATH):
     shutil.copy2(TOKEN_PATH, TOKEN_PATH + ".backup")
     print(f"Backed up old token to {TOKEN_PATH}.backup")
+if codec_portable.WINDOWS:
+    import codec_jsonstore  # noqa: F401  its os.replace waits while another program reads the token
 os.replace(new_path, TOKEN_PATH)
 
 print(f"\n✅ New token saved with {len(SCOPES)} scopes!")

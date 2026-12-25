@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 import codec_vibe_agent as va
 import codec_vibe_agent_cmd as cmd
 import codec_vibe_projects as vp
+import codec_words
 from routes.vibe_agent import router
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     agent_env, audits, cfg, end_of, make_project, scripted, wait_finished, wait_for,
@@ -229,8 +230,8 @@ def test_a_project_with_no_check_finishes_as_before_and_the_prompt_is_the_same(s
 
 
 @pytest.mark.parametrize("how, reason, line", [
-    ("away", "away", "this run was started away from this Mac"),
-    ("no_sandbox", "no_sandbox", "the sandbox is not available on this Mac"),
+    ("away", "away", codec_words.here("this run was started away from this Mac")),
+    ("no_sandbox", "no_sandbox", codec_words.here("the sandbox is not available on this Mac")),
     ("settings_off", "commands_off", "commands are off for this run"),
     ("tools_list", "commands_off", "commands are off for this run"),
 ])

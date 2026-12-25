@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 import codec_config
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 _LOADED: dict = {}
@@ -196,6 +197,7 @@ def test_vibe_page_sends_web_false_and_the_toggle_search_marks_the_reply(web, mo
 
 # ── 3. Vision: local unless vision_provider is set ──────────────────────────
 
+@not_on_windows("pictures go to the model from Settings there; tests/test_win_llm.py has the twin")
 def test_vision_stays_local_with_a_gemini_key_and_no_provider(monkeypatch):
     import codec_config
     import requests

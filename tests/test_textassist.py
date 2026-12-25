@@ -142,7 +142,7 @@ def test_save_workflow_script():
 def test_proofread_mode_syntax():
     """codec_textassist.py has no syntax errors"""
     result = subprocess.run(
-        [sys.executable, "-c", f"import ast; ast.parse(open('{TEXTASSIST}').read())"],
+        [sys.executable, "-c", f"import ast; ast.parse(open({TEXTASSIST!r}, encoding='utf-8').read())"],
         capture_output=True, text=True, timeout=10
     )
     assert result.returncode == 0, f"Syntax error: {result.stderr}"

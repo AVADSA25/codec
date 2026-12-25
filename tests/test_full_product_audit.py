@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import WINDOWS
+
 # ── Paths ──────────────────────────────────────────────────────────────────────
 # Worktree-aware: when running from a git worktree (.claude/worktrees/<branch>),
 # the worktree's own codec_*.py files must win over ~/codec-repo's. Otherwise
@@ -485,7 +487,7 @@ class TestSkillRegistry:
         reg.scan()
         names = reg.names()
         assert "weather" in names or "web_search" in names
-        assert "terminal" in names
+        assert ("terminal" in names) is not WINDOWS  # off there until stage 3: no sandbox to run commands in
         assert "time" in names or "time_date" in names
 
     def test_registry_metadata(self):
@@ -1156,7 +1158,7 @@ class TestEcosystemConfig:
     def test_ecosystem_valid_js(self):
         """ecosystem.config.js should be valid JavaScript."""
         r = subprocess.run(
-            ["node", "-e", f"require('{REPO}/ecosystem.config.js')"],
+            ["node", "-e", f"require('{Path(REPO).as_posix()}/ecosystem.config.js')"],
             capture_output=True, text=True, timeout=10
         )
         assert r.returncode == 0, f"Invalid JS: {r.stderr}"

@@ -10,10 +10,11 @@ def test_heartbeat_import():
     from codec_heartbeat import heartbeat
     assert heartbeat is not None
 
-def test_heartbeat_runs(monkeypatch):
+def test_heartbeat_runs(monkeypatch, tmp_path):
     # Backups and the retention clean-up never touch the owner's files from a test: codec_backup
     # works in a temp folder (tests/conftest.py), and these stubs also cover an older codec_heartbeat
     # loaded from ~/codec-repo, whose clean-up opened the real memory.db.
+    import codec_alerts
     import codec_heartbeat
     import codec_memory
 
@@ -29,6 +30,8 @@ def test_heartbeat_runs(monkeypatch):
 
     monkeypatch.setattr(codec_memory, "CodecMemory", _NoMemory)
     monkeypatch.setattr(codec_heartbeat, "backup_memory_db", lambda: None)
+    monkeypatch.setattr(codec_heartbeat, "_RESTART_STATE_PATH", str(tmp_path / "pm2_restart_state.json"))
+    monkeypatch.setattr(codec_alerts.time, "sleep", lambda s: None)     # it waits 15 s for a dead service to come back
     tasks = codec_heartbeat.heartbeat()
     assert isinstance(tasks, list)
 
@@ -84,6 +87,7 @@ def test_auto_task_lines_log_lengths_not_the_task(tmp_path, monkeypatch, caplog)
 
 
 def test_mail_alert_line_logs_the_count_not_the_preview(tmp_path, monkeypatch, caplog):
+    import codec_win
     import codec_alerts
     import codec_dispatch
     import codec_heartbeat
@@ -95,6 +99,7 @@ def test_mail_alert_line_logs_the_count_not_the_preview(tmp_path, monkeypatch, c
                         lambda name, task, source: "Found 2 emails:\n* Alice: SECRET-SUBJECT-3\n")
     banners = []
     monkeypatch.setattr(codec_heartbeat.subprocess, "run", lambda args, **k: banners.append(args))
+    monkeypatch.setattr(codec_win, "notify", lambda *a: banners.append(a))  # Windows: its own notification
     _home_in(tmp_path, monkeypatch)
     caplog.set_level(logging.INFO, logger="heartbeat")
     assert codec_heartbeat.check_alerts() == ["Mail: 2 unread emails — Alice: SECRET-SUBJECT-3"], \

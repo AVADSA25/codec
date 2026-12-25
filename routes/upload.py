@@ -31,6 +31,9 @@ from fastapi.responses import JSONResponse
 
 import codec_models
 import codec_pdftext
+import codec_portable
+import codec_winpaths
+import codec_write_policy
 from codec_audit import log_event
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
@@ -98,7 +101,8 @@ _SAVE_FILE_BLOCKED_EXTS = [".pem", ".key", ".p12", ".pfx", ".keystore"]
 def _save_file_blocked_roots():
     """Realpath-resolved blocklist. Built once on first call."""
     roots = []
-    for p in _SAVE_FILE_BLOCKED_SYSTEM_ROOTS:
+    # On Windows /etc would be C:\etc, an ordinary folder. check_write knows the system folders there.
+    for p in [] if codec_portable.WINDOWS else _SAVE_FILE_BLOCKED_SYSTEM_ROOTS:
         try:
             roots.append(os.path.realpath(p))
         except Exception:
@@ -123,7 +127,10 @@ def _save_file_is_safe(path):
         _SAVE_FILE_BLOCKED_ROOTS_CACHE = _save_file_blocked_roots()
     if not path:
         return False, "Empty path"
-    expanded = os.path.expanduser(path)
+    refused = codec_write_policy.typed_problem(path)
+    if refused:
+        return False, refused
+    expanded = codec_winpaths.expand(path)
     try:
         real_path = os.path.realpath(expanded)
     except Exception:
@@ -136,10 +143,10 @@ def _save_file_is_safe(path):
         if base_lower.endswith(ext):
             return False, f"Blocked extension: {ext}"
     for blocked in _SAVE_FILE_BLOCKED_ROOTS_CACHE:
-        if real_path == blocked or real_path.startswith(blocked + os.sep):
+        if real_path == blocked or real_path.startswith(blocked + os.sep) \
+                or codec_portable.WINDOWS and codec_write_policy.near(real_path, blocked):
             return False, f"Blocked path: {blocked}"
     # P-006: only the allowed write folders, no scripts or launch files.
-    import codec_write_policy
     return codec_write_policy.check_write(real_path)
 
 
@@ -262,6 +269,13 @@ async def upload_image(request: Request):
     if not image_b64 or len(image_b64) < 100:
         return JSONResponse({"error": "No image data"}, status_code=400)
     try:
+        if codec_portable.WINDOWS:  # CODEC runs no model there: the address the owner connected reads the picture
+            import codec_vision
+            answer = await codec_vision.describe_async(image_b64, prompt, max_tokens=1000, timeout=90)
+            if not answer:
+                return JSONResponse({"error": "The model you connected could not read this picture. Connect a model that "
+                                              "reads pictures, or describe the picture in words."}, status_code=502)
+            return {"text": answer, "filename": filename}
         config = {}
         try:
             with open(config_path()) as f:
@@ -310,10 +324,11 @@ async def save_file(request: Request):
     body = await request.json()
     filename = os.path.basename(body.get("filename", "untitled.py"))
     content = body.get("content", "")
-    directory = os.path.realpath(os.path.expanduser(
-        body.get("directory", "~/codec-workspace")))
+    typed = body.get("directory", "~/codec-workspace")
+    refused = codec_write_policy.typed_problem(typed, folder=True)  # Windows: not even looked up then
+    directory = typed if refused else codec_write_policy._real(typed)
     target_path = os.path.join(directory, filename)
-    ok, reason = _save_file_is_safe(target_path)
+    ok, reason = (False, refused) if refused else _save_file_is_safe(target_path)
     if not ok:
         try:
             log_event("save_file_blocked", "codec-dashboard",
@@ -326,6 +341,6 @@ async def save_file(request: Request):
             {"error": "Directory not allowed", "reason": reason},
             status_code=403)
     os.makedirs(directory, exist_ok=True)
-    with open(target_path, "w") as f:
+    with open(target_path, "w", encoding="utf-8", newline="") as f:
         f.write(content)
     return {"path": target_path, "size": len(content)}

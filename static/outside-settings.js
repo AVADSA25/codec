@@ -8,6 +8,7 @@
 (function (root) {
   'use strict';
 
+  var WINDOWS = typeof document !== 'undefined' && (document.documentElement || { dataset: {} }).dataset.os === 'windows';
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   // ── plain functions ────────────────────────────────────────────────────
@@ -120,17 +121,17 @@
     var O = root.CodecOutside, bad = O.hostProblem(location, '/#security');
     if (bad) { pkSay(bad.text, bad.link); return; }
     if (!root.PublicKeyCredential || !navigator.credentials || !root.isSecureContext) {
-      pkSay('This browser cannot make a passkey here. Use Chrome on the phone, or Chrome at localhost on the Mac.');
+      pkSay('This browser cannot make a passkey here. Use Chrome on the phone, or Chrome at localhost on the ' + (WINDOWS ? 'PC' : 'Mac') + '.');
       return;
     }
     pkSay('');
     var name;
     ask({ title: 'Add a passkey', message: 'A name, so you can tell this device apart later.',
-          input: { label: 'Name', value: root.innerWidth < 768 ? 'Phone' : 'Mac', required: true, maxlength: 40 }, confirm: 'Next' })
+          input: { label: 'Name', value: root.innerWidth < 768 ? 'Phone' : (WINDOWS ? 'PC' : 'Mac'), required: true, maxlength: 40 }, confirm: 'Next' })
       .then(function (n) {
         if (n == null) return null;
         name = n;
-        return ask({ title: 'Your PIN', message: 'Type your CODEC PIN to confirm it is you. No PIN set: leave it empty and confirm with Touch ID on the Mac.',
+        return ask({ title: 'Your PIN', message: 'Type your CODEC PIN to confirm it is you.' + (WINDOWS ? '' : ' No PIN set: leave it empty and confirm with Touch ID on the Mac.'),
                      input: { label: 'PIN', type: 'password', inputmode: 'numeric', maxlength: 64 }, confirm: 'Add passkey' });
       })
       .then(function (pin) {

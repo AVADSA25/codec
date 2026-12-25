@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 import codec_applescript
+from platform_twins import not_on_windows
 
 _REPO = Path(__file__).resolve().parents[1]
 
@@ -97,6 +98,7 @@ def test_apple_notes(osa, payload):
     assert text == text.strip() and text  # the whole note sits in the literal
 
 
+@not_on_windows("no AppleScript there; tests/test_win_skills.py checks what the skill starts")
 @pytest.mark.parametrize("payload", PAYLOADS[:1] + PAYLOADS[3:])
 def test_app_switch(osa, payload):
     _load("app_switch").run("switch to zzapp " + payload)

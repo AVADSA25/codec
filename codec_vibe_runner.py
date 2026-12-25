@@ -25,7 +25,6 @@ import http.server
 import mimetypes
 import os
 import posixpath
-import resource
 import signal
 import socket
 import subprocess
@@ -34,8 +33,15 @@ import time
 import urllib.parse
 from pathlib import Path
 
+try:
+    import resource
+except ImportError:  # Windows has no process limits of this kind
+    resource = None
+
 import codec_envscrub
+import codec_portable
 import codec_vibe_projects as vp
+import codec_winpaths
 from codec_vibe_projects import VibeError
 
 PORT_RANGE = range(5300, 5400)
@@ -106,6 +112,13 @@ def _check_port(port) -> int | None:
 _TEXTY = ("application/javascript", "application/json", "image/svg+xml", "application/xml")
 
 
+class _Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        if codec_portable.WINDOWS:      # there the option lets another program listen on the same port
+            self.allow_reuse_address = False
+        super().server_bind()
+
+
 class _Serve:
     kind = "serve"
 
@@ -115,7 +128,7 @@ class _Serve:
         self.started = self.last_seen = time.time()
         self.command_chars = 0
         self.real_root = os.path.realpath(root)
-        self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), _handler_for(self))
+        self.httpd = _Server(("127.0.0.1", port), _handler_for(self))
         self.httpd.daemon_threads = True
         self.thread = threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True)
         self.thread.start()
@@ -192,6 +205,9 @@ def _handler_for(target: _Serve):
                 return self._plain(400)
             if "\x00" in path or "\\" in path:
                 return self._plain(400)
+            # there index.html::$DATA, CREDEN~1.JSO, CON and "x.html." are other names of a file, C:/x is outside
+            if codec_portable.WINDOWS and codec_winpaths.problem("./" + path.lstrip("/")):
+                return self._plain(404)
             segs = [s for s in posixpath.normpath("/" + path.lstrip("/")).split("/") if s]
             if any(s.startswith(".") for s in segs):
                 return self._plain(404)
@@ -207,6 +223,8 @@ def _handler_for(target: _Serve):
                 if not path.endswith("/") and segs:      # built from the cleaned segments, never from the raw path
                     return self._plain(301, "", {"Location": "/" + "/".join(urllib.parse.quote(x) for x in segs) + "/"})
                 real = os.path.join(real, "index.html")
+                if codec_portable.WINDOWS and codec_portable.is_link(real):     # it may lead out of the project
+                    return self._plain(404)
             if not os.path.isfile(real):
                 return self._plain(404)
             try:
@@ -214,6 +232,8 @@ def _handler_for(target: _Serve):
                 if size > SERVE_MAX_BYTES:
                     return self._plain(413)
                 ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
+                if codec_portable.WINDOWS:      # its registry may call .js text/plain, which nosniff keeps from running
+                    ctype = mimetypes.MimeTypes().guess_type(real)[0] or ctype
                 if (ctype.startswith("text/") or ctype in _TEXTY) and "charset" not in ctype:
                     ctype += "; charset=utf-8"
                 f = open(real, "rb")
@@ -392,6 +412,8 @@ def _reap_stale_once() -> None:
     if _REAPED:
         return
     _REAPED = True
+    if resource is None:        # Windows: nothing was started, and a run.json copied from a Mac names a stranger
+        return
     import json
     root = vp.vibe_root()
     try:
@@ -492,6 +514,8 @@ def start_serve(pid: str) -> dict:
 
 
 def start_run(pid: str, command, port=None) -> dict:
+    if resource is None:        # Windows: no process group, no limits, so nothing is started
+        raise VibeError(501, "Running a command is not available on Windows yet. Show the project instead")
     rdir, pdir, _attached = _dirs(pid)
     cmd = _check_command(command)
     listen = _check_port(port)

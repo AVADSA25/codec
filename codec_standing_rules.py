@@ -42,7 +42,7 @@ def _empty() -> Dict:
 
 def load() -> Dict:
     try:
-        with open(RULES_PATH) as f:
+        with open(RULES_PATH, encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict) or not isinstance(data.get("rules"), list):
             return _empty()

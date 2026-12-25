@@ -6,7 +6,6 @@ import asyncio
 import importlib.util
 import json
 import os
-import stat
 import subprocess
 import sys
 import threading
@@ -17,6 +16,7 @@ import pytest
 
 import codec_dispatch
 import codec_ui_tars as ut
+from platform_twins import assert_private, not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 MODEL = "org/tars"
@@ -86,11 +86,25 @@ def _ready_after_start(w, monkeypatch):
     monkeypatch.setattr(ut, "_port_open", lambda port, timeout=0.5: bool(FakePopen.calls) or w.port_open)
 
 
+_mac_server = not_on_windows("no mouse control there yet (stage 2 of the Windows plan), so no server either: "
+                             "test_on_windows_nothing_starts_and_the_answer_says_why")
+
+
+def test_on_windows_nothing_starts_and_the_answer_says_why(world, monkeypatch):
+    """Runs on every system: only codec_portable.WINDOWS is set."""
+    monkeypatch.setattr(ut.codec_portable, "WINDOWS", True)
+    for cfg in (CFG, {**CFG, "ui_tars": {"on_demand": False}}, {**CFG, "ui_tars_base_url": "http://10.0.0.5:9000/v1/"}):
+        assert ut.endpoint(cfg) == (None, "Mouse control is not available on Windows yet.")
+    assert FakePopen.calls == [] and not os.path.exists(ut.state_path())
+
+
+@_mac_server
 def test_the_owners_own_server_is_used_and_nothing_starts(world):
     assert ut.endpoint({**CFG, "ui_tars_base_url": "http://10.0.0.5:9000/v1/"}) == ("http://10.0.0.5:9000/v1", None)
     assert FakePopen.calls == []
 
 
+@_mac_server
 def test_switched_off_gives_the_old_url(world, monkeypatch):
     assert ut.endpoint({**CFG, "ui_tars": {"on_demand": False}}) == (ut.LEGACY_URL, None)
     monkeypatch.setenv("UI_TARS_ON_DEMAND", "false")
@@ -98,6 +112,7 @@ def test_switched_off_gives_the_old_url(world, monkeypatch):
     assert FakePopen.calls == []
 
 
+@_mac_server
 @pytest.mark.parametrize("reason, setup, words", [
     ("not_installed", lambda w, tmp: (tmp / "hub" / "models--org--tars" / "snapshots").rmdir(), "not installed"),
     ("image_job", lambda w, tmp: setattr(w, "image", True), "image is being generated"),
@@ -112,6 +127,7 @@ def test_refusals_start_nothing_and_say_why(world, tmp_path, reason, setup, word
     assert FakePopen.calls == []
 
 
+@_mac_server
 def test_start_command_environment_and_state(world, monkeypatch):
     monkeypatch.setenv("SOME_API_KEY", "secret-value")
     _ready_after_start(world, monkeypatch)
@@ -126,12 +142,13 @@ def test_start_command_environment_and_state(world, monkeypatch):
     assert "SOME_API_KEY" not in env
     state = json.loads(Path(ut.state_path()).read_text())
     assert state["port"] == 8087 and state["model"] == MODEL and state["pid"] > 50000
-    assert stat.S_IMODE(os.stat(ut.state_path()).st_mode) == 0o600
-    assert stat.S_IMODE(os.stat(ut.log_path()).st_mode) == 0o600
+    assert_private(ut.state_path())
+    assert_private(ut.log_path())
     (event, extra), = world.audits
     assert event == "ui_tars_server_started" and extra["model"] == MODEL and extra["port"] == 8087
 
 
+@_mac_server
 def test_a_running_server_is_reused(world, monkeypatch):
     _ready_after_start(world, monkeypatch)
     first = ut.endpoint(CFG)
@@ -140,6 +157,7 @@ def test_a_running_server_is_reused(world, monkeypatch):
     assert len(FakePopen.calls) == 1
 
 
+@_mac_server
 def test_a_server_that_never_opens_its_port_is_stopped(world):
     url, message = ut.endpoint(CFG)
     assert url is None and "did not start" in message
@@ -148,6 +166,7 @@ def test_a_server_that_never_opens_its_port_is_stopped(world):
     assert world.audits[-1] == ("ui_tars_server_refused", {"reason": "load_failed"})
 
 
+@_mac_server
 def test_a_server_that_exits_while_loading_is_not_stopped_again(world):
     FakePopen.exit_code = 1
     url, message = ut.endpoint(CFG)
@@ -155,6 +174,7 @@ def test_a_server_that_exits_while_loading_is_not_stopped_again(world):
     assert world.stopped == []
 
 
+@_mac_server
 def test_two_callers_at_once_start_one_server(world, monkeypatch):
     _ready_after_start(world, monkeypatch)
     results = []
@@ -167,6 +187,7 @@ def test_two_callers_at_once_start_one_server(world, monkeypatch):
     assert len(FakePopen.calls) == 1
 
 
+@_mac_server
 def test_a_reused_pid_in_the_state_file_is_never_stopped(world, monkeypatch):
     os.makedirs(os.path.dirname(ut.state_path()), exist_ok=True)
     Path(ut.state_path()).write_text(json.dumps({"pid": os.getpid(), "port": 8087, "model": MODEL}))

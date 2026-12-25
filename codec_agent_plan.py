@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import ntpath
 import os
 import re
 import secrets
@@ -30,6 +31,8 @@ from dataclasses import dataclass, field, asdict, fields as _dc_fields
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+import codec_portable
+import codec_winpaths
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 log = logging.getLogger("codec_agent_plan")
@@ -64,7 +67,7 @@ _GLOBAL_GRANTS_PATH = _CODEC_DIR / "agent_global_grants.json"
 # Each agent gets ~/codec-projects/<slugified-title>/ on creation, openable
 # in any IDE. Override via ~/.codec/config.json:agents.project_root_dir
 # or env CODEC_PROJECT_ROOT_DIR.
-_PROJECT_ROOT = Path(os.path.expanduser(
+_PROJECT_ROOT = Path(codec_winpaths.expand(
     os.environ.get("CODEC_PROJECT_ROOT_DIR", "") or "~/codec-projects"
 ))
 
@@ -241,7 +244,8 @@ def _agent_dir(agent_id: str) -> Path:
     # '.'/'~' could escape _AGENTS_DIR (read/shape JSON outside it). Readers
     # below catch this and degrade to empty so the endpoints return 404, not 500.
     if (not agent_id or "/" in agent_id or "\\" in agent_id or ".." in agent_id
-            or agent_id.startswith(".") or agent_id.startswith("~")):
+            or agent_id.startswith(".") or agent_id.startswith("~")
+            or (codec_portable.WINDOWS and codec_winpaths.problem(agent_id))):  # "d:x" is a folder on another drive
         raise ValueError(f"unsafe agent_id: {agent_id!r}")
     return _AGENTS_DIR / agent_id
 
@@ -483,6 +487,24 @@ Rules:
 """
 
 
+def _plan_system_prompt() -> str:
+    """_PLAN_SYSTEM_PROMPT, with what it says about paths and file_search true for Windows there."""
+    if not codec_portable.WINDOWS:
+        return _PLAN_SYSTEM_PROMPT
+    return _PLAN_SYSTEM_PROMPT.replace(
+        "across the whole Mac (uses macOS Spotlight). It opens a Terminal window and returns at most 5 results.",
+        "in the user's Documents, Desktop, Downloads and Projects folders. It returns only the first matches.",
+    ).replace(
+        "or another system folder: such a plan is refused.\n",
+        "or another system folder: such a plan is refused.\n"
+        "- This computer runs Windows. Write every path with forward slashes, starting with ~/ or a drive letter: "
+        "~/Documents/x or C:/Users/name/x. A path that starts with a slash, a network path and anything under "
+        "~/AppData, C:/Windows, C:/Program Files or C:/ProgramData is refused too.\n"
+        "- Files can be written only in Documents, Desktop, Downloads, Projects, ~/codec-workspace and the project "
+        "folder, and never as scripts or programs (.js, .bat, .ps1 and the like): put JavaScript inside the HTML file.\n",
+    )
+
+
 def draft_plan(agent_id: str, description: str, registry=None,
                available_skills: Optional[List[str]] = None,
                project_dir: Optional[Path] = None) -> Plan:
@@ -506,8 +528,8 @@ def draft_plan(agent_id: str, description: str, registry=None,
     project_hint = ""
     if project_dir is not None:
         project_hint = (
-            f"\nProject folder: {project_dir}\n"
-            f"Default write_paths for this agent: \"{project_dir}/**\". "
+            f"\nProject folder: {Path(project_dir).as_posix()}\n"
+            f"Default write_paths for this agent: \"{Path(project_dir).as_posix()}/**\". "
             f"Files the user will open in their IDE land here. "
             f"Don't write outside this folder unless the project description "
             f"explicitly requires it.\n"
@@ -522,7 +544,7 @@ def draft_plan(agent_id: str, description: str, registry=None,
     )
 
     try:
-        raw = _qwen_chat(user_prompt, _PLAN_SYSTEM_PROMPT)
+        raw = _qwen_chat(user_prompt, _plan_system_prompt())
     except QwenUnavailableError:
         raise
     except (ConnectionError, OSError, RuntimeError) as e:
@@ -584,7 +606,7 @@ def draft_plan(agent_id: str, description: str, registry=None,
     )
     retry_prompt = user_prompt + correction
     try:
-        raw2 = _qwen_chat(retry_prompt, _PLAN_SYSTEM_PROMPT)
+        raw2 = _qwen_chat(retry_prompt, _plan_system_prompt())
     except (QwenUnavailableError, ConnectionError, OSError, RuntimeError) as e:
         # If the retry call itself fails, surface the ORIGINAL validation
         # error — that's more diagnostic than "qwen flaked on retry".
@@ -892,7 +914,9 @@ def _slugify(title: str) -> str:
     s = _SLUG_RE.sub("-", (title or "").lower()).strip("-")
     if not s:
         s = "project"
-    return s[:MAX_PROJECT_SLUG_LEN].rstrip("-") or "project"
+    s = s[:MAX_PROJECT_SLUG_LEN].rstrip("-") or "project"
+    # "con", "nul" and "com1" are devices on Windows, not folder names
+    return f"project-{s}" if codec_portable.WINDOWS and codec_winpaths.problem(s) else s
 
 
 def _project_root() -> Path:
@@ -906,7 +930,7 @@ def _project_root() -> Path:
             data = json.loads(cfg.read_text())
             override = (data.get("agents") or {}).get("project_root_dir")
             if override:
-                return Path(os.path.expanduser(override))
+                return Path(codec_winpaths.expand(override))
         except Exception:
             pass
     return _PROJECT_ROOT
@@ -952,6 +976,17 @@ _PATH_TOKEN = _re_path.compile(
       r"/[A-Za-z0-9_.\-/]+"
     r")"
 )
+# On Windows: ~ or a drive, then either slash. Inside quotes a name may hold spaces.
+# Outside them a name that goes on where it is cut is left out, it would be another
+# folder: D:\work\!old is not D:\work, and neither is D:\work - old\x.
+_WINDOWS_PATH_TOKEN = _re_path.compile(
+    r"(?P<q>[\"'`])?(?<![\w~:/\\.-])"
+    r"(?P<path>(?:~|[A-Za-z]:)[\\/]"
+      r"(?(q)(?:(?!(?P=q))[^\"<>|?*:\r\n])+(?=(?P=q)(?!\w)|[*?])"
+      r"|[\w.\\/~-]+(?=[*?]|[\"'`)\]}>.,;:!\u2026\u201d\u2019\u00bb]*(?:\s|\Z))"
+      r"(?![^\s\\/]*[^\S\r\n][^\\/\r\n:~]*[^\s\\/:~]\\))"
+    r")"
+)
 
 # Never auto-grant these — keep approval friction.
 #
@@ -992,11 +1027,27 @@ _PATH_BLOCKLIST_ROOT_ANCHORED = frozenset({
 _GLOB_CHARS = "*?["
 
 
+def _blocklist() -> tuple:
+    """_PATH_BLOCKLIST_SUBSTRINGS. On Windows without the folders at the Mac's
+    root (a path without a drive is refused there anyway, and D:/private is the
+    owner's own), and with AppData and the whole of ~/.codec: the keys that a
+    Mac has in the Keychain are a file in it there."""
+    if not codec_portable.WINDOWS:
+        return _PATH_BLOCKLIST_SUBSTRINGS
+    return tuple(b for b in _PATH_BLOCKLIST_SUBSTRINGS
+                 if b not in _PATH_BLOCKLIST_ROOT_ANCHORED) + ("/.codec", "/AppData")
+
+
 def _folded_parts(path: str) -> List[str]:
     """The path's segments, case-folded (the Mac's disk is case-insensitive, so
     ~/.SSH is ~/.ssh), after expanduser and abspath (which collapses `..` and
     `.`; a relative path is read against the process's folder, as the runner's
     realpath reads a relative grant). Raises on an unusable path."""
+    if codec_portable.WINDOWS:
+        # Without the drive, so the list holds on every one. upper() first: a
+        # dotless i or a long s becomes the plain letter it can pass for.
+        rest = ntpath.splitdrive(ntpath.abspath(codec_winpaths.expand(path)))[1]
+        return [s.upper().casefold() for s in rest.split("\\") if s]
     absolute = os.path.abspath(os.path.expanduser(path))
     return [s.casefold() for s in absolute.split(os.sep) if s]
 
@@ -1043,7 +1094,7 @@ def _blocked_locations() -> List[List[str]]:
     (/Library/Keychains)."""
     home = _folded_parts("~")
     out = []
-    for b in _PATH_BLOCKLIST_SUBSTRINGS:
+    for b in _blocklist():
         parts = _pattern_parts(b)
         out.append(parts)
         if b not in _PATH_BLOCKLIST_ROOT_ANCHORED:
@@ -1061,6 +1112,8 @@ def _grant_contains_blocked(path: str) -> bool:
     nothing there and is not refused here."""
     if not path:
         return False
+    if codec_portable.WINDOWS:
+        path = path.replace("\\", "/")
     try:
         cut = min([i for i in (path.find(c) for c in _GLOB_CHARS) if i >= 0],
                   default=-1)
@@ -1075,12 +1128,72 @@ def _grant_contains_blocked(path: str) -> bool:
         return True  # fail-safe: treat unparseable paths as blocked
 
 
+def windows_path_refused(path: str, glob: bool = False) -> bool:
+    """On Windows: is this text refused as a path, wherever it leads? What
+    codec_winpaths.problem refuses, `..`, a path that starts with a slash (the
+    root of whatever drive the program is on), another account's `~name`, a
+    `%NAME%` and a space at either end. Text only, and asked before anything
+    looks at the disk: looking up a network path already signs in there."""
+    return bool(codec_winpaths.problem(path, glob=glob)
+                or path != path.strip() or path[0] in "\\/"
+                or re.match(r"~[^\\/]", path) or re.search(r"%\w[\w()]*%", path)
+                or ".." in re.split(r"[\\/]", path))
+
+
+def windows_real(path: str) -> str:
+    """Where this path leads on Windows: links, short names and letter case
+    resolved. OSError when a link is still in it afterwards. Windows keeps old
+    ones (~/Application Data is AppData) whose rights can stop realpath from
+    following them, and a comparison would take such a link for a plain folder."""
+    real = part = ntpath.realpath(codec_winpaths.expand(path))
+    while part != ntpath.dirname(part):
+        if codec_portable.is_link(part):
+            raise OSError(f"a link that cannot be followed: {part}")
+        part = ntpath.dirname(part)
+    return real
+
+
+def _windows_refuses(grant: str) -> bool:
+    """What only Windows adds to _is_path_blocklisted. The grant's root folder
+    (as in _grant_contains_blocked, and as the runner's gate reads it, which
+    takes D:/x/.ssh* for the folder D:/x/.ssh) is taken as typed and as the disk
+    resolves it, through junctions, short names and moved folders. Refused: a
+    folder on the network, the whole folder of an account, the folders of
+    Windows and of other programs (codec_winpaths.blocked_roots), and every
+    parent of one."""
+    if windows_path_refused(grant, glob=True):
+        return True
+    root = re.split(r"[*?\[]", grant, maxsplit=1)[0]
+    if root != grant:
+        root = root[:max(root.rfind("/"), root.rfind("\\")) + 1] or "."
+    try:
+        accounts = codec_winpaths.fold(ntpath.dirname(ntpath.abspath(codec_winpaths.expand("~"))))
+        closed = codec_winpaths.blocked_roots()
+        closed += [ntpath.realpath(c) for c in closed]
+        for start in {root, grant.partition("*")[0] or root}:
+            typed = ntpath.abspath(codec_winpaths.expand(start))
+            real = windows_real(typed)
+            for folder in (typed, real):
+                if folder.startswith("\\\\") or codec_winpaths.fold(ntpath.dirname(folder)) == accounts:
+                    return True
+                if any(codec_winpaths.under(a.upper(), b.upper())
+                       for c in closed for a, b in ((folder, c), (c, folder))):
+                    return True
+            if any(_path_segments_match(real, b) for b in _blocklist()) or _grant_contains_blocked(real):
+                return True
+        return False
+    except Exception:
+        return True  # fail-safe: treat unparseable paths as blocked
+
+
 def _is_path_blocklisted(path: str) -> bool:
     """True iff the path traverses any segment-sequence in
     `_PATH_BLOCKLIST_SUBSTRINGS` (D-14 + D-16 closure, case-folded and with the
     system folders anchored at `/` since R-02), or, as a grant, contains a
-    blocked folder (R-02)."""
-    return (any(_path_segments_match(path, b) for b in _PATH_BLOCKLIST_SUBSTRINGS)
+    blocked folder (R-02). Windows adds `_windows_refuses`."""
+    if codec_portable.WINDOWS and path and _windows_refuses(path):
+        return True
+    return (any(_path_segments_match(path, b) for b in _blocklist())
             or _grant_contains_blocked(path))
 
 
@@ -1096,6 +1209,8 @@ def _blocked_manifest_paths(pm: "PermissionManifest") -> List[str]:
 
 
 def _normalize_path(p: str) -> str:
+    if codec_portable.WINDOWS:
+        return re.sub(r"[\\/]+", "/", p.rstrip(" .")).rstrip("/")
     p = p.rstrip(".,;:!?\"')\n")
     if p.endswith("/"):
         p = p[:-1]
@@ -1126,7 +1241,7 @@ def extract_user_paths(description: str) -> tuple[list[str], list[str]]:
                    "store", "dump", "log to", "create at", "into")
 
     desc_lower = description.lower()
-    for m in _PATH_TOKEN.finditer(description):
+    for m in (_WINDOWS_PATH_TOKEN if codec_portable.WINDOWS else _PATH_TOKEN).finditer(description):
         raw = _normalize_path(m.group("path"))
         if not raw or raw in seen:
             continue

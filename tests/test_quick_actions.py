@@ -20,10 +20,13 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parents[1]
 PKG = REPO / "packaging" / "macos"
 TITLES = ["Elevate", "Explain", "Prompt", "Proofread", "Read Aloud", "Reply", "Save", "Translate"]
 BASH = shutil.which("bash")
+off_windows = not_on_windows("Quick Actions and codec_textassist.py work in the Mac's Services menu; Windows has neither")
 
 
 def _load(path: Path, name: str):
@@ -193,6 +196,7 @@ def test_a_moved_app_gives_one_notice_no_shell_text_and_exit_0(qa, tmp_path):
     assert not (tmp_path / "clipboard.txt").exists(), "the clipboard is left alone"
 
 
+@off_windows
 @pytest.mark.skipif(BASH is None, reason="needs bash")
 def test_the_script_copies_the_selection_and_runs_the_assistant_from_the_app_folder(qa, tmp_path):
     tools, calls = _fake_tools(tmp_path)
@@ -238,6 +242,7 @@ def test_first_run_writes_them_from_a_bundle(first_run, tmp_path):
     assert "Quick Actions" in " ".join(first_run.plan())
 
 
+@off_windows
 def test_first_run_skips_outside_the_app_when_switched_off_and_from_a_dmg(first_run, tmp_path):
     services = tmp_path / "Services"
     home = tmp_path / "codec_home"
@@ -353,6 +358,7 @@ def _run_textassist(tmp_path: Path, mode: str) -> tuple[list, str]:
     return calls, (clip.read_text() if clip.exists() else "")
 
 
+@off_windows
 @pytest.mark.parametrize("mode", ["proofread", "elevate", "reply", "prompt"])
 def test_textassist_replaces_the_selection_in(tmp_path, mode):
     calls, clipboard = _run_textassist(tmp_path, mode)
@@ -360,6 +366,7 @@ def test_textassist_replaces_the_selection_in(tmp_path, mode):
     assert calls == ["pbcopy", "paste"], calls
 
 
+@off_windows
 @pytest.mark.parametrize("mode", ["explain", "translate"])
 def test_textassist_shows_a_window_and_copies_without_pasting_in(tmp_path, mode):
     calls, clipboard = _run_textassist(tmp_path, mode)

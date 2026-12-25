@@ -20,6 +20,7 @@ from datetime import datetime
 
 # Runtime types and the tool registry come from codec_agents.
 from codec_agents import Agent, Crew, Tool, get_all_tools  # noqa: F401
+import codec_words
 
 log = logging.getLogger("codec_crews")
 
@@ -285,7 +286,7 @@ def social_media_crew(**kwargs) -> Crew:
     # Inject CODEC product context when topic mentions CODEC
     codec_ctx = ""
     if "codec" in topic.lower():
-        codec_ctx = (
+        codec_ctx = codec_words.here(
             "\n\nIMPORTANT CONTEXT: CODEC is an open-source intelligent command layer for macOS "
             "— a voice-controlled AI workstation with 50+ skills, 10+ multi-agent crews, local LLMs, "
             "and Google Workspace integration. It is NOT a video codec. "

@@ -18,12 +18,18 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 import codec_models
+import codec_portable
+import codec_vision
 from codec_audit import log_event
 from routes._shared import _audit_event, get_db
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 router = APIRouter()
 log = logging.getLogger("codec_dashboard")
+
+# Windows has no picture model of its own: the owner's address reads the picture, or this sentence says so.
+PICTURE_NOT_READ = ("The picture could not be read. Check in Settings, under Vision, that a model that reads "
+                    "pictures is set.")
 
 
 @router.post("/api/vision")
@@ -66,10 +72,17 @@ async def vision_analyze(request: Request):
             "temperature": 0.7
         }
         headers = {"Content-Type": "application/json"}
-        # In a thread: on the event loop this froze the whole dashboard while the model answered.
-        r = await asyncio.to_thread(rq.post, f"{vision_url}/chat/completions", json=payload, headers=headers, timeout=120)
-        data = r.json()
-        answer = data["choices"][0]["message"]["content"].strip()
+        if codec_portable.WINDOWS:
+            answer = await asyncio.to_thread(codec_vision.describe_sync, image_b64, prompt,
+                                             mime="image/jpeg", max_tokens=4000)
+            vision_model = codec_vision._vision_config()[3]
+            if not answer:
+                return JSONResponse({"error": PICTURE_NOT_READ}, status_code=502)
+        else:
+            # In a thread: on the event loop this froze the whole dashboard while the model answered.
+            r = await asyncio.to_thread(rq.post, f"{vision_url}/chat/completions", json=payload, headers=headers, timeout=120)
+            data = r.json()
+            answer = data["choices"][0]["message"]["content"].strip()
         _audit_event("vision_request", prompt_len=len(prompt), prompt_preview=prompt[:100])
         log_event("chat_vision", "codec-dashboard",
                   f"Vision analysis: {prompt[:60]}",

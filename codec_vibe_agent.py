@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import codec_portable
 import codec_vibe_agent_check as vcheck
 import codec_vibe_agent_cmd as cmdmod
 import codec_vibe_agent_hooks as vhooks
@@ -38,6 +39,7 @@ import codec_vibe_agent_rules as vrules
 import codec_vibe_agent_search as vsearch
 import codec_vibe_playbooks as vpb
 import codec_vibe_projects as vp
+import codec_words
 from codec_vibe_projects import VibeError
 
 log = logging.getLogger("codec_vibe_agent")
@@ -323,7 +325,11 @@ def _resolve_llm(kind: str, confirm_cloud: bool = False, cloud_id=None) -> _Llm:
             model = codec_models.DEFAULT_MODEL
         except Exception:
             model = ""
-    return _Llm("local", base, model, "Local")
+    label = "Local"
+    if codec_portable.WINDOWS:      # chat there often runs at the owner's own public address: the run card names it
+        import codec_llm
+        label = codec_llm._public_host(base) or label
+    return _Llm("local", base, model, label)
 
 
 def models_info() -> dict:
@@ -332,7 +338,8 @@ def models_info() -> dict:
     import urllib.parse
     import codec_cloud_models as ccm
     cfg = _cfg()
-    out = {"local": {"label": "Local", "model": _resolve_llm("local").model}, "cloud": None, "clouds": [],
+    local = _resolve_llm("local")
+    out = {"local": {"label": local.label, "model": local.model}, "cloud": None, "clouds": [],
            "limits": {k: settings()[k] for k in ("max_steps", "max_seconds")}}
     ents = ccm.entries(cfg)
     for e in ents:
@@ -464,7 +471,7 @@ def _spill_file(pid: str, run_id: str, n) -> "Path | None":
 def _read_spill(path) -> "bytes | None":
     """A kept output file, never through a link and never more than the cap. None when it is not there."""
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = codec_portable.open_nofollow(path, os.O_RDONLY | codec_portable.NONBLOCK)
     except (OSError, TypeError):
         return None
     with os.fdopen(fd, "rb") as f:
@@ -657,7 +664,7 @@ def notebook_lines(text: str) -> "list | None":
 def _file_bytes(full: Path) -> "bytes | None":
     """A project file's bytes, never through a link, at most 1 MB. None when it cannot be read so."""
     try:
-        fd = os.open(full, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = codec_portable.open_nofollow(full, os.O_RDONLY | codec_portable.NONBLOCK)
     except OSError:
         return None
     with os.fdopen(fd, "rb") as f:
@@ -1023,10 +1030,10 @@ def _notes_bytes(pdir: Path, parts: tuple) -> tuple:
     cur = pdir
     for seg in parts[:-1]:
         cur = cur / seg
-        if os.path.islink(cur) or not cur.is_dir():
+        if codec_portable.is_link(cur) or not cur.is_dir():
             return None, ""
     try:
-        fd = os.open(cur / parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = codec_portable.open_nofollow(cur / parts[-1], os.O_RDONLY | codec_portable.NONBLOCK)
     except FileNotFoundError:
         return None, ""
     except OSError:
@@ -1469,7 +1476,7 @@ class Run:
                 if p.stem not in live:
                     p.unlink()
             for p in d.iterdir():                   # a run's kept output goes with its log (P-043); never a link
-                if (RUN_ID_RE.match(p.name) and p.name not in live and not p.is_symlink() and p.is_dir()
+                if (RUN_ID_RE.match(p.name) and p.name not in live and not codec_portable.is_link(p) and p.is_dir()
                         and not (d / f"{p.name}.jsonl").exists()):
                     shutil.rmtree(p, ignore_errors=True)
         except (OSError, VibeError):
@@ -1559,6 +1566,9 @@ class Run:
         self._emit("start", goal=self.goal, model=self._model_info(), can_run=self.can_run,
                    commands="run_check" in self.allowed,
                    limits={k: self.limits[k] for k in ("max_steps", "max_seconds")}, start_checkpoint=self.start_cp, **more)
+        if codec_portable.WINDOWS and self.can_run and self.mode == "default" and not self.review:
+            self._emit("note", step=0, text="Commands do not run on Windows yet: the agent reads and changes files, but "
+                                            "cannot run or test them.")
         if self.playbook:                                   # the playbook it starts with
             self._emit("playbook", step=self.step, **_playbook_event(self.playbook, self.allowed))
         if self.todo:                                       # the list of the run this one continues
@@ -1630,7 +1640,9 @@ class Run:
                 self._model_fails += 1
                 self.step -= 1
                 if self._model_fails >= MODEL_RETRIES:
-                    return self._end("failed", "The model did not answer. Check that it is running, then try again.")
+                    return self._end("failed", "The model did not answer. Check that " + (
+                        "Ollama is running, or that the model address and key in Settings are right" if codec_portable.WINDOWS
+                        else "it is running") + ", then try again.")
                 _sleep(2.0)
                 continue
             self._model_fails = 0
@@ -1911,7 +1923,7 @@ class Run:
         if c["state"] == "passed":
             return f"{name} passed (exit 0 after {c['seconds']} s)."
         if c["state"] == "skipped":
-            return f"{name} did not run: {CHECK_REASONS.get(c['reason'], 'it could not run')}."
+            return f"{name} did not run: {codec_words.here(CHECK_REASONS.get(c['reason'], 'it could not run'))}."
         what = "it timed out" if c["exit_code"] is None else f"exit {c['exit_code']}"
         if self._check_fails > CHECK_RETRIES:
             return f"{name} failed {self._check_fails} times ({what} the last time), so the run stopped before it could finish."
@@ -3119,7 +3131,7 @@ def _live(pid: str, run_id: str) -> Run:
 def approve_run(pid: str, run_id: str, aid, decision, network=False) -> dict:
     run = _live(pid, run_id)
     if not run.can_run:
-        raise VibeError(403, "Commands can only be approved for a run started at this Mac")
+        raise VibeError(403, codec_words.here("Commands can only be approved for a run started at this Mac"))
     run.approve(aid, decision, bool(network))
     return {"run": run_id, "ok": True}
 

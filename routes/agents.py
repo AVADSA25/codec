@@ -270,6 +270,11 @@ async def save_custom_agent(request: Request):
                 {"error": f"id {safe_id!r} is already a Project; choose another name"},
                 status_code=409,
             )
+        if codec_portable.WINDOWS:  # "con" or "nul" would name a device there, not a file
+            import codec_winpaths
+            why = codec_winpaths.problem(safe_id + ".json")
+            if why:
+                return JSONResponse({"error": why + " Choose another name."}, status_code=400)
         path = os.path.join(_AGENTS_DIR, safe_id + ".json")
         # re-audit medium: atomic write (was truncate-then-write, racing readers).
         import codec_jsonstore
@@ -404,6 +409,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 import codec_agent_plan as _cap
+import codec_portable
 
 _log = _logging.getLogger("routes.agents.plan")
 
@@ -898,10 +904,14 @@ def get_artifacts(agent_id: str):
     project_dir = manifest.get("project_dir", "")
     if not project_dir or not os.path.isdir(project_dir):
         return {"project_dir": project_dir, "files": []}
+    if codec_portable.WINDOWS and not _project_dir_confined(project_dir):
+        return {"project_dir": project_dir, "files": []}
     files = []
     try:
         for fname in sorted(os.listdir(project_dir)):
             fpath = os.path.join(project_dir, fname)
+            if codec_portable.WINDOWS and codec_portable.is_link(fpath):
+                continue  # it leads out of the project
             if os.path.isfile(fpath):
                 size = os.path.getsize(fpath)
                 files.append({"name": fname, "path": fpath, "size": size})
@@ -917,9 +927,11 @@ def _project_dir_confined(project_dir: str) -> bool:
     if not project_dir:
         return False
     try:
-        root_real = os.path.realpath(os.path.expanduser(str(_cap._PROJECT_ROOT)))
+        # On Windows the file lists ask this too, so a project folder set in config.json has to count.
+        root = _cap._project_root() if codec_portable.WINDOWS else _cap._PROJECT_ROOT
+        root_real = os.path.realpath(os.path.expanduser(str(root)))
         pd = os.path.expanduser(project_dir)
-        if os.path.islink(pd):
+        if codec_portable.is_link(pd):
             return False  # explicit: never `open` a symlinked project dir
         pd_real = os.path.realpath(pd)
     except (OSError, ValueError):
@@ -950,6 +962,11 @@ def open_folder(agent_id: str):
         except Exception:
             pass
         return JSONResponse({"error": "project_dir outside project root"}, status_code=400)
+    if codec_portable.WINDOWS:
+        import codec_win
+        if codec_win.open_folder(project_dir):
+            return {"ok": True, "opened": project_dir}
+        return JSONResponse({"error": f"Windows could not open the folder. It is here: {project_dir}"}, status_code=500)
     try:
         subprocess.Popen(["open", project_dir])
         return {"ok": True, "opened": project_dir}
@@ -976,6 +993,8 @@ def list_agent_files(agent_id: str, limit: int = 12):
     proot = _P(pdir).expanduser()
     if not proot.exists() or not proot.is_dir():
         return {"agent_id": agent_id, "project_dir": str(proot), "files": []}
+    if codec_portable.WINDOWS and not _project_dir_confined(pdir):
+        return {"agent_id": agent_id, "project_dir": str(proot), "files": []}
 
     # Walk top 3 levels; cap total scanned to 2000 entries to keep this fast
     entries = []
@@ -985,6 +1004,9 @@ def list_agent_files(agent_id: str, limit: int = 12):
     for root, dirs, files in os.walk(proot):
         # Prune
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        if codec_portable.WINDOWS:  # os.walk goes into a junction, and that leads out of the project
+            dirs[:] = [d for d in dirs if not codec_portable.is_link(os.path.join(root, d))]
+            files = [f for f in files if not codec_portable.is_link(os.path.join(root, f))]
         depth = _P(root).relative_to(proot).parts
         if len(depth) > 3:
             dirs[:] = []

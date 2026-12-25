@@ -16,6 +16,7 @@ import codec_dashboard
 import routes._shared as shared
 import routes.auth as auth
 from codec_dashboard import app
+from platform_twins import not_on_windows
 
 PIN = "4821"
 TUNNEL = {"cf-connecting-ip": "203.0.113.9"}
@@ -144,6 +145,7 @@ def test_touchid_verify_refuses_tunnel_requests(monkeypatch):
     assert r.status_code == 403
 
 
+@not_on_windows("there is no Touch ID; tests/test_win_words.py has the twin")
 def test_touchid_hidden_from_tunnel_in_auth_check(monkeypatch):
     monkeypatch.setattr(auth, "_is_auth_compiled", lambda: True)
     calls = []
@@ -171,6 +173,7 @@ def _touchid_binary(monkeypatch, stdout):
     return calls
 
 
+@not_on_windows("there is no Touch ID; tests/test_win_words.py has the twin")
 def test_touchid_offered_to_tunnel_when_remote_switch_on(monkeypatch):
     monkeypatch.setattr(auth, "AUTH_TOUCHID_REMOTE", True)
     _touchid_binary(monkeypatch, '{"available": true, "method": "touchid"}')
@@ -178,6 +181,7 @@ def test_touchid_offered_to_tunnel_when_remote_switch_on(monkeypatch):
     assert client.get("/api/auth/check", headers=TUNNEL).json()["touchid_available"] is True
 
 
+@not_on_windows("there is no Touch ID; tests/test_win_words.py has the twin")
 def test_touchid_verify_prompts_for_tunnel_when_remote_switch_on(monkeypatch):
     monkeypatch.setattr(auth, "AUTH_TOUCHID_REMOTE", True)
     calls = _touchid_binary(monkeypatch, '{"authenticated": true, "method": "touchid"}')
@@ -187,6 +191,7 @@ def test_touchid_verify_prompts_for_tunnel_when_remote_switch_on(monkeypatch):
     assert _value(_cookies(r)["codec_session"]) in shared._auth_sessions
 
 
+@not_on_windows("there is no Touch ID; tests/test_win_words.py has the twin")
 def test_touchid_session_id_is_made_here_not_taken_from_the_helper(monkeypatch):
     """P-088: the helper's token is ignored; a helper whose random call failed answers 64 zeros."""
     zeros = "0" * 64
@@ -200,6 +205,7 @@ def test_touchid_session_id_is_made_here_not_taken_from_the_helper(monkeypatch):
     assert ids[0] != ids[1]
 
 
+@not_on_windows("there is no Touch ID; tests/test_win_words.py has the twin")
 def test_touchid_rate_limit_applies_to_tunnel_requests(monkeypatch):
     monkeypatch.setattr(auth, "AUTH_TOUCHID_REMOTE", True)
     calls = _touchid_binary(monkeypatch, '{"authenticated": false, "error": "cancelled"}')

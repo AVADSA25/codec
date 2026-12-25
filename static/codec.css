@@ -746,3 +746,6 @@ body.cs-rail .cs-profile > .cs-ico { display: none; }
 }
 .theme-seg button:hover, .text-size-group button:hover { color: var(--text); }
 .theme-seg button[aria-pressed="true"], .text-size-group button.sel { background: var(--surface); color: var(--accent); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+
+/* CODEC on Windows: parts that are not there yet. The server marks the <html> tag (codec_words.page). */
+html[data-os="windows"] .mac-only { display: none !important; }

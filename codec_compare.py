@@ -123,7 +123,7 @@ def _query_one(ep: dict, prompt: str, system: Optional[str], timeout: int) -> di
     """Query a single endpoint. Never raises — failures are captured as
     {ok: False, error}. Returns the endpoint dict enriched with the result,
     its time and its token counts."""
-    t0 = time.monotonic()
+    t0 = time.perf_counter()  # monotonic() moves in steps of 15 ms on Windows
     base = {k: ep.get(k) for k in ("label", "model", "tier")}
     usage: dict = {}
     try:
@@ -141,12 +141,12 @@ def _query_one(ep: dict, prompt: str, system: Optional[str], timeout: int) -> di
                 max_tokens=_MAX_TOKENS, timeout=timeout, raise_on_error=True,
                 usage_out=usage)
         text = (text or "").strip()
-        elapsed = time.monotonic() - t0
+        elapsed = time.perf_counter() - t0
         return {**base, "ok": True, "response": text, "elapsed_ms": round(elapsed * 1000),
                 **_speed(text, usage, elapsed)}
     except Exception as e:
         return {**base, "ok": False, "error": str(e)[:300],
-                "elapsed_ms": round((time.monotonic() - t0) * 1000),
+                "elapsed_ms": round((time.perf_counter() - t0) * 1000),
                 "tokens": None, "tokens_estimated": False, "tok_s": None}
 
 

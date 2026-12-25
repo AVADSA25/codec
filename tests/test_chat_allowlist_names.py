@@ -7,13 +7,14 @@ match, so that skill silently never fires from chat.
 """
 from pathlib import Path
 
-from codec_skill_registry import SkillRegistry
+from codec_skill_registry import NOT_ON_WINDOWS, SkillRegistry
 from routes.chat import CHAT_SKILL_ALLOWLIST
+from platform_twins import WINDOWS
 
 SKILLS_DIR = Path(__file__).resolve().parent.parent / "skills"
 
-# Allowlist entries that are deliberately not built-in skills (none today).
-KNOWN_NON_SKILLS = set()
+# Allowlist entries that are deliberately not built-in skills (on Windows: the hidden ones).
+KNOWN_NON_SKILLS = set(NOT_ON_WINDOWS) if WINDOWS else set()
 
 
 def _registry_names():

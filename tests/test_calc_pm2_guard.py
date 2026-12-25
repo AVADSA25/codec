@@ -8,6 +8,7 @@ import textwrap
 
 import pytest
 import codec_config
+from platform_twins import not_on_windows
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -160,6 +161,7 @@ def test_pm2_restart_refused(pm2, task, rule):
     assert rule in out
 
 
+@not_on_windows("no pm2 there; tests/test_win_service_callers.py restarts through CODEC's own supervisor")
 def test_pm2_restart_allowed_service(pm2):
     mod, calls = pm2
     out = mod.run("restart codec-telegram")
@@ -167,6 +169,7 @@ def test_pm2_restart_allowed_service(pm2):
     assert "Restarted 'codec-telegram'" in out
 
 
+@not_on_windows("points to the Start menu there; tests/test_win_service_callers.py checks the refusal")
 def test_pm2_protected_refusal_points_to_terminal(pm2):
     mod, _ = pm2
     assert "pm2 restart codec-dashboard" in mod.run("restart codec-dashboard")

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 import codec_heartbeat
 import codec_models
 import codec_thinking
@@ -19,6 +21,7 @@ SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "start_model_serve
 SPLASH = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M"
 MLX = "lmstudio-community/Qwen4-35B-A3B-MLX-4bit"
 ENTRY = {"id": SPLASH, "engine": "splash", "size_gb": 23.7}
+off_windows = not_on_windows("the launcher of the Mac's model server, a bash script; on Windows CODEC starts no model server of its own")
 
 
 def _cfg(model=SPLASH, base="http://127.0.0.1:8083/v1"):
@@ -46,6 +49,7 @@ def _launch(tmp_path, model, dry=True, **env):
              **({"CODEC_LAUNCHER_DRY_RUN": "1"} if dry else {}), **env})
 
 
+@off_windows
 def test_launcher_starts_splash_for_its_own_entry_only(tmp_path):
     p = _launch(tmp_path, SPLASH, dry=False, MODEL_IDLE_UNLOAD_MIN="15")
     assert p.returncode == 0, p.stderr
@@ -58,11 +62,13 @@ def test_launcher_starts_splash_for_its_own_entry_only(tmp_path):
     assert other.stdout.startswith("mlx ") and f"--model {MLX}" in other.stdout
 
 
+@off_windows
 @pytest.mark.parametrize("value", ["", "0", "x"])
 def test_launcher_without_a_sleep_setting_never_releases(tmp_path, value):
     assert "idle=off" in _launch(tmp_path, SPLASH, MODEL_IDLE_UNLOAD_MIN=value).stderr
 
 
+@off_windows
 def test_launcher_fails_when_splash_is_missing(tmp_path):
     """mlx_vlm cannot serve this id, so the start fails and the switch goes back."""
     p = _launch(tmp_path, SPLASH, CODEC_SPLASH_BIN=str(tmp_path / "none"))

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows, windows_only
+
 REPO = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("list_old_secrets_under_test", REPO / "tools" / "list_old_secrets.py")
 los = importlib.util.module_from_spec(_spec)
@@ -21,6 +23,7 @@ _spec.loader.exec_module(los)
 
 OLD_HASH = "a" * 40 + "0123456789abcdef01234567"   # 64 hex digits, the pre-argon2id form
 JWT_VALUE = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ0ZXN0LWxpY2VuY2UifQ.c2lnbmF0dXJlLXRlc3Qtb25seQ"
+off_windows = not_on_windows("macOS' security program and its Keychain; Windows' answer is the test below")
 
 
 def _item(svce: str, acct: str, cls: str = '"genp"') -> str:
@@ -81,6 +84,7 @@ def codec_dir(tmp_path):
     return d
 
 
+@off_windows
 def test_keychain_listing_groups_names_and_never_asks_for_values(fake_security):
     items = los.keychain_items(str(fake_security))
     g = los.sort_items(items)
@@ -103,6 +107,7 @@ def test_keychain_unavailable_is_reported_not_guessed(tmp_path):
     assert "not read" in los.render(report)
 
 
+@off_windows
 def test_delete_lines_only_for_test_leftovers(fake_security):
     g = los.sort_items(los.keychain_items(str(fake_security)))
     lines = los.delete_commands(g["test"])
@@ -128,6 +133,7 @@ def test_config_copies_found_by_setting_name(codec_dir):
     assert hits["config.json.bak-broken"]["old_pin_hash"] == ["(not JSON)"]
 
 
+@off_windows
 def test_output_names_only_never_a_value(fake_security, codec_dir, monkeypatch, capsys):
     monkeypatch.setattr(los, "SECURITY_BIN", str(fake_security))
     monkeypatch.setattr(los, "CODEC_DIR", str(codec_dir))
@@ -144,6 +150,21 @@ def test_output_names_only_never_a_value(fake_security, codec_dir, monkeypatch, 
     assert "3 hold an old PIN hash or a JWT" in text
     report = json.loads((los.main(["--json"]), capsys.readouterr().out)[1])
     assert len(report["keychain"]["test"]) == 2 and report["keychain"]["other_count"] == 1
+
+
+@windows_only
+def test_on_windows_the_config_copies_are_named_and_never_a_value(codec_dir, monkeypatch, capsys):
+    """No Keychain there: the tool says so, still finds the old copies, and offers no delete line."""
+    monkeypatch.setattr(los, "CODEC_DIR", str(codec_dir))
+    seen = {}
+    for argv, code in (([], 0), (["--json"], 0), (["--commands"], 1)):
+        assert los.main(argv) == code
+        out = capsys.readouterr()
+        seen[" ".join(argv)] = text = out.out + out.err
+        for value in (OLD_HASH, JWT_VALUE, "eyJ", "argon2id$", "delete-generic-password"):
+            assert value not in text
+    assert "3 hold an old PIN hash or a JWT" in seen[""] and "not read" in seen[""]
+    assert json.loads(seen["--json"])["keychain"] == {"available": False}
 
 
 def test_tool_writes_nothing(fake_security, codec_dir, monkeypatch, capsys):

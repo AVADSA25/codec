@@ -6,9 +6,14 @@ Every test here talks to a fake `security` program written under tmp_path
 (`FAKE_SECURITY`, a small file-backed store) and points the fallback store,
 the audit log and its .lock at tmp paths. No test sets HOME, and none reaches
 the real Keychain or the real ~/.codec.
+
+Windows has no such program: the secret is an entry of the store file there, closed by
+Windows itself (DPAPI). The section "The store file" checks the same promises on it,
+and the tests about the log lines run on it unchanged.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -22,6 +27,7 @@ from pathlib import Path
 
 import pytest
 import codec_config
+from platform_twins import WINDOWS, assert_private, not_on_windows, windows_only
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -132,6 +138,22 @@ class FakeKeychain:
         (self.dir / f"{kind}.{cmd}").write_text(str(value))
 
 
+class StoreFile:
+    """Test handle on the store file, where the secret is when there is no Keychain."""
+
+    def __init__(self):
+        import codec_keychain
+        self.kc = codec_keychain
+        self.path = codec_keychain._FALLBACK_STORE_PATH
+        self.asked = 0      # how often CODEC looked in the file
+
+    def seed(self, value: str) -> None:
+        assert self.kc._fallback_set(self.kc.KEY_AUDIT_HMAC_SECRET, value)
+
+
+_KEYCHAIN_ONLY = not_on_windows("the security program is the Mac's; the tests of 'The store file' check the same on DPAPI")
+
+
 @pytest.fixture
 def fake_kc(tmp_path, monkeypatch):
     import codec_audit
@@ -144,10 +166,10 @@ def fake_kc(tmp_path, monkeypatch):
     os.chmod(fake, stat.S_IRWXU)
 
     monkeypatch.setattr(kc, "_SECURITY_BIN", str(fake))
-    # The fake answers like the real tool on any OS, so CI on Linux runs the
-    # Keychain path too.
+    # The fake answers like the real tool, so CI on Linux runs the Keychain path
+    # too. Windows cannot start it, and keeps the secret in the store file.
     monkeypatch.setattr(kc, "is_keychain_available",
-                        lambda: Path(kc._SECURITY_BIN).exists())
+                        lambda: not WINDOWS and Path(kc._SECURITY_BIN).exists())
     monkeypatch.setattr(kc, "_SERVICE_PREFIX", PREFIX)
     monkeypatch.setattr(kc, "_account", lambda: ACCOUNT)
     monkeypatch.setattr(kc, "_FALLBACK_KEY_PATH", tmp_path / "secret.key")
@@ -155,8 +177,23 @@ def fake_kc(tmp_path, monkeypatch):
     monkeypatch.setattr(codec_audit, "_AUDIT_DIR", tmp_path)
     monkeypatch.setattr(codec_audit, "_AUDIT_LOG", tmp_path / "audit.log")
     kc._invalidate_audit_hmac_cache()
-    yield FakeKeychain(folder)
+    yield StoreFile() if WINDOWS else FakeKeychain(folder)
     kc._invalidate_audit_hmac_cache()
+
+
+@pytest.fixture
+def store_file(fake_kc, monkeypatch):
+    """No Keychain on any system: the store file holds the secret, and looks in it are counted."""
+    import codec_keychain as kc
+    monkeypatch.setattr(kc, "is_keychain_available", lambda: False)
+    handle = StoreFile()
+    real = kc._audit_secret_read
+
+    def read():
+        handle.asked += 1
+        return real()
+    monkeypatch.setattr(kc, "_audit_secret_read", read)
+    return handle
 
 
 @pytest.fixture
@@ -215,6 +252,7 @@ def test_golden_record_envelope_unchanged(fake_kc, monkeypatch, tmp_path):
 # ── Keychain answers: locked / other / missing ───────────────────────────────
 
 
+@_KEYCHAIN_ONLY
 def test_locked_keychain_returns_none_and_never_adds(fake_kc, clock, monkeypatch):
     import codec_audit
     import codec_keychain as kc
@@ -240,6 +278,7 @@ def test_locked_keychain_returns_none_and_never_adds(fake_kc, clock, monkeypatch
     assert emitted == [], "the secret getter must never write an audit line"
 
 
+@_KEYCHAIN_ONLY
 @pytest.mark.parametrize("answer", ["exit36", "exit1", "timeout"])
 def test_other_failures_are_not_treated_as_missing(fake_kc, clock, monkeypatch, answer):
     import codec_keychain as kc
@@ -259,6 +298,7 @@ def test_other_failures_are_not_treated_as_missing(fake_kc, clock, monkeypatch, 
     assert fake_kc.store()[AUDIT_KEY_ITEM] == GOLDEN_SECRET_HEX
 
 
+@_KEYCHAIN_ONLY
 def test_missing_secret_bootstraps_exactly_once(fake_kc, clock):
     import codec_keychain as kc
     first = kc.get_audit_hmac_secret()
@@ -274,6 +314,7 @@ def test_missing_secret_bootstraps_exactly_once(fake_kc, clock):
     assert len(fake_kc.calls("add-generic-password")) == 1
 
 
+@_KEYCHAIN_ONLY
 def test_bootstrap_race_keeps_the_secret_another_process_made(fake_kc, clock):
     """Another daemon created the item between our 'not found' and our add:
     the add is refused (exit 45) and we use the stored secret."""
@@ -287,6 +328,7 @@ def test_bootstrap_race_keeps_the_secret_another_process_made(fake_kc, clock):
     assert fake_kc.store()[AUDIT_KEY_ITEM] == theirs
 
 
+@_KEYCHAIN_ONLY
 def test_corrupt_secret_is_not_replaced(fake_kc, clock):
     import codec_keychain as kc
     fake_kc.seed("not-hex")
@@ -295,6 +337,86 @@ def test_corrupt_secret_is_not_replaced(fake_kc, clock):
     assert len(fake_kc.calls()) == 1
     assert fake_kc.calls("add-generic-password") == []
     assert fake_kc.store()[AUDIT_KEY_ITEM] == "not-hex"
+
+
+# ── The store file (Windows, and Linux): the same promises ───────────────────
+
+
+@contextlib.contextmanager
+def _trouble(store_file, kind):
+    """Something is wrong with the store file, then it is put right. What was wrong with it must still be there:
+    CODEC replaced nothing."""
+    kc, path = store_file.kc, store_file.path
+    good = path.read_bytes()
+    if kind == "locked":        # another program holds the file: it opens, and every read of it is refused
+        import msvcrt
+        with open(path, "r+b") as f:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, len(good))
+            yield
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, len(good))
+        assert path.read_bytes() == good
+        return
+    if kind == "cut off":
+        bad = good[:-20]
+    elif kind == "not a store":
+        bad = b"[]"
+    else:
+        store = json.loads(good)
+        store[kc.KEY_AUDIT_HMAC_SECRET] = {
+            "damaged entry": lambda: {k: v[::-1] for k, v in store[kc.KEY_AUDIT_HMAC_SECRET].items()},
+            "not hex": lambda: kc._seal(kc.KEY_AUDIT_HMAC_SECRET, "not-hex"),
+            # What Windows closed for another account, another computer or another name does not open.
+            "closed for another": lambda: kc._seal("another_name", GOLDEN_SECRET_HEX),
+        }[kind]()
+        bad = json.dumps(store).encode()
+    path.write_bytes(bad)
+    yield
+    assert path.read_bytes() == bad
+    path.write_bytes(good)
+
+
+@pytest.mark.parametrize("kind", ["cut off", "not a store", "damaged entry", "not hex",
+                                  pytest.param("locked", marks=windows_only),
+                                  pytest.param("closed for another", marks=windows_only)])
+def test_a_secret_that_cannot_be_read_is_never_replaced(store_file, clock, monkeypatch, kind):
+    import codec_audit
+    kc = store_file.kc
+    emitted = []
+    monkeypatch.setattr(kc, "_kc_log_event", lambda *a, **k: emitted.append(a))
+    monkeypatch.setattr(codec_audit, "audit", lambda *a, **k: emitted.append(a))
+    store_file.seed(GOLDEN_SECRET_HEX)
+
+    with _trouble(store_file, kind):
+        assert kc.get_audit_hmac_secret() is None
+        assert store_file.asked == 1
+        clock["t"] += 29.0
+        assert kc.get_audit_hmac_secret() is None
+        assert store_file.asked == 1, "a second call within 30 s must not look again"
+        clock["t"] += 2.0
+        assert kc.get_audit_hmac_secret() is None
+        assert store_file.asked == 2, "after 30 s it looks again"
+
+    clock["t"] += 31.0
+    assert _secret_hex(kc.get_audit_hmac_secret()) == GOLDEN_SECRET_HEX, "the old secret is back"
+    assert emitted == [], "the secret getter must never write an audit line"
+
+
+def test_a_missing_secret_is_put_in_the_store_file_once(store_file, clock):
+    kc = store_file.kc
+    first = kc.get_audit_hmac_secret()
+    assert isinstance(first, bytes) and len(first) == 32
+    saved = store_file.path.read_bytes()
+    assert kc._fallback_get(kc.KEY_AUDIT_HMAC_SECRET) == first.hex()
+    assert first.hex().encode() not in saved
+    assert_private(store_file.path)
+
+    assert kc.get_audit_hmac_secret() == first  # cached
+    assert store_file.asked == 1
+    kc._invalidate_audit_hmac_cache()
+    assert kc.get_audit_hmac_secret() == first  # read back, not made again
+    assert store_file.asked == 2
+    assert store_file.path.read_bytes() == saved
 
 
 # ── Fallback store: processes racing end with one secret ─────────────────────

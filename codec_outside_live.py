@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 import httpx
 
 import codec_outside
+import codec_words
 
 ACTIONS = ("tap", "type", "key", "scroll", "done", "abandon")
 MAX_BODY = 4096
@@ -137,7 +138,7 @@ async def at_mac(hid: str) -> None:
     origin = _origin(rec)
     token = codec_outside.link_token(rec, "mac")
     if not token:
-        raise LiveGone("this handoff has no live view link; the window is already open at the Mac")
+        raise LiveGone(codec_words.here("this handoff has no live view link; the window is already open at the Mac"))
     async with _client() as c:
         resp = await c.get(f"{origin}/h/{hid}/mac", params={"t": token}, headers={"host": _host(origin)})
     _close(hid, "mac" if resp.status_code == 200 else "gone")

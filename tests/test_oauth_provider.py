@@ -18,6 +18,7 @@ from mcp.server.auth.settings import ClientRegistrationOptions
 from pydantic import AnyUrl
 
 from codec_oauth_provider import PersistentOAuthProvider
+from platform_twins import assert_private
 
 
 @pytest.fixture(autouse=True)
@@ -112,7 +113,6 @@ def test_fallback_write_is_fsync_durable(tmp_path, monkeypatch):
     """
     import json
     import os
-    import stat
 
     import codec_keychain
 
@@ -150,8 +150,7 @@ def test_fallback_write_is_fsync_durable(tmp_path, monkeypatch):
     assert "durable" in data.get("clients", {}), (
         "persisted state must contain the registered client"
     )
-    mode = stat.S_IMODE(os.stat(state).st_mode)
-    assert mode == 0o600, f"fallback file must be 0600; got {oct(mode)}"
+    assert_private(state)
 
 
 # ── Fix #10: OAuth scope-escalation regression coverage ──────────────────────

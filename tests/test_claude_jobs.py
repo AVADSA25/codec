@@ -17,6 +17,7 @@ import codec_image
 import codec_vibe_agent as va
 import codec_vibe_agent_proto as proto
 import codec_vibe_projects as vp
+import codec_words
 import routes.agents as agents
 import routes.claude_jobs as cj
 from routes._shared import _agent_jobs
@@ -150,7 +151,7 @@ def test_the_card_holds_the_whole_request_after_codecs_own_lines(jobs, action, n
     card = jobs.asked[0][0]
     assert card.endswith(request) and card.startswith("Claude wants to ")
     assert len(card) <= 2000                     # what the Inbox shows (routes/inbox.py)
-    assert ("leaves this Mac" in card) is (action == "crew")
+    assert (codec_words.here("leaves this Mac") in card) is (action == "crew")
 
 
 def test_a_request_too_long_to_show_is_refused(jobs):

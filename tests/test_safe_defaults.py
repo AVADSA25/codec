@@ -5,8 +5,7 @@ limited to this Mac, a timed-out program killed with everything it started,
 and an installer that asks for a login by default.
 """
 import hashlib
-import os
-import stat
+import subprocess
 import time
 from pathlib import Path
 
@@ -15,12 +14,14 @@ from fastapi.testclient import TestClient
 
 import codec_config
 import codec_dashboard
+import codec_portable
 import routes._shared as shared
 import routes.auth as auth
 import routes.vibe_exec as vibe_exec
 import routes.websocket as ws_routes
 import setup_codec
 from codec_dashboard import app
+from platform_twins import WINDOWS, assert_private, not_on_windows, windows_only
 
 TUNNEL = {"cf-connecting-ip": "203.0.113.9"}
 REPO = Path(__file__).resolve().parent.parent
@@ -112,9 +113,10 @@ def test_run_code_refuses_tunnel_requests(pin_session):
     r = pin_session.post("/api/run_code", json={"code": "echo hi", "language": "bash"},
                          headers={**TUNNEL, "x-csrf-token": csrf})
     assert r.status_code == 403
-    assert "only on this Mac" in r.json()["error"]
+    assert ("only on this PC" if WINDOWS else "only on this Mac") in r.json()["error"]
 
 
+@not_on_windows("/api/run_code: off until stage 3")
 def test_run_code_timeout_kills_the_program_and_its_children(no_login, monkeypatch, tmp_path):
     monkeypatch.setattr(vibe_exec, "_RUNCODE_TIMEOUT_S", 2)
     pidfile = tmp_path / "pids"
@@ -133,13 +135,28 @@ def test_run_code_timeout_kills_the_program_and_its_children(no_login, monkeypat
 
 def _running(pid):
     try:
-        os.kill(pid, 0)
+        codec_portable.probe(pid)
     except ProcessLookupError:
         return False
     # A zombie (exited, not yet reaped by launchd) no longer runs.
-    import subprocess
     state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout
     return bool(state.strip()) and not state.strip().startswith("Z")
+
+
+@windows_only
+@pytest.mark.parametrize("code,language", [
+    ("echo hi", "bash"), ("sleep 120 &\nsleep 120\n", "bash"), ("import shutil; shutil.rmtree('C:/')", "python")])
+def test_windows_run_code_starts_nothing_that_would_have_to_be_stopped(no_login, monkeypatch, code, language):
+    started = []
+
+    def refuse(_self, *a, **_k):        # subprocess.run and asyncio's go through Popen too
+        started.append(a)
+        pytest.fail(f"a program was started: {a}")
+    client = TestClient(app)
+    monkeypatch.setattr(subprocess.Popen, "__init__", refuse)
+    r = client.post("/api/run_code", json={"code": code, "language": language})
+    assert r.status_code == 501 and r.json() == {"error": "Running code is not available on Windows yet."}
+    assert started == []
 
 
 # ── installer ───────────────────────────────────────────────────────────
@@ -155,12 +172,13 @@ def test_setup_asks_for_a_login_by_default():
 def test_setup_saves_config_for_this_user_only(tmp_path):
     fresh = tmp_path / "config.json"
     setup_codec.save_config({"a": 1}, str(fresh))
-    assert stat.S_IMODE(fresh.stat().st_mode) == 0o600
+    assert_private(fresh)
     old = tmp_path / "old.json"
     old.write_text("{}")
     old.chmod(0o644)
     setup_codec.save_config({"b": 2}, str(old))
-    assert stat.S_IMODE(old.stat().st_mode) == 0o600 and '"b": 2' in old.read_text()
+    assert_private(old)
+    assert '"b": 2' in old.read_text()
 
 
 def test_setup_calls_the_token_an_api_token_not_a_login():

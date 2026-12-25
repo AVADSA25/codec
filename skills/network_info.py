@@ -5,8 +5,11 @@ SKILL_TRIGGERS = ["my ip", "ip address", "wifi", "network info", "internet speed
 SKILL_DESCRIPTION = "Show network info, IP address, wifi status"
 SKILL_MCP_EXPOSE = True
 
+import socket
 import subprocess
 import requests
+
+import codec_portable
 
 
 def _first_ipv4() -> str:
@@ -39,9 +42,26 @@ def _wifi_info() -> str:
     return "WiFi: not connected (wired/ethernet only)"
 
 
+def _own_ipv4() -> str:
+    """This computer's address on its network. A UDP socket only asks which way it would go: nothing is sent."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # an address kept for examples (RFC 5737)
+            return s.getsockname()[0]
+    except OSError:
+        return ""
+
+
+def _wifi_on_windows() -> str:
+    import codec_win
+    name = codec_win.wifi_name()
+    return f"WiFi: {name}" if name else ("WiFi: no name (not connected, or location access is off in "
+                                          "Windows' privacy settings)")
+
+
 def run(task, app="", ctx=""):
     info = []
-    ip = _first_ipv4()
+    ip = _own_ipv4() if codec_portable.WINDOWS else _first_ipv4()
     if ip:
         info.append(f"Local IP: {ip}")
     try:
@@ -49,7 +69,7 @@ def run(task, app="", ctx=""):
         info.append(f"Public IP: {r.text}")
     except Exception:
         info.append("Public IP: offline")
-    info.append(_wifi_info())
+    info.append(_wifi_on_windows() if codec_portable.WINDOWS else _wifi_info())
 
     # The Wi-Fi name and the ipify reply are outside text: the result is only
     # returned, never put in a Terminal or AppleScript command (S-01). The old

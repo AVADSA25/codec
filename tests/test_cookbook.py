@@ -233,6 +233,7 @@ class TestStopGuard:
 class TestIntegration:
     def test_serve_then_list_then_stop(self, tmp_path, monkeypatch):
         monkeypatch.setattr(serve, "SERVED_PATH", str(tmp_path / "served.json"))
+        monkeypatch.setattr("codec_cookbook.probe.unavailable", lambda: "")  # the Cookbook itself, on Windows too
         monkeypatch.setattr(probe, "bound_ports_in_range", lambda lo, hi: set())
         monkeypatch.setattr(probe, "pm2_processes", lambda: [])
         monkeypatch.setattr(serve, "resolve_mlx_python", lambda: "/usr/bin/python3")
@@ -333,6 +334,7 @@ class TestSkills:
         assert reg.get_mcp_expose("cookbook_stop") is False
 
     def test_serve_skill_refuses_on_insufficient_memory(self, monkeypatch):
+        monkeypatch.setattr("codec_cookbook.probe.unavailable", lambda: "")  # the Cookbook itself, on Windows too
         import skills.cookbook_serve as cs
         monkeypatch.setattr(cs.probe, "available_gb", lambda *a, **k: 10.0)
         monkeypatch.setattr(cs.fit, "estimate_footprint_gb", lambda *a, **k: 42.0)
@@ -340,6 +342,7 @@ class TestSkills:
         assert "Refused" in out and "insufficient memory" in out
 
     def test_serve_skill_force_overrides(self, monkeypatch):
+        monkeypatch.setattr("codec_cookbook.probe.unavailable", lambda: "")  # the Cookbook itself, on Windows too
         import skills.cookbook_serve as cs
         monkeypatch.setattr(cs.probe, "available_gb", lambda *a, **k: 10.0)
         monkeypatch.setattr(cs.fit, "estimate_footprint_gb", lambda *a, **k: 42.0)
@@ -350,6 +353,7 @@ class TestSkills:
         assert "Serving" in out
 
     def test_stop_skill_requires_confirm(self, monkeypatch):
+        monkeypatch.setattr("codec_cookbook.probe.unavailable", lambda: "")  # the Cookbook itself, on Windows too
         import skills.cookbook_stop as ck
         monkeypatch.setattr(ck.serve, "list_served",
                             lambda: [{"id": "llama32-3b", "port": 8112,

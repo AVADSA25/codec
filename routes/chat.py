@@ -53,6 +53,7 @@ from codec_chat_pipeline import (  # Step 10 Q11 wiring (2026-07)
     silence_session_autoescalate,
 )
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
+import codec_portable
 
 router = APIRouter()
 log = logging.getLogger("codec_dashboard")
@@ -187,6 +188,8 @@ _degenerate_tail = codec_thinking.degenerate_tail
 _LOOP_NOTE = ("\n\n*I caught myself repeating the same text in a loop and stopped — that was "
               "a local-model glitch, not a real answer. Please ask again (rephrasing slightly "
               "usually fixes it).*")
+if codec_portable.WINDOWS:      # CODEC runs no model of its own there
+    _LOOP_NOTE = _LOOP_NOTE.replace("a local-model glitch", "a model glitch")
 
 
 def _cut_repetition(text: str, step: int = 160) -> tuple:
@@ -806,6 +809,11 @@ def _try_skill_by_name(name: str, query: str, temporary: bool = False, search: b
         query = _web_search_task(query)
     try:
         from codec_dispatch import run_skill, time_limited
+        if codec_portable.WINDOWS:  # said before the owner is asked to allow something that is not there
+            from codec_dispatch import registry
+            from codec_skill_registry import NOT_ON_WINDOWS
+            if name in NOT_ON_WINDOWS and registry.get_meta(name) is None:
+                return name, f"The skill '{name}' is turned off. It is not available on Windows yet."
         skill = {"name": name}
         # re-audit A2: a destructive skill emitted via a post-LLM [SKILL:...] tag
         # (the prompt-injection vector) needs explicit consent before it runs —
@@ -900,6 +908,14 @@ def _chat_vision_response(body: dict, messages: list):
             break
     if not last_text:
         last_text = "Describe and analyze this image in detail."
+    if codec_portable.WINDOWS:  # through the address the owner connected: nothing listens on 8083 there
+        import codec_vision
+        from routes.vision import PICTURE_NOT_READ
+        seen = [codec_vision.describe_sync(b64, last_text, mime="image/jpeg", max_tokens=4000) for b64 in images]
+        vanswer = "\n\n".join(s for s in seen if s)
+        if not vanswer:
+            return JSONResponse({"error": PICTURE_NOT_READ}, status_code=502)
+        return {"response": vanswer, "model": codec_vision._vision_config()[3]}
     mm_content = []
     for img_b64 in images:
         mm_content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}})
@@ -1041,8 +1057,9 @@ def _build_chat_system_prompt(config: dict, budget, has_attachment: bool,
     # also imports it from there). Lazy-import at call time to avoid a load-time
     # cycle — by request time codec_dashboard is fully imported.
     from codec_dashboard import CHAT_SYSTEM_PROMPT
+    from codec_identity import for_this_computer
     _overrides = _load_prompt_overrides()
-    _chat_prompt = _overrides.get("chat", CHAT_SYSTEM_PROMPT)
+    _chat_prompt = _overrides.get("chat", for_this_computer(CHAT_SYSTEM_PROMPT))
     # A persona model (config extra_models[].system_prompt_file) speaks as
     # itself, not as CODEC: the operator prompt makes a small fine-tune answer
     # in [SKILL:...] tags instead of prose. Its prompt replaces the base and
@@ -1543,6 +1560,9 @@ async def pick_folder():
     to the conversation (like a working directory), which the frontend then sends
     with each message so file operations can be scoped to it. Returns
     {ok:false, cancelled:true} if the user dismisses the dialog."""
+    if codec_portable.WINDOWS:
+        return JSONResponse({"ok": False, "error": "The folder chooser is not available on Windows yet. "
+                             "Write the folder's path in your message instead."}, status_code=501)
     import asyncio
 
     script = (
@@ -1752,7 +1772,8 @@ async def chat_completion(request: Request):
             with open(config_path()) as f: config = json.load(f)
         except (OSError, json.JSONDecodeError) as e:
             log.warning(f"Config read failed; proceeding without overrides: {e}")
-        base_url = config.get("llm_base_url", "http://localhost:8083/v1")
+        base_url = config.get("llm_base_url", "http://localhost:8083/v1" if not codec_portable.WINDOWS
+                              else "http://localhost:11434/v1")
         # A registered cloud model (codec_cloud_models) gets its own wording
         # when a reply is interrupted: the local-server advice would be wrong.
         try:
@@ -2117,6 +2138,13 @@ async def chat_completion(request: Request):
                             "\n\n*Warning: reply interrupted — the cloud model stopped "
                             "answering (it can be slow at times). Retry, or pick a "
                             "local model in the model picker.*"
+                        )
+                    elif stream_died and codec_portable.WINDOWS:
+                        yield _frame(
+                            ("\n\n*Warning: reply interrupted — the model stopped answering. "
+                             if buf.visible_chars else "*The model did not answer. ")
+                            + "Check that Ollama is running, or that the model address and key "
+                              "in Settings are right, then try again.*"
                         )
                     elif stream_died:
                         yield _frame(

@@ -2,6 +2,7 @@
 import codec_identity
 import codec_runtime_context as crc
 from codec_dashboard import CHAT_SYSTEM_PROMPT
+from platform_twins import not_on_windows
 
 PRE_REWRITE_CHAT_PROMPT_CHARS = 4836
 
@@ -23,6 +24,7 @@ def test_chat_prompt_not_longer_than_before():
     assert len(CHAT_SYSTEM_PROMPT) <= PRE_REWRITE_CHAT_PROMPT_CHARS
 
 
+@not_on_windows("other words there; tests/test_win_engine.py has the twin")
 def test_chat_block_model_line():
     local = crc.chat_block({"model": "org/Qwen4-35B"})[0]
     assert "Model answering: org/Qwen4-35B (local, on this Mac)." in local

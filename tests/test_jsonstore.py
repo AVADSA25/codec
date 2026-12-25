@@ -7,8 +7,6 @@
   pattern so a future RMW site can't forget the file_lock.
 """
 import json
-import os
-import stat
 import threading
 import time
 from datetime import datetime, timezone
@@ -16,13 +14,14 @@ from datetime import datetime, timezone
 import pytest
 
 import codec_jsonstore
+from platform_twins import assert_private
 
 
 def test_atomic_write_json_roundtrip_and_0600(tmp_path):
     p = tmp_path / "x.json"
     codec_jsonstore.atomic_write_json(p, {"a": 1})
     assert json.loads(p.read_text()) == {"a": 1}
-    assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
+    assert_private(p)
 
 
 def test_atomic_write_json_default_serializer(tmp_path):

@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-import stat
 import time
 
 import pytest
 
 import codec_outside as _codec_outside
+import codec_portable
 from outside_fakes import ask, outside, write_body  # noqa: F401  (fixtures are used by name)
+from platform_twins import assert_private, not_on_windows
 
 _REAL_SEND_GMAIL = _codec_outside._send_gmail      # the fixture swaps it for a recorder
 
@@ -224,7 +224,7 @@ def test_kill_switch_answers_503_unavailable(outside, monkeypatch):
 def test_stores_are_0600_and_hold_no_params(outside):
     aid = ask(outside)["id"]
     for path in (outside.mod.APPROVALS_PATH, outside.mod.CALLERS_PATH):
-        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+        assert_private(path)
     raw = open(outside.mod.APPROVALS_PATH).read()
     assert aid in raw and "Looks good" not in json.dumps(json.loads(raw)["approvals"][aid].get("params", ""))
     assert '"params"' not in raw
@@ -242,11 +242,17 @@ def test_the_store_keeps_the_newest_200(outside, monkeypatch):
     assert len(kept) == 200 and f"{249:032x}" not in kept
 
 
+_no_callers = not_on_windows("Gate is a Mac program, so no caller can be added there: test_nothing_outside_can_be_added "
+                             "in tests/test_win_rest.py")
+
+
+@_no_callers
 def test_add_caller_writes_the_key_file_0600_and_keeps_only_the_hash(outside):
     path = outside.mod.add_caller("gate")
     assert path == outside.settings["key_file"]
     key = open(path).read().strip()
-    assert len(key) == 64 and stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    assert len(key) == 64
+    assert_private(path)
     raw = open(outside.mod.CALLERS_PATH).read()
     assert key not in raw and hashlib.sha256(key.encode()).hexdigest() in raw
     assert outside.mod.caller_for_key(key) == "gate" and outside.mod.caller_for_key(outside.key) is None
@@ -254,11 +260,12 @@ def test_add_caller_writes_the_key_file_0600_and_keeps_only_the_hash(outside):
         outside.mod.add_caller("stranger")
 
 
+@_no_callers
 def test_callers_routes(outside):
     r = outside.owner.post("/api/outside/callers", json={"name": "gate"})
     assert r.json() == {"ok": True, "key_file": outside.settings["key_file"]}
     got = outside.owner.get("/api/outside/callers").json()
-    assert got["known"] == ["gate"] and [c["name"] for c in got["callers"]] == ["gate"]
+    assert got["known"] == ([] if codec_portable.WINDOWS else ["gate"]) and [c["name"] for c in got["callers"]] == ["gate"]
     assert outside.owner.post("/api/outside/callers", json={"name": "other"}).status_code == 400
     assert outside.owner.delete("/api/outside/callers/gate").json() == {"ok": True}
     assert outside.owner.delete("/api/outside/callers/gate").status_code == 404

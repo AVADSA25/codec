@@ -15,7 +15,9 @@ import pytest
 import codec_config
 import codec_heartbeat
 import codec_supervisor as sv
+from platform_twins import not_on_windows
 
+off_windows = not_on_windows("PM2 and launchd are the Mac's; Windows' answer: test_win_supervisor.py")
 P = sv.LABEL_PREFIX
 UID = 501
 NOW = 1_800_000_000.0
@@ -88,6 +90,7 @@ def _jlist(agents, calls=None, **kw):
 
 # ── kind ────────────────────────────────────────────────────────────────────
 
+@off_windows
 def test_kind_is_pm2_in_a_checkout_and_launchd_inside_the_app(tmp_path):
     app = tmp_path / "CODEC.app" / "Contents" / "Resources" / "app"
     app.mkdir(parents=True)
@@ -99,6 +102,7 @@ def test_kind_is_pm2_in_a_checkout_and_launchd_inside_the_app(tmp_path):
     assert sv.kind(cfg=["not", "a", "dict"], repo=str(sv.REPO)) == "pm2"
 
 
+@off_windows
 def test_kind_reads_config_json_and_survives_a_broken_one(tmp_path, monkeypatch):
     cfg = tmp_path / "config.json"
     monkeypatch.setattr(codec_config, "CONFIG_PATH", str(cfg))
@@ -169,6 +173,7 @@ def test_adapter_parses_ps_elapsed_times():
     assert sv.parse_etime("soon") is None and sv.parse_etime("") is None
 
 
+@off_windows
 def test_adapter_reads_the_real_launchctl_when_it_exists(tmp_path):
     """On a Mac: the real (read-only) list answers in the same shape; elsewhere it is [] as PM2's was."""
     procs = sv.launchd_jlist(agents_dir=str(tmp_path))

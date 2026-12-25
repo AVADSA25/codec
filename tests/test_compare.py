@@ -14,6 +14,7 @@ if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
 import codec_compare as cc  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 
 def _eps():
@@ -218,6 +219,7 @@ class TestSkill:
         out = sc.run("compare models hello")
         assert "✗" in out and "license expired" in out
 
+    @not_on_windows("no local model there; tests/test_win_skills.py has the twin")
     def test_single_local_degrades_gracefully(self, monkeypatch):
         """No license → only local answers. Must explain, not say 'Compared 1
         model' (which reads like the feature is broken)."""

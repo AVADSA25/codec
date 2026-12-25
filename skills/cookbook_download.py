@@ -1,5 +1,5 @@
 """CODEC Skill: Download a catalog model from Hugging Face (background job)."""
-from codec_cookbook import args, catalog, download
+from codec_cookbook import args, catalog, download, probe
 
 SKILL_NAME = "cookbook_download"
 SKILL_DESCRIPTION = (
@@ -15,6 +15,8 @@ SKILL_MCP_EXPOSE = False  # spawns network download jobs — local/dashboard/voi
 
 
 def run(task, app="", ctx=""):
+    if probe.unavailable():
+        return probe.unavailable()
     model_id = args.parse_model_id(task)
     if not model_id:
         return ("Which model? Say e.g. 'cookbook download qwen3-coder-30b'. Known: "

@@ -15,6 +15,8 @@
 (function (root) {
   'use strict';
 
+  // CODEC on Windows (the server marks the page). In Node there is no document.
+  var WINDOWS = typeof document !== 'undefined' && (document.documentElement || { dataset: {} }).dataset.os === 'windows';
   var STATUS_TEXT = { running: 'Working', waiting: 'Waiting for you', stopping: 'Stopping', done: 'Done', stopped: 'Stopped',
     limit: 'Stopped at a limit', failed: 'Failed', interrupted: 'Interrupted' };
   var ACTIVE = { running: 1, waiting: 1, stopping: 1 };
@@ -64,7 +66,9 @@
           .concat(planNote(run, ev) ? [{ t: 'note', step: 0, text: planNote(run, ev) }] : [])
           .concat(run.continues ? [{ t: 'note', step: 0, text: 'This run goes on from where the last one stopped' +
             (run.offset ? ' (' + run.offset + (run.offset === 1 ? ' step' : ' steps') + ' done before).' : '.') }] : [])
-          .concat(run.canRun ? [] : [{ t: 'note', step: 0, text: 'Commands are off for this run: it was started away from this Mac.' }]);
+          .concat(run.canRun ? [] : [{ t: 'note', step: 0, text: WINDOWS   // the engine says it for a run started at this computer
+            ? 'Commands do not run on Windows yet: the agent reads and changes files, but cannot run or test them.'
+            : 'Commands are off for this run: it was started away from this Mac.' }]);
       case 'message':
         return [{ t: 'message', id: ev.id, text: ev.text || '', at: readAt(run, ev.step) }];
       case 'todo':                                                    // the agent's own list (P-046)
@@ -382,8 +386,8 @@
 
   function modelsText(current, models) {
     var cloud = models && models.cloud;
-    return 'Model for the next message: ' + (current === 'cloud' && cloud ? cloud.label + ' (cloud)' : 'Local model') +
-      '.\n/model local - this Mac' + (cloud ? '\n/model cloud - ' + cloud.label + ' (you are asked before anything is sent)' : '');
+    return 'Model for the next message: ' + (current === 'cloud' && cloud ? cloud.label + ' (cloud)' : WINDOWS ? 'Your model' : 'Local model') +
+      '.\n/model local - ' + (WINDOWS ? 'the model you connected' : 'this Mac') + (cloud ? '\n/model cloud - ' + cloud.label + ' (you are asked before anything is sent)' : '');
   }
 
   // Runs one parsed command through the page's own functions (calls): say, setMode, keep, model, stop, undo, clear.
@@ -455,7 +459,7 @@
   function modelText(run) {
     if (!run) return '';
     if (run.modelKind === 'cloud') return (run.model || 'Cloud') + (run.modelId ? ' (cloud: ' + run.modelId + ')' : ' (cloud)');
-    return run.modelId ? 'Local: ' + String(run.modelId).split('/').pop() : (run.model || '');
+    return run.modelId ? (WINDOWS ? run.model || 'Model' : 'Local') + ': ' + String(run.modelId).split('/').pop() : (run.model || '');
   }
 
   function fmtTokens(n) {
@@ -557,7 +561,7 @@
   function afterRunChips(paths, pkgText) {
     var out = [];
     var check = checkCommand(paths, pkgText);
-    if (check) out.push({ label: 'Run the checks', mode: 'run', command: check });
+    if (check && !WINDOWS) out.push({ label: 'Run the checks', mode: 'run', command: check });
     if ((paths || []).some(function (p) { return /\.html?$/i.test(p); })) out.push({ label: 'Show it on localhost', mode: 'serve', command: '' });
     return out;
   }
@@ -796,7 +800,7 @@
     var sel = $('amModel');
     if (!sel) return;
     sel.textContent = '';
-    var local = el('option', null, 'Local model'); local.value = 'local'; sel.appendChild(local);
+    var local = el('option', null, WINDOWS ? 'Your model' : 'Local model'); local.value = 'local'; sel.appendChild(local);
     cloudList(info).forEach(function (cl) {
       var c = el('option', null, cl.label + ' (cloud)');
       c.value = 'cloud:' + cl.id; c.disabled = !cl.ready;
@@ -1127,7 +1131,7 @@
   // and nothing is drawn. Every text goes in with textContent (el).
   function drawAllowed() {
     var c = S.card, run = S.run;
-    if (!c || !run || !run.ranCommands) return;
+    if (WINDOWS || !c || !run || !run.ranCommands) return;
     var rulesGot = api('GET', base(run.pid, '/rules')).catch(function () { return null; });
     Promise.all([api('GET', base(run.pid, '/commands')), rulesGot]).then(function (got) {
       var list = got[0] || [], rules = got[1];
@@ -1913,7 +1917,7 @@
     applyPick(m === 'cloud' && def ? 'cloud:' + def.id : 'local', true);
     var cloud = picked();
     toast(S.model === 'cloud' ? 'Next message: ' + (cloud ? cloud.label : 'cloud') + '. You are asked before anything is sent.'
-      : 'Next message: the local model.');
+      : WINDOWS ? 'Next message: the model you connected.' : 'Next message: the local model.');
   }
 
   // A message that is one of our commands runs here and is not sent. busy: a chat answer is being written, so only

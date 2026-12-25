@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 import importlib.util
 import logging
+import ntpath
 import os
 import queue
 import threading
@@ -33,6 +34,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Union
 
+import codec_portable
+import codec_winpaths
 from codec_audit import log_event as _log_event, _PREVIEW_MAX, _truncate
 # B6-P1 / SR-32: trust-store primitives moved to codec_plugin_trust. Re-
 # exported here so external callers (tests, skills/plugin_approve) that
@@ -866,6 +869,8 @@ def approve_plugin(filename: str, *, approved_by: str = "operator") -> dict:
     # Reject path traversal — only accept a basename
     if "/" in filename or ".." in filename or filename.startswith("."):
         return {"ok": False, "reason": "invalid_filename: must be a basename"}
+    if codec_portable.WINDOWS and (ntpath.basename(filename) != filename or codec_winpaths.problem(filename)):
+        return {"ok": False, "reason": "invalid_filename: must be a basename"}
     if not filename.endswith(_PLUGIN_FILE_SUFFIX):
         return {"ok": False, "reason": f"must end with {_PLUGIN_FILE_SUFFIX}"}
 
@@ -874,6 +879,11 @@ def approve_plugin(filename: str, *, approved_by: str = "operator") -> dict:
     plugins_dir = _registry.plugins_dir
     allowlist_path = _registry.allowlist_path
 
+    if codec_portable.WINDOWS and os.path.isdir(plugins_dir):
+        # "Newhook.py" opens newhook.py there, but the plugin is looked up by its name on disk.
+        names = os.listdir(plugins_dir)
+        if filename not in names:
+            filename = next((n for n in names if n.lower() == filename.lower()), filename)
     fpath = os.path.join(plugins_dir, filename)
     if not os.path.exists(fpath):
         return {"ok": False, "reason": f"plugin file not found: {filename}"}

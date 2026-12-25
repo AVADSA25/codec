@@ -14,10 +14,13 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parents[1]
 PKG = REPO / "packaging" / "macos"
 DMG = PKG / "make_dmg.sh"
 RELEASE = PKG / "release_macos.sh"
+off_windows = not_on_windows("the Mac app's release script (bash, codesign, notarytool, hdiutil)")
 
 
 def test_scripts_present_executable():
@@ -34,6 +37,7 @@ def test_make_dmg_contract():
     assert "--dry-run" in t
 
 
+@off_windows
 def test_release_dry_run_names_all_stages_in_order():
     r = subprocess.run(
         ["bash", str(RELEASE), "--identity", "TEST", "--keychain-profile", "p", "--dry-run"],
@@ -47,6 +51,7 @@ def test_release_dry_run_names_all_stages_in_order():
     assert out.index("build_app.sh") < out.index("sign_app.sh") < out.index("notarize_app.sh") < out.index("make_dmg.sh")
 
 
+@off_windows
 def test_release_checks_the_app_contents_after_signing_before_notarizing():
     # P-012: the Cookbook, the signed Touch ID helper and services.json without codec-mcp.
     r = subprocess.run(
@@ -59,6 +64,7 @@ def test_release_checks_the_app_contents_after_signing_before_notarizing():
     assert out.index("sign_app.sh") < out.index("verify/app_contents.py") < out.index("notarize_app.sh")
 
 
+@off_windows
 def test_release_honors_skips():
     r = subprocess.run(
         ["bash", str(RELEASE), "--identity", "TEST", "--skip-notarize", "--skip-dmg", "--dry-run"],

@@ -22,6 +22,8 @@ import sqlite3
 import os
 from datetime import datetime
 
+import codec_portable
+
 DB = os.path.expanduser("~/.codec/clipboard.db")
 
 
@@ -42,8 +44,12 @@ def _is_remote_transport() -> bool:
 def run(task, app="", ctx=""):
     _init()
     # Get current clipboard and save it
-    r = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=3)
-    current = r.stdout.strip()
+    if codec_portable.WINDOWS:
+        import codec_win
+        current = codec_win.clipboard_text().strip()
+    else:
+        r = subprocess.run(["pbpaste"], capture_output=True, text=True, timeout=3)
+        current = r.stdout.strip()
     if current:
         c = sqlite3.connect(DB)
         last = c.execute("SELECT content FROM clips ORDER BY id DESC LIMIT 1").fetchone()
@@ -72,6 +78,9 @@ def run(task, app="", ctx=""):
         # claude.ai / remote MCP: return the actual content so the LLM
         # has the clipboard as context. No TextEdit popup.
         return body
+
+    if codec_portable.WINDOWS:
+        return body  # the chat shows it: no window, and no file with the user's clipboard left behind
 
     # Local path: write a temp file + open in TextEdit (visible to the
     # human user), and ALSO return the content as a string so dashboard

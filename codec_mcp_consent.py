@@ -24,6 +24,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+import codec_words
 from codec_pinhash import verify_pin
 
 try:
@@ -157,7 +158,7 @@ def _form(rid: str, info: dict, error: str = "") -> HTMLResponse:
     err = f'<p class="err">{html.escape(error)}</p>' if error else ""
     return _page(f"""<h1>Approve connection to CODEC</h1>
 <p><span class="host">{html.escape(info["client_name"])}</span> wants access to the
-skills on this Mac. After approval it returns to
+skills on {codec_words.here("this Mac")}. After approval it returns to
 <span class="host">{html.escape(host)}</span>.</p>
 <p>Only approve if you started this connection yourself.</p>{err}
 <form method="post" action="/oauth/consent" autocomplete="off">

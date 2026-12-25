@@ -10,6 +10,17 @@ import importlib.util
 import os
 from pathlib import Path
 
+import pytest
+
+import codec_winpaths
+
+
+@pytest.fixture(autouse=True)
+def tmp_is_open(monkeypatch):
+    """tmp_path lies in AppData on Windows, which is closed to an AI (tests/test_win_write_guards.py checks that). Here
+    another rule is the subject, so it is opened."""
+    monkeypatch.setattr(codec_winpaths, "blocked_roots", lambda: [])
+
 
 def _load(modname):
     p = Path(__file__).resolve().parent.parent / "skills" / modname

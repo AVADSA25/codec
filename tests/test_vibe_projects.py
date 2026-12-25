@@ -180,7 +180,7 @@ def test_a_checkpoint_made_before_build_folders_were_ignored_still_restores():
     (pdir / ".vibe" / "project.json").write_text(json.dumps(fx["project"]))
     (pdir / ".vibe" / "checkpoints.jsonl").write_text("".join(json.dumps(c) + "\n" for c in fx["checkpoints"]))
     for sha, text in fx["objects"].items():
-        (pdir / ".vibe" / "objects" / sha).write_text(text)
+        (pdir / ".vibe" / "objects" / sha).write_bytes(text.encode())
     old = fx["checkpoints"][-1]
     assert {p.split("/")[0] for p in old["files"]} >= {"dist", "build", "target", "coverage"}
     (pdir / "index.html").write_text("<h1>changed since</h1>\n")       # the working files moved on
@@ -197,7 +197,7 @@ def test_a_checkpoint_made_before_build_folders_were_ignored_still_restores():
 def test_apply_writes_everything_behind_a_checkpoint_before_and_after():
     pid = vp.create_project("Apply", _two_files())["id"]
     # a hand edit that was never checkpointed must land in the "before" checkpoint
-    (_pdir(pid) / "index.html").write_text("<h1>hand edit</h1>\n")
+    (_pdir(pid) / "index.html").write_text("<h1>hand edit</h1>\n", newline="\n")
     out = vp.apply_blocks(pid, [{"path": "index.html", "content": "<h1>ai</h1>\n<p>x</p>\n"},
                                 {"path": "app.js", "content": "a()\nb()\n"}], "make it nicer")
     kinds = [c["kind"] for c in vp.list_checkpoints(pid)]
@@ -294,7 +294,7 @@ def test_undo_of_the_first_change_empties_a_new_project_and_a_new_change_can_be_
 def test_undo_saves_hand_edits_made_after_the_ai_change_first():
     pid = vp.create_project("Keep edits", _two_files())["id"]
     vp.apply_blocks(pid, [{"path": "index.html", "content": "<h1>ai</h1>\n"}], "ai")
-    (_pdir(pid) / "index.html").write_text("<h1>ai then my edit</h1>\n")
+    (_pdir(pid) / "index.html").write_text("<h1>ai then my edit</h1>\n", newline="\n")
     out = vp.undo_last_ai(pid)
     assert out["saved_before"]
     assert _files(pid)["index.html"] == "<h1>one</h1>\n"

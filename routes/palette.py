@@ -8,6 +8,7 @@ import os
 
 from fastapi import APIRouter
 
+import codec_portable
 import routes._shared as shared
 
 log = logging.getLogger("codec")
@@ -126,6 +127,9 @@ def mentions():
     skills = sorted(({"name": n, "description": _short(registry.get_description(n)), "group": skill_group(n)}
                      for n in pickable_skills()),
                     key=lambda s: (order.index(s["group"]), s["name"].lower()))  # one heading per group
+    if codec_portable.WINDOWS:
+        for s in skills:
+            s["group"] = "PC" if s["group"] == "Mac" else s["group"]
     crews = [{"name": k, "label": k.replace("_", " ").title(), "description": _short(v.get("description", ""), 90),
               "arg": (v.get("args") or [None])[0]} for k, v in CREW_REGISTRY.items()]
     return {"skills": skills, "crews": crews, "agents": _agents(), "mcp": _mcp_servers()}

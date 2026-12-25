@@ -9,6 +9,8 @@ import os
 import threading
 import logging
 
+import codec_portable
+
 log = logging.getLogger("codec")
 
 TOKEN_PATH = os.path.expanduser("~/.codec/google_token.json")
@@ -47,6 +49,9 @@ def get_credentials():
             return _cached_creds
 
         if not os.path.exists(TOKEN_PATH):
+            if codec_portable.WINDOWS:
+                raise FileNotFoundError(
+                    "Google is not connected. In CODEC, open Settings > Connectors and choose Connect Google.")
             raise FileNotFoundError(
                 f"Google token not found at {TOKEN_PATH}. "
                 f"Run: python3 reauth_google.py"
@@ -60,7 +65,8 @@ def get_credentials():
         if missing:
             log.warning(
                 "[Google Auth] Token missing scopes: %s. "
-                "Run: python3 reauth_google.py",
+                + ("Choose Reconnect in Settings > Connectors." if codec_portable.WINDOWS else
+                   "Run: python3 reauth_google.py"),
                 ", ".join(s.split("/")[-1] for s in missing),
             )
 

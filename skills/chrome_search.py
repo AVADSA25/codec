@@ -2,6 +2,8 @@
 import subprocess
 import urllib.parse
 
+import codec_portable
+
 SKILL_NAME = "chrome_search"
 SKILL_DESCRIPTION = "Search Google in Chrome for any query"
 SKILL_MCP_EXPOSE = True
@@ -42,6 +44,12 @@ def run(task, app="", ctx=""):
         ok, refusal = codec_browser_policy.check_url(url, "chrome_search")
         if not ok:
             return refusal
+
+        if codec_portable.WINDOWS:
+            import codec_win
+            if codec_win.open_url(url, "chrome") or codec_win.open_url(url):
+                return f"Searching Google for: {query}"
+            return "The browser could not be opened."
 
         script = f'''
 tell application "Google Chrome"

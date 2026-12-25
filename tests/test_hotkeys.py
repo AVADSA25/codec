@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 import codec_config
 import codec_hotkeys
 import routes.config as rc
+from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 DASH = (REPO / "codec_dashboard.html").read_text(encoding="utf-8")
@@ -210,6 +211,7 @@ def test_default_keys_in_the_settings_api(client):
     assert client.get("/api/config").json()["keys"] == DEFAULTS
 
 
+@not_on_windows("no hotkeys there yet, so no presets")
 def test_preset_list_offers_extended_and_laptop(client):
     d = client.get("/api/hotkeys/presets").json()
     assert [p["id"] for p in d["presets"]] == ["extended", "laptop"]

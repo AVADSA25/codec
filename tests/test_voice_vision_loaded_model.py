@@ -24,6 +24,7 @@ if str(REPO) not in sys.path:
 import codec_config
 import codec_audit  # noqa: E402
 import codec_models  # noqa: E402
+from platform_twins import not_on_windows  # noqa: E402
 
 SEVEN_B = "mlx-community/Qwen2.5-7B-Instruct-4bit"
 BIG = "mlx-community/Qwen3.6-35B-A3B-4bit"
@@ -242,6 +243,7 @@ def test_vision_on_the_bundled_text_only_7b_sends_nothing_and_swaps_nothing(cfg,
     assert server.posts == [] and server.swaps == 0
 
 
+@not_on_windows("no model server of CODEC's there; tests/test_win_llm.py has the twin")
 def test_one_vision_request_on_a_vision_model_held_by_the_chat_server_uses_it(cfg, server, monkeypatch):
     import codec_config
     import codec_vision

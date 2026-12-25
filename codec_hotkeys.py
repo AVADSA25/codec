@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import re
 
+import codec_portable
+
 FIELDS = ("key_toggle", "key_voice", "key_text")
 DEFAULTS = {"key_toggle": "f13", "key_voice": "f18", "key_text": "f16"}
 ROLES = {"key_toggle": "start / stop", "key_voice": "push to talk", "key_text": "type a command"}
@@ -95,8 +97,9 @@ def active_preset(cfg) -> str | None:
 def presets_payload(cfg) -> dict:
     """What GET /api/hotkeys/presets answers (Settings and the first-run screen)."""
     return {
+        # None on Windows, where the hotkeys do not work yet: the page then shows no keyboard choice.
         "presets": [{"id": p["id"], "label": p["label"], "help": p["help"], "keys": dict(p["keys"])}
-                    for p in PRESETS],
+                    for p in PRESETS if not codec_portable.WINDOWS],
         "current": names(cfg),
         "active": active_preset(cfg),
     }

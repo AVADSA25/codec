@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:] = [p for p in sys.path if p != str(REPO)]
 sys.path.insert(0, str(REPO))
@@ -33,7 +35,8 @@ def test_unsafe_grants_rejected(bad):
 
 @pytest.mark.parametrize("ok", [
     "~/Documents/report.md", "~/Projects/myapp", "~/Projects/myapp/*.py",
-    "/tmp/agent-work", "~/Desktop/out.txt",
+    "~/Desktop/out.txt",
+    pytest.param("/tmp/agent-work", marks=not_on_windows("a path without a drive is refused there: test_win_plan_guards.py")),
 ])
 def test_safe_grants_allowed(ok):
     assert _grant_path_unsafe(ok) is False, f"{ok!r} must be allowed"

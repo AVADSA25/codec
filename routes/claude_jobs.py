@@ -20,6 +20,7 @@ import unicodedata
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
+import codec_words
 from codec_config import claude_jobs_enabled
 
 log = logging.getLogger("routes.claude_jobs")
@@ -117,7 +118,7 @@ def card(job: dict) -> str:
     """CODEC's own lines first, so nothing in the request can pass for them or push them out of sight."""
     if job["action"] == "crew":
         what = f"run the crew {job['name']} ({_crews()[job['name']]['description']})"
-        back = "What the crew writes goes back to Claude, so it leaves this Mac."
+        back = codec_words.here("What the crew writes goes back to Claude, so it leaves this Mac.")
     elif job["action"] == "image":
         what, back = "create one image", "Claude gets its name and a link, not the picture."
     else:

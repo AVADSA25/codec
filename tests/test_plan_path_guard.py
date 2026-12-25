@@ -17,6 +17,7 @@ import os
 import pytest
 
 import codec_agent_plan as cap
+from platform_twins import not_on_windows
 
 
 def _plan_dict(read_paths=(), write_paths=("~/codec-projects/r02/**",)):
@@ -60,7 +61,9 @@ def test_plan_with_blocked_or_containing_path_is_refused(path):
     "~/work/var/site/**", "~/work/etc/conf/**", "~/src/private/x/**", "~/work/System/x",
     # D-16 kept, and ordinary grants
     "~/Documents/notes_ssh/**", "~/Documents/**", "~/Documents/report*.md",
-    "~/codec-projects/r02/**", "/tmp/agent-work", "/usr/local/bin/x",
+    "~/codec-projects/r02/**",
+    *(pytest.param(p, marks=not_on_windows("a path without a drive is refused there: test_win_plan_guards.py"))
+      for p in ("/tmp/agent-work", "/usr/local/bin/x")),
 ])
 def test_plan_with_ordinary_path_is_accepted(path):
     plan = cap.plan_from_dict(_plan_dict([path]))

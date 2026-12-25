@@ -81,7 +81,8 @@ from pathlib import Path
 _REPO = Path(__file__).resolve().parent
 sys.path.insert(0, str(_REPO))
 
-from codec_config import QWEN_BASE_URL, QWEN_MODEL, SKILLS_DIR, USER_SKILLS_DIR, is_dangerous_skill_code
+import codec_portable
+from codec_config import SKILLS_DIR, USER_SKILLS_DIR, is_dangerous_skill_code
 
 try:
     from codec_audit import log_event as _si_log_event
@@ -268,6 +269,7 @@ def _draft_skill(gap: dict) -> tuple[str, str, str] | None:
         # max_attempts=2; content→reasoning fallback + <think> strip built in;
         # never-raises → "" on failure → return None below, as before).
         import codec_llm
+        from codec_config import QWEN_BASE_URL, QWEN_MODEL   # here, not at the top: on Windows they change while CODEC runs
         raw = codec_llm.call(
             [{"role": "user", "content": prompt}],
             base_url=QWEN_BASE_URL, model=QWEN_MODEL,
@@ -292,7 +294,14 @@ def _draft_skill(gap: dict) -> tuple[str, str, str] | None:
     m = re.search(r'SKILL_NAME\s*=\s*["\'](.+?)["\']', code)
     if not m:
         return ("__unparseable__", code, raw)
-    return (m.group(1), code, raw)
+    return (_file_name(m.group(1)) if codec_portable.WINDOWS else m.group(1), code, raw)
+
+
+def _file_name(name: str) -> str:
+    """The model's skill name as a name Windows takes for a file (no colon, no slash, not "con" or "nul")."""
+    import codec_winpaths
+    name = re.sub(r"[^\w-]", "_", name)
+    return "skill_" + name if codec_winpaths.problem(name + ".py") else name
 
 
 def _validate(code: str) -> tuple[bool, str]:
@@ -334,7 +343,8 @@ def _write_proposal(out_dir: Path, name: str, code: str, gap: dict, ok: bool, wh
         f"See `{name}.py` (next to this file).\n\n"
         f"## To accept\n\n"
         f"Open Settings > Learning in CODEC, Review it, then Approve and install.\n"
-        f"(Or, in a terminal: `python3 scripts/promote_skill.py {name}`.)\n"
+        + ("" if codec_portable.WINDOWS else
+           f"(Or, in a terminal: `python3 scripts/promote_skill.py {name}`.)\n")
     )
 
 
@@ -402,6 +412,9 @@ def run_once(target_date: str | None = None) -> str:
     lines = [f"[{target_date}] Analyzed {len(records)} records, {len(gaps)} gaps, drafted {len(written)} proposal(s):"]
     for name, ok in written:
         lines.append(f"  {'✓' if ok else '✗'} {name}")
+    if codec_portable.WINDOWS:
+        lines.append("\nReview them in Settings > Learning.")
+        return "\n".join(lines)
     lines.append(f"\nReview: ls {out_dir}")
     lines.append("Promote: python3 scripts/promote_skill.py <name>")
     return "\n".join(lines)

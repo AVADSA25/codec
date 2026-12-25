@@ -237,3 +237,24 @@ def test_call_sites_use_getters_not_raw_cfg():
     for fname, getter in checks:
         src = (REPO / fname).read_text()
         assert getter in src, f"{fname} must call codec_config.{getter}()"
+
+
+def test_blanking_a_key_never_writes_over_a_config_that_cannot_be_read(tmp_path, monkeypatch, capsys):
+    """Both helpers read and write through update_config: a damaged file keeps its bytes, a good one its other keys."""
+    import json
+
+    import codec_config
+    path = tmp_path / "config.json"
+    monkeypatch.setattr(codec_config, "CONFIG_PATH", str(path))
+    path.write_text('{"llm_api_key": "made-up", "telegram": {"bot_token"', encoding="utf-8")
+    before = path.read_bytes()
+    codec_config._blank_config_field("llm_api_key")
+    codec_config._blank_nested_config_field("telegram", "bot_token")
+    assert path.read_bytes() == before and capsys.readouterr().out.count("Warning") == 2
+    path.write_text('{"llm_api_key": "made-up", "keep": 1, "telegram": {"bot_token": "made-up", "chat_id": 7}}', encoding="utf-8")
+    codec_config._blank_config_field("llm_api_key")
+    codec_config._blank_nested_config_field("telegram", "bot_token")
+    codec_config._blank_nested_config_field("ava", "license_key")
+    now = json.loads(path.read_text(encoding="utf-8"))
+    assert now["llm_api_key"] == "" and now["keep"] == 1 and now["telegram"] == {"bot_token": "", "chat_id": 7}
+    assert "ava" not in now

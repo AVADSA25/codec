@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from platform_twins import not_on_windows
 
 _SKILL = Path(__file__).resolve().parents[1] / "skills" / "system_info.py"
 _spec = importlib.util.spec_from_file_location("system_info_p097", _SKILL)
@@ -75,6 +76,7 @@ def fake_cmds(monkeypatch, tmp_path):
     return SimpleNamespace(calls=calls, outputs=outputs, data=str(tmp_path))
 
 
+@not_on_windows("read through Windows there; tests/test_win_skills.py has the twin")
 def test_run_reads_the_data_volume_and_prints_memory(fake_cmds):
     out = si.run("system info")
     assert "Disk (Data volume): 1.2 TB used of 2.0 TB (62% full)" in out
@@ -83,6 +85,7 @@ def test_run_reads_the_data_volume_and_prints_memory(fake_cmds):
     assert ["df", "-P", "-k", fake_cmds.data] in fake_cmds.calls
 
 
+@not_on_windows("read through Windows there; tests/test_win_skills.py has the twin")
 def test_run_without_vm_stat_has_no_memory_line(fake_cmds, monkeypatch, tmp_path):
     del fake_cmds.outputs["vm_stat"]           # Linux: no vm_stat
     fake_cmds.outputs["df"] = DF_ROOT

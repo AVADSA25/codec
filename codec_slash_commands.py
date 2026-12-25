@@ -34,6 +34,7 @@ from typing import Callable, Optional
 
 # ── Paths ──
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
+import codec_portable
 LICENSE_DB = Path(os.path.expanduser("~/ava-stack/license-server/licenses.db"))
 
 
@@ -236,6 +237,9 @@ def _cmd_version(args: list[str]) -> str:
         ["AVA proxy", (cfg.get("ava") or {}).get("proxy_url", "(disabled)")],
         ["AVA license", _ava_license_status(cfg)],
     ]
+    if codec_portable.WINDOWS:
+        from codec_version import __version__  # no git and no fixed folder there
+        rows[0][1], rows[2] = __version__, ["Windows", platform.version() or "(unknown)"]
     return "## CODEC Version\n\n" + _table(["Component", "Value"], rows)
 
 
@@ -318,6 +322,9 @@ def _cmd_status(args: list[str]) -> str:
         ("AVA proxy", "https://ava-proxy.lucyvpa.com/health"),
         ("AVA license", "https://codec-license.avadigital.ai/health"),
     ]
+    if codec_portable.WINDOWS:  # CODEC runs no model or speech server of its own there: the owner's address
+        address = str(_load_config().get("llm_base_url") or "http://localhost:11434/v1").rstrip("/")
+        services = [("Chat model", f"{address}/models")] + services[3:]
     rows = []
     for name, url in services:
         t0 = time.monotonic()

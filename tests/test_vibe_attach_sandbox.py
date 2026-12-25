@@ -17,6 +17,7 @@ import pytest
 import codec_vibe_agent as va
 import codec_vibe_agent_cmd as cmd
 import codec_vibe_projects as vp
+from platform_twins import not_on_windows
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
     agent_env, audits, cfg, scripted, wait_finished, wait_for,
 )
@@ -28,6 +29,7 @@ ARGS = ("/work/vibe/proj-abc123", "/work/vibe", "/Users/someone", "/private/var/
 
 # ── the profile, as text ──
 
+@not_on_windows("no command runs there: test_win_vibe_guards.test_no_command_starts_and_each_place_says_so")
 def test_r17_a_created_projects_profile_is_byte_identical_to_todays_copy():
     assert cmd.profile(*ARGS, False) == (FIX / "vibe_agent_profile_created_off.sb").read_text()
     assert cmd.profile(*ARGS, True) == (FIX / "vibe_agent_profile_created_on.sb").read_text()

@@ -3,6 +3,7 @@ import sys
 import os
 import json
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 SKILL_NAME = "health_check"
@@ -15,8 +16,57 @@ SKILL_TRIGGERS = [
 SKILL_MCP_EXPOSE = True
 
 
+def _run_on_windows() -> str:
+    """The same answer for what CODEC has there: the dashboard, the address chat uses, the memory and the other
+    services. Speech, the voice and a model server of its own come later: their ports are not asked."""
+    import sqlite3
+    from urllib.error import HTTPError
+    from urllib.request import urlopen
+
+    import codec_win_supervisor
+
+    def answers(url):
+        try:
+            urlopen(url, timeout=5).close()
+        except HTTPError as e:   # it answered: 401 without the key, 404 where it has no list of models
+            if e.code >= 500:
+                return f"DOWN (HTTP {e.code})"
+        except Exception as e:
+            return f"DOWN ({type(e).__name__})"
+        return "OK"
+
+    results = {"dashboard": answers("http://127.0.0.1:8090/api/health")}
+    try:
+        with open(config_path(), encoding="utf-8") as f:
+            base = str(json.load(f).get("llm_base_url") or "")
+    except (OSError, ValueError):
+        base = ""
+    results["chat_address"] = (answers(base.rstrip("/") + "/models") if base
+                               else "not set yet (Settings > Language model)")
+    try:
+        conn = sqlite3.connect(os.path.expanduser("~/.codec/memory.db"), timeout=3)
+        try:
+            row_count = conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0]
+        finally:
+            conn.close()
+        results["memory_db"] = f"OK ({row_count} conversations)"
+    except sqlite3.Error as e:
+        results["memory_db"] = f"ERROR ({type(e).__name__})"
+    for p in codec_win_supervisor.jlist():
+        status = p["pm2_env"]["status"]
+        if p["name"] != "codec-dashboard" and status != "stopped":  # stopped: by the owner, or it has nothing to do
+            results[p["name"]] = "OK" if status == "online" else status
+
+    healthy = sum(v.startswith("OK") for v in results.values())
+    lines = [f"CODEC Health Check: {healthy}/{len(results)} services healthy\n"]
+    lines += [f"  [{'OK' if v.startswith('OK') else 'ISSUE'}] {name}: {v}" for name, v in results.items()]
+    return "\n".join(lines)
+
+
 def run(task: str = "", context: str = "") -> str:
     """Check health of all CODEC subsystems."""
+    if codec_portable.WINDOWS:
+        return _run_on_windows()
     from urllib.request import urlopen, Request
     import sqlite3
 

@@ -14,6 +14,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 import codec_vibe_projects as vp
+import codec_words
 
 router = APIRouter()
 
@@ -49,7 +50,7 @@ async def attach_folder(request: Request):
     if not vp.enabled():
         return JSONResponse({"error": "Vibe projects are switched off"}, status_code=404)
     if _remote(request):
-        return JSONResponse({"error": "Attaching a folder works only on this Mac."}, status_code=403)
+        return JSONResponse({"error": codec_words.here("Attaching a folder works only on this Mac.")}, status_code=403)
     body = await _json(request)
     if body is None:
         return _BAD_BODY
@@ -78,7 +79,7 @@ async def project_info(pid: str):
 async def delete_project(pid: str, request: Request):
     """A created project goes to the trash; an attached folder is detached (R-18), from this Mac only."""
     if vp.enabled() and _remote(request) and await asyncio.to_thread(vp.is_attached, pid):
-        return JSONResponse({"error": "Detaching a folder works only on this Mac."}, status_code=403)
+        return JSONResponse({"error": codec_words.here("Detaching a folder works only on this Mac.")}, status_code=403)
     return await _run(vp.trash_project, pid)
 
 

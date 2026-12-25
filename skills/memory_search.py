@@ -24,6 +24,8 @@ import sqlite3
 import subprocess
 import tempfile
 
+import codec_portable
+
 
 def _is_remote_transport() -> bool:
     """True for claude.ai / MCP HTTP path; False for local dashboard / voice.
@@ -215,6 +217,11 @@ def run(task: str, app: str = "", ctx: str = "") -> str:
             # LLM has the full search hits as context. No Terminal popup
             # (no human user looking at this Mac when claude.ai called us).
             return full_text
+
+        if codec_portable.WINDOWS:   # no Terminal window: the answer itself lists what was found
+            return voice_summary + "\n" + "".join(
+                f"\n- {r['timestamp'][:16].replace('T', ' ')} {r['source']}, {r['role'].upper()}: "
+                + r["content"][:150].replace("\n", " ") for r in results[:20])
 
         # Local path: show full results in a terminal window for the
         # human user, return a short voice-friendly summary so TTS

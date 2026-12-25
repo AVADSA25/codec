@@ -33,8 +33,9 @@
       });
       return { frames: frames, rest: rest };
     },
-    // The approval card for a decision, or null when it runs without one. `names`: attached files.
-    card: function (d, names) {
+    // The approval card for a decision, or null when it runs without one. `names`: attached files. `model`: what a
+    // Vibe build runs on, when it is not the local model.
+    card: function (d, names, model) {
       if (!d) return null;
       var withFiles = names && names.length ? '\n\nWith: ' + names.join(', ') : '';
       if (d.kind === 'image') {
@@ -43,7 +44,7 @@
       }
       if (d.kind === 'vibe') {
         return { title: 'Build this in Vibe?', body: d.title + '\n\n' + d.task + withFiles +
-                 '\n\nA new project on this Mac, with the local model. It can take several minutes.', ok: 'Build', cancel: 'Cancel' };
+                 '\n\nA new project on this Mac, with ' + (model || 'the local model') + '. It can take several minutes.', ok: 'Build', cancel: 'Cancel' };
       }
       if (d.kind === 'skill' && d.approval === 'confirm') {
         return { title: 'Run ' + d.name + '?', body: d.task, ok: 'Run', cancel: 'Cancel' };
@@ -557,7 +558,8 @@
       remember('assistant', said, '', extra);
       return;
     }
-    var c = LOGIC.card(d, d.kind === 'image' ? files.filter(function (f) { return f.image; }).slice(0, 3).map(function (f) { return f.name; }) : fileNames());
+    var c = LOGIC.card(d, d.kind === 'image' ? files.filter(function (f) { return f.image; }).slice(0, 3).map(function (f) { return f.name; }) : fileNames(),
+      document.documentElement.dataset.os === 'windows' ? 'the model you connected' : '');   // CODEC runs no model of its own there
     var go = c ? askCard(c) : Promise.resolve(true);
     return go.then(function (ok) {
       if (!ok) { remember('assistant', 'Cancelled: ' + LOGIC.via(d), ''); return; }

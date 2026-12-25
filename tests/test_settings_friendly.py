@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import codec_config
+import codec_setup
 import routes.config as rc
 
 REPO = Path(__file__).resolve().parent.parent
@@ -143,6 +144,92 @@ def test_raw_put_merges_and_never_deletes(client, cfg_path):
     assert saved["llm_local_restore"] == {"model": "local-a"}
     assert saved["llm_api_key"] == "sk-test-abcdefghijklmnop", "the masked secret is not written back"
     assert saved["dashboard_token"] == "tok-123456789"
+
+
+def test_raw_masks_nested_secrets_and_keeps_them_when_sent_back_masked(client, cfg_path):
+    cfg = _saved(cfg_path)
+    cfg.update({"telegram": {"chat_id": "42", "bot_token": "123:made-up-bot-token"}, "totp_secret": "MADEUPTOTP",
+                "ava": {"license_key": "made-up-licence"}, "key_voice": "f18", "chat_prompt_token_budget": 9000,
+                "extra_models": [{"id": "m", "key_slot": "cloud_a", "api_key": "made-up-entry-key"}]})
+    cfg_path.write_text(json.dumps(cfg))
+    d = client.get("/api/config/raw").json()["config"]
+    for secret in ("made-up-bot", "MADEUPTOTP"[:6], "made-up-lic", "made-up-entry"):
+        assert secret not in json.dumps(d), secret
+    assert d["key_voice"] == "f18" and d["chat_prompt_token_budget"] == 9000 and d["telegram"]["chat_id"] == "42"
+    assert d["extra_models"][0]["key_slot"] == "cloud_a"
+    d["telegram"]["chat_id"] = "43"
+    d["ava"]["license_key"] = "a-new-one"
+    r = client.put("/api/config/raw", json={"config": d})
+    assert r.status_code == 200 and r.json()["updated_fields"] == ["ava", "telegram"]
+    cfg["telegram"]["chat_id"], cfg["ava"]["license_key"] = "43", "a-new-one"
+    assert _saved(cfg_path) == cfg
+
+
+# ── The model key and its address ──────────────────────────────────────────
+
+@pytest.fixture
+def slot(monkeypatch):
+    """The key store: what is in the slot, and every value it was given."""
+    held = {"key": "sk-stored-abcd", "seen": [], "works": True}
+
+    def store(key):
+        if not held["works"]:
+            return "not saved"
+        held["key"] = key
+        held["seen"].append(key)
+        return ""
+    monkeypatch.setattr(codec_setup, "_store_key", store)
+    monkeypatch.setattr(codec_setup, "get_key", lambda: held["key"])
+    return held
+
+
+def _at(cfg_path, address):
+    cfg = _saved(cfg_path)
+    cfg.pop("llm_api_key")
+    cfg_path.write_text(json.dumps({**cfg, "llm_base_url": address}))
+
+
+@pytest.mark.parametrize("put", ["/api/config", "/api/config/raw"])
+def test_a_new_server_never_gets_the_old_servers_key(client, cfg_path, slot, put):
+    _at(cfg_path, "https://models.one.example/v1")
+
+    def change(address):
+        fields = {"llm_base_url": address}
+        return client.put(put, json={"config": fields} if put.endswith("raw") else {"LLM": fields})
+    assert change("https://MODELS.one.example/v1/").status_code == 200 and slot["seen"] == [], "the same server"
+    slot["works"] = False
+    r = change("https://models.two.example/v1")
+    assert r.status_code == 409 and "could not be removed" in r.json()["error"]
+    assert "one.example" in _saved(cfg_path)["llm_base_url"].lower(), "nothing saved while the key is still there"
+    slot["works"] = True
+    r = change("https://models.two.example/v1")
+    assert r.status_code == 200 and slot["key"] == "" and _saved(cfg_path)["llm_base_url"] == "https://models.two.example/v1"
+
+
+def test_a_key_typed_in_settings_goes_to_the_key_store_and_never_to_the_file(client, cfg_path, slot):
+    _at(cfg_path, "https://models.one.example/v1")
+    assert client.get("/api/config").json()["llm"]["llm_api_key"].endswith("abcd")
+    assert client.put("/api/config", json={"LLM": {"llm_api_key": "**********abcd"}}).status_code == 200
+    assert slot["seen"] == [], "still masked: not a new key"
+    r = client.put("/api/config", json={"LLM": {"llm_api_key": " sk-new-wxyz\n"}})
+    assert r.status_code == 200 and r.json()["updated_fields"] == ["llm_api_key"] and slot["key"] == "sk-new-wxyz"
+    r = client.put("/api/config", json={"LLM": {"llm_base_url": "https://models.two.example/v1", "llm_api_key": "sk-two"}})
+    assert r.json()["key_removed"] is False and slot["seen"][-2:] == ["", "sk-two"]
+    assert "sk-" not in cfg_path.read_text()
+    for bad in ("sk-\u201cquoted\u201d", "sk-a\nb", 5):
+        assert client.put("/api/config", json={"LLM": {"llm_api_key": bad}}).status_code == 422
+    assert slot["key"] == "sk-two"
+    slot["works"] = False
+    assert client.put("/api/config", json={"LLM": {"llm_api_key": "sk-three"}}).json() == {"error": "not saved"}
+
+
+def test_a_login_without_a_pin_is_not_switched_on_where_only_the_pin_opens_it(client, cfg_path, monkeypatch):
+    monkeypatch.setattr(rc.codec_portable, "WINDOWS", True)
+    monkeypatch.setattr("routes._shared._is_remote_request", lambda request: False)
+    r = client.put("/api/config", json={"Auth": {"auth_enabled": True}})
+    assert r.status_code == 409 and "No PIN is set" in r.json()["error"] and "auth_enabled" not in _saved(cfg_path)
+    cfg_path.write_text(json.dumps({**_saved(cfg_path), "auth_pin_hash": "0" * 64}))
+    assert client.put("/api/config", json={"Auth": {"auth_enabled": True}}).status_code == 200
 
 
 def test_raw_put_validates_and_refuses_non_objects(client, cfg_path):

@@ -69,6 +69,7 @@ def test_an_online_app_is_loading_for_its_first_300_seconds_only():
 
 def test_the_cloud_fallback_check_uses_the_same_rule(monkeypatch):
     import time
+    monkeypatch.setattr(codec_models, "_supervisor_kind", lambda cfg=None: "pm2")  # the PM2 path, on Windows too
     monkeypatch.setattr(codec_models.shutil, "which", lambda name: "/fake/pm2")
     jlist = _jlist(time.time() - 10, "my-llm")
     monkeypatch.setattr(codec_models.subprocess, "run",

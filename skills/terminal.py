@@ -8,6 +8,8 @@ import subprocess
 import os
 import sys
 
+import codec_portable
+
 # Use centralized dangerous pattern check from codec_config (single source of truth)
 try:
     _repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +32,8 @@ except ImportError:
     _scrub_env = None
 
 def run(task, app="", ctx=""):
+    if codec_portable.WINDOWS:
+        return "Running a terminal command is not available on Windows yet."
     t = task.lower()
     for w in ["run command", "run", "terminal", "execute", "shell", "bash command", "bash"]:
         t = t.replace(w, "").strip()

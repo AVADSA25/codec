@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ import codec_vibe_agent as va
 import codec_vibe_agent_cmd as cmd
 import codec_vibe_agent_rules as rules
 import codec_vibe_projects as vp
+from platform_twins import WINDOWS, windows_only
 from routes.vibe_agent import router
 from route_table import route_methods
 from vibe_agent_fakes import (  # noqa: F401  (fixtures are used by name)
@@ -146,7 +148,8 @@ def test_a_rule_cannot_name_the_projects_own_files_or_a_missing_program(fake_bin
     _program(proj, "deploy")
     (proj / "tools").mkdir()
     (proj / "Makefile.local").write_text("x\n")
-    for text, why in (("deploy *", "in this project"), ("tools *", "in this project"), ("nosuchprogram *", "No program"),
+    missing = "does not run commands on Windows yet" if WINDOWS else "No program"
+    for text, why in (("deploy *", "in this project"), ("tools *", "in this project"), ("nosuchprogram *", missing),
                       ("Makefile.local *", "in this project")):
         with pytest.raises(rules.RuleRefused) as e:
             rules.check_rule(text, project=proj)
@@ -164,7 +167,7 @@ def test_a_link_that_leads_to_an_interpreter_cannot_be_a_rule(fake_bin, proj):
 def test_a_program_found_in_the_project_through_the_path_cannot_be_a_rule(fake_bin, proj, monkeypatch):
     (proj / "bin").mkdir()
     _program(proj / "bin", "lint-it")
-    monkeypatch.setattr(rules, "command_env", lambda: {"PATH": f"{proj / 'bin'}:{fake_bin}"})
+    monkeypatch.setattr(rules, "command_env", lambda: {"PATH": f"{proj / 'bin'}{os.pathsep}{fake_bin}"})
     with pytest.raises(rules.RuleRefused) as e:
         rules.check_rule("lint-it *", project=proj)
     assert "inside this project" in str(e.value)
@@ -262,10 +265,11 @@ def test_a_program_the_shell_finds_in_the_project_does_not_match(fake_bin, proj)
     _program(proj, "git")
     (proj / "tools").mkdir()
     _program(proj / "tools", "git")
-    for path in (f".:{fake_bin}", f":{fake_bin}", f"tools:{fake_bin}", f"{proj / 'tools'}:{fake_bin}", f"{proj}:{fake_bin}"):
+    for first in (".", "", "tools", proj / "tools", proj):
+        path = f"{first}{os.pathsep}{fake_bin}"
         assert m("git diff", project=proj, env={"PATH": path}) is None, path
-    assert m("git diff", project=proj, env={"PATH": f"{fake_bin}:"}) == "git diff *"     # found outside first
-    assert m("git diff", project=proj, env={"PATH": f"{fake_bin}:."}) == "git diff *"
+    assert m("git diff", project=proj, env={"PATH": f"{fake_bin}{os.pathsep}"}) == "git diff *"     # found outside first
+    assert m("git diff", project=proj, env={"PATH": f"{fake_bin}{os.pathsep}."}) == "git diff *"
     assert m("git diff", project=proj, env={"PATH": "/nonexistent-folder"}) is None      # not found at all
     link = fake_bin / "lnk"
     link.symlink_to(proj / "git")                                                       # a link into the project
@@ -443,6 +447,33 @@ def test_a_rule_put_into_project_json_by_hand_that_the_editor_refuses_does_not_s
     assert approval_of(pid, run_id)["command"] == "node build.js" and fake.calls == []
     va.stop_run(pid, run_id)
     wait_finished(pid, run_id)
+
+
+@windows_only
+def test_on_windows_no_rule_and_no_stored_command_starts_anything(scripted, fake_bin, audits, monkeypatch):
+    """Commands are off there until stage 3: what the owner allowed for good opens no way round that."""
+    started = []
+
+    def no_start(*args, **kw):
+        started.append(args)
+        raise OSError("nothing may start")
+
+    pid = make_project()
+    vp.allow_rule(pid, "git diff *")
+    vp.allow_command(pid, "git status", True)
+    vp.mark_check(pid, "git status", True)          # the one command a finish runs by itself
+    assert m("git diff --stat", [r["rule"] for r in vp.allowed_rules(pid)], vp.project_dir(pid)) == "git diff *"
+    monkeypatch.setattr(subprocess, "Popen", no_start)
+    monkeypatch.setattr(subprocess, "run", no_start)
+    model = scripted(["@@ run_check\ngit diff --stat\n", "@@ run_check\ngit status\n", "@@ finish\nok\n",
+                      "@@ run_check\nrm -rf .\n", "@@ run_check\ndel /s /q *\n", "@@ finish\nok\n"])
+    for _ in range(2):
+        view = wait_finished(pid, start(pid))
+        assert next(e for e in view["events"] if e["type"] == "start")["commands"] is False
+        assert not [e for e in view["events"] if e["type"] == "approval"] and end_of(view)["status"] == "done"
+    assert started == [] and not [x for e, x in audits if e == "vibe_agent_command"]
+    assert len(model.calls) == 6 and "run_check" not in model.calls[0][0]["content"]
+    assert (vp.project_dir(pid) / "index.html").is_file()
 
 
 # ── routes (Mac only) ──

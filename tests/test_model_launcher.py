@@ -17,9 +17,12 @@ from pathlib import Path
 
 import pytest
 
+from platform_twins import not_on_windows
+
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "start_model_server.sh"
 MODEL = "mlx-community/Qwen2.5-7B-Instruct-4bit"
+off_windows = not_on_windows("the launcher of the Mac's MLX model server; on Windows CODEC starts no model server of its own")
 
 pytestmark = pytest.mark.skipif(shutil.which("dirname") is None, reason="needs dirname")
 
@@ -58,6 +61,7 @@ def _run(script: Path, env: dict) -> str:
     return p.stderr
 
 
+@off_windows
 def test_config_is_read_with_the_chosen_venv_not_a_bare_python3(tmp_path):
     venv_py = _python_wrapper(tmp_path / "venv" / "bin" / "python")
     out = _run(SCRIPT, {"PATH": _stub_path(tmp_path), "CODEC_CONFIG": str(_config(tmp_path)),
@@ -66,6 +70,7 @@ def test_config_is_read_with_the_chosen_venv_not_a_bare_python3(tmp_path):
     assert f"model={MODEL} port=8084" in out
 
 
+@off_windows
 def test_inside_the_app_config_is_read_with_the_bundled_python(tmp_path):
     resources = tmp_path / "App.app" / "Contents" / "Resources"
     script = resources / "app" / "scripts" / "start_model_server.sh"
@@ -84,6 +89,7 @@ def test_no_bytecode_is_written_before_the_first_python_run():
     assert "\n  python3 - <<'PY'" not in text
 
 
+@off_windows
 def test_the_server_starts_through_the_model_pin_by_default(tmp_path):
     """docs/MODEL-MEMORY-GUARD-DESIGN.md option B: mlx_vlm runs behind the pin wrapper."""
     _python_wrapper(tmp_path / "venv" / "bin" / "python")
@@ -96,6 +102,7 @@ def test_the_server_starts_through_the_model_pin_by_default(tmp_path):
     assert (SCRIPT.parent / "mlx_pinned_server.py").is_file()
 
 
+@off_windows
 def test_model_pin_false_in_config_starts_mlx_vlm_unpinned(tmp_path):
     _python_wrapper(tmp_path / "venv" / "bin" / "python")
     cfg = tmp_path / "config.json"
@@ -106,6 +113,7 @@ def test_model_pin_false_in_config_starts_mlx_vlm_unpinned(tmp_path):
     assert f"model={MODEL} port=8083" in out
 
 
+@off_windows
 def test_an_app_without_the_pin_file_still_starts_unpinned(tmp_path):
     resources = tmp_path / "App.app" / "Contents" / "Resources"
     script = resources / "app" / "scripts" / "start_model_server.sh"

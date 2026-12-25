@@ -31,6 +31,8 @@ import secrets
 import threading
 import unicodedata
 
+import codec_portable
+
 log = logging.getLogger("codec_fence")
 
 # ── Origins (stored in the existing facts.source column; no schema change) ────
@@ -228,6 +230,8 @@ def _normalise(text: str) -> str:
     sample = text[:SCAN_MAX_CHARS].translate(_TAG_TO_ASCII)
     sample = unicodedata.normalize("NFKC", sample)[:SCAN_MAX_CHARS]
     sample = _FORMAT_CHARS_RE.sub("", sample)
+    if codec_portable.WINDOWS:  # .codec\config.json is .codec/config.json there
+        sample = sample.replace("\\", "/")
     return _SPACES_RE.sub(" ", sample)
 
 

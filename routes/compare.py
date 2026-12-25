@@ -15,6 +15,9 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
+import codec_llm
+import codec_portable
+
 router = APIRouter()
 
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
@@ -41,7 +44,10 @@ def local_endpoint(cfg: dict) -> dict:
     import codec_cloud_models as ccm
     base, model = ccm.local_only(str(cfg.get("llm_base_url") or ccm.DEFAULT_LOCAL_BASE_URL),
                                  str(cfg.get("llm_model") or ""), cfg)
-    return {"id": "local", "label": _label(model) + " (this Mac)", "kind": "openai", "model": model,
+    where = "this Mac"
+    if codec_portable.WINDOWS:  # chat there often runs at the owner's own public address
+        where = codec_llm._public_host(base) or "this PC"
+    return {"id": "local", "label": _label(model) + f" ({where})", "kind": "openai", "model": model,
             "base_url": base, "tier": "local"}
 
 

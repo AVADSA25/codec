@@ -14,7 +14,6 @@ import json
 import logging
 import os
 import sqlite3
-import stat
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,6 +22,7 @@ import pytest
 
 import codec_config
 import codec_imessage as im
+from platform_twins import WINDOWS, assert_private
 
 REPO = Path(__file__).resolve().parent.parent
 PROGRAM = os.path.realpath(sys.executable)
@@ -186,7 +186,7 @@ def test_the_state_file_is_private_and_follows_the_bridge(bridge, monkeypatch):
     assert h["state"] == "needs_permission" and h["program"] == PROGRAM and h["checked"] == b.t0
     assert h["failures"] == 1, "written when the state changes and with each logged line, not every poll"
     assert h["denied_since"] == b.t0 and h["notified_at"] is None, "10 refusals before the notification"
-    assert stat.S_IMODE(os.stat(im.HEALTH_FILE).st_mode) == 0o600
+    assert_private(im.HEALTH_FILE)
     assert im.HEALTH_FILE in written, "through codec_jsonstore.atomic_write_json"
     b.cleanups[-1]()
     h = _health()
@@ -251,7 +251,7 @@ def test_a_locked_database_slows_the_poll_but_is_no_permission_problem(tmp_path,
     assert im._is_denied(sqlite3.DatabaseError("authorization denied"))
     assert im._is_denied(PermissionError(1, "Operation not permitted"))
     assert not im._is_denied(sqlite3.OperationalError("unable to open database file")), "the file itself opens"
-    if os.geteuid() != 0:
+    if not WINDOWS and os.geteuid() != 0:  # a refused file needs a file mode (and Messages is a Mac app)
         db.chmod(0)
         try:
             assert im._is_denied(sqlite3.OperationalError("unable to open database file"))
