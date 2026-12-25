@@ -419,13 +419,12 @@ def test_the_watcher_speaks_with_voice_02_when_asked(server, cfg, config_file, m
 
 
 @windows_only
-def test_windows_speaks_with_its_own_voice_and_asks_no_server(server, cfg, monkeypatch, tmp_path):
+def test_windows_speaks_through_codec_win(server, cfg, monkeypatch, tmp_path):
     import subprocess
     import threading
 
     import codec_scheduler as sch
     import codec_win
-    import routes.tts as rt
     said, shown, timers, started = [], [], [], []
     monkeypatch.setattr(codec_win, "speak", lambda text: said.append(text) or True)
     monkeypatch.setattr(codec_win, "notify", lambda *a: shown.append(a) or True)
@@ -458,10 +457,6 @@ def test_windows_speaks_with_its_own_voice_and_asks_no_server(server, cfg, monke
     sch._speak_on_mac("The report is ready.")
     assert said == ["The report is ready."]
 
-    app = FastAPI()
-    app.include_router(rt.router)
-    r = TestClient(app).post("/api/tts", json={"text": "Hi."})
-    assert r.status_code == 503 and r.json() == {"error": "Speech is not available on Windows yet."}
     assert server["calls"] == [] and started == []
 
 

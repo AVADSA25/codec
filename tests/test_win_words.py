@@ -53,6 +53,7 @@ import codec_standing_rules
 import codec_tts
 import codec_vision
 import codec_voice
+import codec_win
 import codec_win_supervisor
 import codec_winpaths
 import codec_words
@@ -62,7 +63,6 @@ from codec_skill_registry import NOT_ON_WINDOWS, SkillRegistry
 from codec_version import __version__
 from routes import auth, claude_jobs, compare, outside, palette, prompts, push, vision
 from routes import config as config_routes
-from routes.tts import SPEECH_NOT_ON_WINDOWS
 from test_chat_event_loop import Hold, _problems, _run
 from test_chat_event_loop import env as loop_env  # noqa: F401  (the chat and /api/status on one event loop)
 from test_chat_reply_parity import env  # noqa: F401  (a chat whose model is a stand-in)
@@ -486,20 +486,16 @@ def test_settings_show_what_is_true_there_and_what_was_saved_wins(monkeypatch, t
     assert here["vision"]["vision_base_url"] == "https://sees.example.com/v1"
 
 
-# ── speech: stage 2 ──────────────────────────────────────────────────────────
+# ── speech ───────────────────────────────────────────────────────────────────
 
-def test_speech_says_no_at_once(client, on_windows, no_request):
-    for r in (client.get("/api/tts", params={"text": "hello"}), client.post("/api/tts", json={"text": "hello"}),
-              client.post("/api/transcribe", files={"file": ("a.webm", b"\x1aE\xdf\xa3" + bytes(900), "audio/webm")})):
-        assert r.status_code == 503 and r.json() == {"error": SPEECH_NOT_ON_WINDOWS}
-
-
-def test_a_call_says_it_and_ends_cleanly(client, on_windows, monkeypatch):
-    monkeypatch.setattr(codec_voice, "VoicePipeline", None)     # no pipeline is built
-    with client.websocket_connect("/ws/voice") as call:
-        assert call.receive_json() == {"type": "transcript", "role": "system", "text": SPEECH_NOT_ON_WINDOWS}
-        end = call.receive()
-    assert (end["type"], end["code"], end["reason"]) == ("websocket.close", 1000, SPEECH_NOT_ON_WINDOWS)
+def test_the_voices_are_the_files_on_this_pc(client, on_windows, monkeypatch, tmp_path):
+    import codec_win_speech
+    monkeypatch.setattr(codec_win_speech, "VOICES", str(tmp_path))
+    for name in ("am_adam.bin", "bf_emma.bin", "af_bella.bin.part"):
+        (tmp_path / name).write_bytes(b"v")
+    voices = client.get("/api/tts/voices").json()["voices"]
+    assert [(v["id"], v["label"]) for v in voices] == [
+        ("am_adam", "Adam, American English, male"), ("bf_emma", "Emma, British English, female")]
 
 
 def test_the_wake_words_helpers_start_no_program(on_windows, monkeypatch, no_request, tmp_path):
@@ -508,7 +504,10 @@ def test_the_wake_words_helpers_start_no_program(on_windows, monkeypatch, no_req
     monkeypatch.setattr(codec_core, "TTS_ENGINE", "kokoro")
     monkeypatch.setattr(codec_core, "SESSION_ALIVE", str(tmp_path / "alive"))
     monkeypatch.setattr(codec_core, "TASK_QUEUE_FILE", str(tmp_path / "queue"))
+    said = threading.Event()
+    monkeypatch.setattr(codec_win, "speak", lambda text: said.set() or True)
     codec_core.speak_text("hello")
+    assert said.wait(5)
     codec_core.close_session()
 
 

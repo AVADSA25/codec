@@ -1847,13 +1847,42 @@
       DICT.raf = requestAnimationFrame(tick);
     })();
   }
+  // CODEC on Windows reads WAV: 16-bit, mono, 16 kHz, the rate Whisper listens at.
+  function dictWav(blob) {
+    var ctx = new OfflineAudioContext(1, 1, 16000);
+    return blob.arrayBuffer().then(function (raw) { return ctx.decodeAudioData(raw); }).then(function (sound) {
+      var n = sound.length, view = new DataView(new ArrayBuffer(44 + n * 2)), parts = [];
+      for (var c = 0; c < sound.numberOfChannels; c++) parts.push(sound.getChannelData(c));
+      [0x52494646, 0, 0x57415645, 0x666d7420].forEach(function (v, i) { view.setUint32(i * 4, v); });
+      view.setUint32(4, 36 + n * 2, true);
+      view.setUint32(16, 16, true);
+      [1, 1].forEach(function (v, i) { view.setUint16(20 + i * 2, v, true); });
+      view.setUint32(24, 16000, true);
+      view.setUint32(28, 32000, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      view.setUint32(36, 0x64617461);
+      view.setUint32(40, n * 2, true);
+      for (var i = 0; i < n; i++) {
+        var v = parts.reduce(function (sum, p) { return sum + p[i]; }, 0) / parts.length;
+        view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true);
+      }
+      return new Blob([view], { type: 'audio/wav' });
+    });
+  }
   function dictUpload(type) {
     dictRelease();
     var blob = new Blob(DICT.chunks, { type: type });
     DICT.chunks = [];
     DICT.rec = null;
     if (blob.size < 1000) { dictUI('idle'); toast('Nothing was recorded.'); return; }
-    var ext = /mp4|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm';
+    if (!WINDOWS) return dictSend(blob, /mp4|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : 'webm');
+    dictWav(blob).then(function (wav) { dictSend(wav, 'wav'); }, function () {
+      dictUI('idle');
+      toast('This recording could not be read. Try again.');
+    });
+  }
+  function dictSend(blob, ext) {
     var fd = new FormData();
     fd.append('file', blob, 'dictation.' + ext);
     fetch('/api/transcribe', { method: 'POST', headers: csrf({}), body: fd }).then(function (r) {

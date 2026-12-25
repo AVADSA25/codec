@@ -453,8 +453,8 @@ def test_cortex_shows_the_model_address_and_the_supervisors_services(pc, monkeyp
     pc.setup(llm_base_url=OUTSIDE, llm_model="big")
     pc.answers = {OUTSIDE + "/models"}
     pc.apps = [_app("codec-dashboard"), _app("codec-mcp-http"), _app("codec-agent-runner", "errored"),
-               _app("codec-autopilot", "waiting restart"), _app("codec-telegram", "stopped")]
-    health = {"qwen": "ok", "vision": "ok", "whisper": "off", "kokoro": "off", "dashboard": "ok", "mcp": "ok",
+               _app("codec-autopilot", "waiting restart"), _app("codec-telegram", "stopped"), _app("whisper-stt")]
+    health = {"qwen": "ok", "vision": "ok", "whisper": "ok", "kokoro": "off", "dashboard": "ok", "mcp": "ok",
               "project": "err", "autopilot": "err", "telegram": "off", "observer": "off"}
     for now[0] in (5.0, 20.0, 600.0):
         assert client.get("/api/cortex/health").json() == health

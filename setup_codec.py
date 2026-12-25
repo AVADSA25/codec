@@ -148,8 +148,8 @@ WINDOWS_MODELS = {   # the address and the model name each choice starts from (c
 WINDOWS_SETTINGS = {
     "llm_provider": "ollama", "llm_base_url": WINDOWS_MODELS[OLLAMA][0], "llm_model": WINDOWS_MODELS[OLLAMA][1],
     "llm_kwargs": {}, "auth_enabled": False,
-    "tts_engine": "disabled", "tts_url": "", "tts_model": "", "tts_voice": "",
-    "stt_engine": "disabled", "stt_url": "", "stt_model": "", "wake_word_enabled": False,
+    "tts_engine": "kokoro", "tts_url": "http://localhost:8085/v1/audio/speech", "tts_voice": "am_adam",
+    "stt_engine": "whisper_http", "stt_url": "http://localhost:8084/v1/audio/transcriptions", "wake_word_enabled": False,
 }
 
 

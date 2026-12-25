@@ -17,6 +17,7 @@ import ntpath
 import os
 import re
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -476,8 +477,31 @@ def _create(class_id: str, interface: str):
 
 
 @_quiet(False)
+def _codec_voice(text: str) -> bool:
+    """Say a text in CODEC's own voice (scripts/win_tts_server.py). False when that is off, busy or not answering."""
+    import requests
+
+    from codec_config import KOKORO_MODEL, KOKORO_URL, TTS_ENGINE, TTS_SPEED, TTS_VOICE
+    if TTS_ENGINE == "disabled" or not KOKORO_URL:
+        return False
+    r = requests.post(KOKORO_URL, timeout=(3, 60), json={"model": KOKORO_MODEL, "input": text, "voice": TTS_VOICE,
+                                                         "speed": TTS_SPEED, "response_format": "wav"})
+    if r.status_code != 200 or r.content[:4] != b"RIFF":
+        return False
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "said.wav")
+        with open(path, "wb") as f:
+            f.write(r.content)
+        return play_wav(path)
+
+
 def speak(text: str) -> bool:
-    """Say a text with Windows' own voice and wait for its end."""
+    """Say a text and wait for its end: in CODEC's own voice, or in Windows' when that does not answer."""
+    return _codec_voice(text) or _windows_voice(text)
+
+
+@_quiet(False)
+def _windows_voice(text: str) -> bool:
     voice = _create("96749377-3391-11D2-9EE3-00C04F797396", "6C44DF74-72B9-4992-A1EC-EF996E0422D4")
     try:
         _call(voice, 20, ctypes.c_wchar_p(text), wintypes.DWORD(16), ctypes.c_void_p())      # 16: plain text, never markup

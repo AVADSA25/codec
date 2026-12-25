@@ -18,11 +18,11 @@
       "unpack": "whisper-b5907"
     },
     {
-      "what": "Whisper small, the listening model (MIT)",
-      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin",
-      "size": 190085487,
-      "sha256": "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
-      "to": "whisper-small.bin"
+      "what": "Whisper base, the listening model (MIT)",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin",
+      "size": 59707625,
+      "sha256": "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+      "to": "whisper-base.bin"
     },
     {
       "what": "Kokoro 82M, the voice model (Apache-2.0)",

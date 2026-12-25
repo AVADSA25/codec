@@ -889,13 +889,18 @@ class VoicePipeline:
         path = os.path.expanduser("~/.codec/voice_screenshot.png")
         try:
             loop = asyncio.get_event_loop()
-            await loop.run_in_executor(
-                None,
-                lambda: subprocess.run(
-                    ["screencapture", "-x", path],
-                    timeout=5, check=True,
-                ),
-            )
+            if codec_portable.WINDOWS:
+                import codec_win
+                if not await loop.run_in_executor(None, codec_win.screenshot, path):
+                    return None
+            else:
+                await loop.run_in_executor(
+                    None,
+                    lambda: subprocess.run(
+                        ["screencapture", "-x", path],
+                        timeout=5, check=True,
+                    ),
+                )
             if not os.path.exists(path):
                 return None
             # Downscale to 1280px wide JPEG to reduce vision model latency
@@ -1830,7 +1835,8 @@ class VoicePipeline:
                     log.info("Screen analysis requested")
                     await self._safe_send_json({"type": "status", "status": "analyzing_screen"})
                     # Camera shutter sound + overlay for visual feedback
-                    self._spawn_detached(["afplay", "/System/Library/Sounds/Tink.aiff"])
+                    if not codec_portable.WINDOWS:   # no such sound there: the window below says it
+                        self._spawn_detached(["afplay", "/System/Library/Sounds/Tink.aiff"])
                     self._spawn_detached(
                         [sys.executable, "-c",
                          "import tkinter as tk;r=tk.Tk();r.overrideredirect(1);r.attributes('-topmost',1);"

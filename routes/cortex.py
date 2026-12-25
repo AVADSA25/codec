@@ -19,7 +19,8 @@ from codec_audit import log_event
 router = APIRouter()
 
 # ── Windows: CODEC's own supervisor instead of PM2 ───────────────────────────
-_WINDOWS_NODES = {"codec-mcp-http": "mcp", "codec-agent-runner": "project"}  # the map's names for these two
+_WINDOWS_NODES = {"codec-mcp-http": "mcp", "codec-agent-runner": "project",  # the map's names for these
+                  "whisper-stt": "whisper", "kokoro-82m": "kokoro"}
 _ANSWERED = {}  # model address outside this PC: when it last answered; asked again after 10 minutes, not every 15 s
 _NO_SERVICE = "CODEC has no service of its own for this on Windows."
 

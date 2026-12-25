@@ -69,6 +69,7 @@ def _env(name):
     return ws._app(name)
 
 
+OWN_PROGRAM = {"whisper-stt": ["scripts/win_stt_server.py"], "kokoro-82m": ["scripts/win_tts_server.py"]}   # the Mac's need MLX
 SLEEPER = "import time\nprint('up', flush=True)\ntime.sleep(600)\n"
 
 
@@ -88,6 +89,7 @@ def test_the_list_is_the_one_pm2_runs():
         args = shlex.split(app["args"])
         if app["script"] == "bash":                  # bash -c 'python3 codec_telegram.py'
             args = shlex.split(args[1])[1:]
+        args = OWN_PROGRAM.get(s["name"], args)
         assert s["args"] == args, s["name"]
         assert s.get("env", {}) == (app.get("env") or {}), s["name"]
         assert (s["restart_delay"], s["max_restarts"]) == (app["restart_delay"], app["max_restarts"]), s["name"]

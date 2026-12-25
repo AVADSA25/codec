@@ -348,15 +348,6 @@ def test_tasks_names_the_mail_that_is_counted_and_opens_folders_at_this_computer
                             "&& !(navigator.maxTouchPoints > 1)").split()
 
 
-# ── the voice page ──
-
-def test_the_voice_page_says_one_sentence_and_starts_no_call():
-    page = PAGES["voice"]
-    assert "if (WINDOWS) document.getElementById('statusLabel').textContent = 'Voice calls are not available on Windows yet. Please use Chat.';" in page
-    start = part(page, "function startCall() {", "\n    }\n")
-    assert start.split("\n")[1].strip() == "if (WINDOWS) return;", "before the microphone and the socket"
-
-
 # ── the map ──
 
 @node

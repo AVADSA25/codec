@@ -183,7 +183,7 @@ svg text{font-family:'IBM Plex Sans',-apple-system,system-ui,sans-serif}
 </style>
 </head>
 <body>
-<script src="/static/codec-shell.js?v=cfed7206" data-page="cortex" data-title="Cortex"></script>
+<script src="/static/codec-shell.js?v=0355963e" data-page="cortex" data-title="Cortex"></script>
 <div class="cs-main cortex-main">
 <div id="stats"></div>
 <div id="viewSwitch">
@@ -654,7 +654,7 @@ function showDetail(id) {
   });
 
   // Determine if this node can be restarted/has logs
-  var restartable = (WINDOWS ? ['dashboard'] : ['qwen','vision','whisper','kokoro','dashboard','dispatch','heartbeat','watcher']).indexOf(id) !== -1;
+  var restartable = (WINDOWS ? ['whisper','kokoro','dashboard'] : ['qwen','vision','whisper','kokoro','dashboard','dispatch','heartbeat','watcher']).indexOf(id) !== -1;
   var hasLogs = restartable || ['f18','f16','f13','wake','screenshot','document'].indexOf(id) !== -1;
 
   var actionsHtml = '<div class="detail-actions">';

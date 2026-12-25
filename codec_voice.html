@@ -268,7 +268,7 @@
     </style>
 </head>
 <body id="body">
-<script src="/static/codec-shell.js?v=cfed7206" data-page="voice" data-title="Voice" data-status></script>
+<script src="/static/codec-shell.js?v=0355963e" data-page="voice" data-title="Voice" data-status></script>
 <script src="/static/voice-audio.js?v=679a2495"></script>
     <div class="call-container cs-main">
 
@@ -1025,11 +1025,7 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
         if (isInCall) endCall(); else startCall();
     }
 
-    var WINDOWS = document.documentElement.dataset.os === 'windows';  /* no voice calls there yet */
-    if (WINDOWS) document.getElementById('statusLabel').textContent = 'Voice calls are not available on Windows yet. Please use Chat.';
-
     function startCall() {
-        if (WINDOWS) return;
         isInCall   = true;
         callStart  = Date.now();
         var btn    = document.getElementById('callBtn');

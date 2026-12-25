@@ -3,7 +3,7 @@
     python scripts/win_tts_server.py [--port 8085]
 
 misaki turns English into sounds, codec_letter_sounds covers the words it does not know (espeak is GPL and stays
-out), and onnxruntime speaks them. The answer is always WAV. docs/WINDOWS-PORT-DESIGN.md.
+out), and onnxruntime speaks them. The answer is MP3, or WAV when the caller asks for it. docs/WINDOWS-PORT-DESIGN.md.
 """
 import argparse
 import asyncio
@@ -14,7 +14,6 @@ import re
 import sys
 import threading
 import time
-import wave
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -45,6 +44,17 @@ def pieces(text: str) -> list:
             out, now = out + [now], ""
         now = f"{now} {sentence}".strip()
     return [p for p in out + [now] if p]
+
+
+def encoded(sound, kind: str) -> bytes:
+    """MP3 at 64 kbit/s, as codec_voice.TTS_BYTES_PER_SEC counts on, or WAV."""
+    import soundfile
+    out = io.BytesIO()
+    if kind == "wav":
+        soundfile.write(out, sound, RATE, format="WAV", subtype="PCM_16")
+    else:
+        soundfile.write(out, sound, RATE, format="MP3", bitrate_mode="CONSTANT", compression_level=0.6)
+    return out.getvalue()
 
 
 class Kokoro:
@@ -79,8 +89,8 @@ class Kokoro:
         ids = [self.ids[c] for c in said or "" if c in self.ids]
         return [ids[i:i + MAX_SOUNDS] for i in range(0, len(ids), MAX_SOUNDS)]
 
-    def speak(self, text: str, voice: str, speed: float) -> bytes:
-        """The text as WAV, or b"" when nothing in it can be said."""
+    def speak(self, text: str, voice: str, speed: float, kind: str = "wav") -> bytes:
+        """The text as MP3 or WAV, or b"" when nothing in it can be said."""
         np, parts = self.np, []
         with self.lock:
             style = self.style(voice)
@@ -92,13 +102,7 @@ class Kokoro:
                     parts.append(np.asarray(sound).reshape(-1))
         if not parts:
             return b""
-        out = io.BytesIO()
-        with wave.open(out, "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(RATE)
-            w.writeframes((np.clip(np.concatenate(parts), -1, 1) * 32767).astype("<i2").tobytes())
-        return out.getvalue()
+        return encoded(np.clip(np.concatenate(parts), -1, 1), kind)
 
 
 ENGINE = {"kokoro": None}
@@ -110,6 +114,7 @@ class Wanted(BaseModel):
     model: str = ""
     voice: str | None = None
     speed: float | None = 1.0
+    response_format: str | None = "mp3"
 
 
 def voices() -> list:
@@ -127,10 +132,11 @@ async def speech(wanted: Wanted):
         return JSONResponse({"error": f"at most {MAX_CHARS} characters"}, status_code=413)
     voice = wanted.voice if wanted.voice in voices() else DEFAULT_VOICE    # only names from the folder become a path
     speed = min(2.0, max(0.5, wanted.speed or 1.0))
-    audio = await asyncio.to_thread(ENGINE["kokoro"].speak, wanted.input, voice, speed)
+    kind = "wav" if wanted.response_format == "wav" else "mp3"
+    audio = await asyncio.to_thread(ENGINE["kokoro"].speak, wanted.input, voice, speed, kind)
     if not audio:
         return JSONResponse({"error": "nothing to say in this text"}, status_code=422)
-    return Response(audio, media_type="audio/wav")
+    return Response(audio, media_type="audio/wav" if kind == "wav" else "audio/mpeg")
 
 
 @app.get("/v1/models")

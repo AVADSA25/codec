@@ -293,7 +293,7 @@ _tts_lock = threading.Lock()  # serialize TTS calls
 def speak_text(text):
     """Speak text via configured TTS engine. BLOCKING — waits for audio to finish."""
     global tts_playing, tts_finished_at
-    if TTS_ENGINE == "disabled" or codec_portable.WINDOWS: return
+    if TTS_ENGINE == "disabled": return
     try:
         clean = text[:300]
         clean = re.sub(r'\*+', '', clean)
@@ -312,7 +312,10 @@ def speak_text(text):
         with _tts_lock:
             tts_playing = True
             try:
-                if TTS_ENGINE == "macos_say":
+                if codec_portable.WINDOWS:
+                    import codec_win
+                    codec_win.speak(clean)
+                elif TTS_ENGINE == "macos_say":
                     subprocess.run(["say", "-v", TTS_VOICE, clean], timeout=30)
                 else:
                     import requests

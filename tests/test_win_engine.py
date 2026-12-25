@@ -312,14 +312,8 @@ def _telegram(message, **settings):
     return bot.sent
 
 
-def test_a_voice_message_gets_a_plain_answer(pc, monkeypatch):
-    say = ["Voice messages are not available on Windows yet. Please write to me instead."]
-    assert _telegram({"voice": {"file_id": "v"}}) == say and _telegram({"audio": {"file_id": "a"}}) == say
-    assert _telegram({"voice": {"file_id": "v"}}, require_trigger=True) == [], "it may not be meant for CODEC"
-    assert _telegram({"voice": {"file_id": "v"}}, allowed_chat_ids=[6]) == [], "a stranger gets no answer"
-    assert "I can handle text and photos." in _telegram({"text": "/start"})[0]
-    monkeypatch.setattr(codec_telegram, "load_config", lambda: pytest.fail("a voice note needs the Mac's voice server"))
-    assert codec_telegram._generate_voice_briefing("Good morning.", 5) is None
+def test_telegram_says_that_it_takes_voice_messages(pc):
+    assert "I can handle text, photos, and voice messages." in _telegram({"text": "/start"})[0]
 
 
 def test_a_photo_goes_to_the_model_the_owner_chose(pc, monkeypatch, tmp_path):

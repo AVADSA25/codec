@@ -261,7 +261,7 @@ def test_a_server_of_ones_own_is_asked_for_its_address_and_key(wizard):
 def test_there_is_no_mlx_and_what_windows_lacks_is_written_as_off(wizard):
     assert not any("MLX" in choice or "Apple" in choice for choice in setup_codec.WINDOWS_MODELS)
     saved = wizard.run("", "", "2")
-    assert saved["tts_engine"] == saved["stt_engine"] == "disabled" and saved["wake_word_enabled"] is False
+    assert (saved["tts_engine"], saved["stt_engine"], saved["wake_word_enabled"]) == ("kokoro", "whisper_http", False)
     assert "dashboard_host" not in saved and "key_toggle" not in saved
     assert not (wizard.path.parent / "skills").exists()
 
