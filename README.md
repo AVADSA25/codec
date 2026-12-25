@@ -369,6 +369,43 @@ The setup wizard handles everything in 9 steps: LLM, voice, vision, hotkeys, Goo
 - An LLM (Ollama, LM Studio, MLX, or any OpenAI-compatible API)
 - Whisper for voice input, Kokoro for voice output, a vision model for screen reading
 
+### Windows (preview)
+
+CODEC runs on Windows 11 too (Intel, AMD or Arm processor), without administrator rights and without WSL. Windows 10 is not supported.
+
+- **Works now:** chat, memory, Notes, schedules, Projects, and the skills that need no Mac program.
+- **Comes later:** voice, hotkeys, dictation, browser control, screenshots and running code.
+- **You need a model:** [Ollama](https://ollama.com) on the PC, or the address and key of an OpenAI-compatible service.
+
+**Install**
+
+1. Get CODEC. As a ZIP: **Code > Download ZIP** on this page, then right-click the file and choose **Extract All**. With git: `git clone https://github.com/AVADSA25/codec.git`. CODEC runs from that folder, so put it where it can stay, inside your own user folder: in `C:\` or on a second drive other accounts of the PC could change its files, and the installer refuses.
+2. Open the folder, right-click an empty spot, choose **Open in Terminal** and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+By default Windows runs no PowerShell scripts. `-ExecutionPolicy Bypass` allows this one start only and changes no setting.
+
+The script downloads Python for CODEC alone (22 MB) and the packages, asks for the model and a login, adds CODEC and Stop CODEC to the Start menu, opens http://127.0.0.1:8090 and lets CODEC start when you sign in.
+
+**Other people use this PC?** Choose a PIN when the script asks. Without a login every account of the PC can open CODEC's page while you are signed in.
+
+**Update:** run the same line again. A folder from git fetches the new version itself; over a folder from a ZIP, unpack the new ZIP first.
+
+**Later**, in the same folder:
+
+```powershell
+& "$env:USERPROFILE\.codec\python\python.exe" setup_codec.py                          # ask for the model and the login again
+& "$env:USERPROFILE\.codec\python\python.exe" codec_win_supervisor.py autostart off   # do not start when I sign in ("on" brings it back)
+& "$env:USERPROFILE\.codec\python\python.exe" codec_win_supervisor.py quit            # stop CODEC until I open it again
+```
+
+**Your data** (settings, memory, notes, logs) is in the folder `.codec` in your user folder. Files CODEC saves in Documents or on the Desktop also go to OneDrive when Windows keeps those folders there. **To remove CODEC**, run the last two lines above, then delete CODEC's folder, its two Start menu entries and `.codec`. That deletes your data for good.
+
+If **Smart App Control** is on (Windows Security > App & browser control), Windows may block CODEC, because its programs carry no signature. CODEC does not change that setting.
+
 ---
 
 ## Supported LLMs
@@ -710,6 +747,7 @@ skills/               — 94 built-in skills (incl. vision mouse control)
 tests/                — 1,386 test functions across 99 files (1,685 collected via pytest --collect-only)
 request_mic.py        — macOS microphone permission helper (AVFoundation)
 install.sh            — One-line installer
+install.ps1           — The installer for Windows 11 (preview)
 setup_codec.py        — Setup wizard (9 steps)
 ecosystem.config.js   — PM2 process management (16 services)
 ```
@@ -769,7 +807,7 @@ python3 setup_codec.py
 - [ ] iMessage voice notes (TTS briefing delivered as audio attachment)
 - [ ] WhatsApp integration (third messaging channel)
 - [ ] Linux support
-- [ ] Windows via WSL
+- [ ] Windows: voice, hotkeys, dictation, browser control, screenshots and running code (a first version is there, see [Windows (preview)](#windows-preview))
 - [ ] Multi-machine sync (skills + memory across devices)
 - [ ] iOS app (dictation + remote dashboard)
 - [ ] Streaming voice responses (first token plays while rest generates)
@@ -786,6 +824,8 @@ git clone https://github.com/AVADSA25/codec.git
 cd codec && ./install.sh
 python3 -m pytest   # all tests must pass
 ```
+
+On Windows, install it as in [Windows (preview)](#windows-preview).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the skill template and trigger matching rules.
 

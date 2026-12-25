@@ -1,7 +1,8 @@
 # CODEC on Windows (design)
 
-Status: stages 0 and 1 approved by the owner on 2026-12-24 and in progress on the branch `feat/windows-port`. The later
-stages need their own go. Written 2026-12-24, checked on main e5b4f18.
+Status: stages 0 and 1 approved by the owner on 2026-12-24 and built the same day (results in section 7). The later stages
+need their own go. Written 2026-12-24, checked on main e5b4f18. Sections 4 to 6 are the plan, corrected where stage 1 was
+built differently.
 
 ## 1. The short answer
 
@@ -78,12 +79,13 @@ backups, the pages, the licence check, the update check.
 | Webcam | AVFoundation | The browser's own camera access |
 | Words such as "this Mac", Keychain, Touch ID | About 110 files, many only in comments | A word switch per system |
 
-**Skills:** 94 in total, 59 with no Mac call. Of the other 35, 28 get a Windows version, most of them through the one
-helper module; `python_exec` and `terminal` wait for stage 3; five stay hidden or off (next line).
+**Skills:** 94 in total, 59 with no Mac call. After stage 1, 76 are offered on Windows. The other 18 are listed with their
+reason in `codec_skill_registry.NOT_ON_WINDOWS`: `python_exec` and `terminal` wait for stage 3; screen reading, browser
+control and the prompt feeder for stage 2; the rest belongs to the Mac or is off at first (next line).
 
-**Hidden on Windows:** iMessage, Apple Notes, Reminders, Touch ID, Mac Quick Actions, the Remote Control helper. **Off at
-first:** mouse control by the vision model, control of other programs' buttons, and Create image (set up for Apple
-graphics, about 19 GB of graphics memory).
+**Hidden on Windows:** iMessage, Apple Notes, Reminders, Touch ID, Mac Quick Actions, the Remote Control helper, Gate
+(`web_sites`). **Off at first:** mouse control by the vision model, control of other programs' buttons, and Create image
+(set up for Apple graphics, about 19 GB of graphics memory).
 
 ## 5. Design by area
 
@@ -125,11 +127,13 @@ blocks that on purpose.
 ignored for the user's normal profile, so the user signs in once in CODEC's window.
 
 **Folders.** Documents and Desktop are asked from Windows, not built as `~/Documents`: on many PCs OneDrive has moved
-them. Files saved there go to Microsoft's cloud, and the setup page says so.
+them. Files saved there then go to Microsoft's cloud; the README says so.
 
 **Open-source install.** `install.ps1` checks the Windows version, fetches Python 3.12 into CODEC's own folder, installs
 the packages, runs the existing setup questions and registers the start at sign-in. It never asks for administrator
-rights and never turns a protection off.
+rights and never turns a protection off. It refuses a folder that other accounts of the PC can change (`C:\`, a second
+drive), because CODEC's own files run with the user's rights. Packages come without a hash check, as in the Mac's open
+source install; the hash lock belongs to the licensed edition.
 
 **Licensed install.**
 - Python 3.12.16 from python-build-standalone. python.org stopped publishing Windows files for 3.12 at 3.12.10, and the
@@ -163,13 +167,14 @@ These rules come before features. Where a rule cannot be met, the feature is off
    - On some PCs it does not start at all (1862).
    - Microsoft's ready-made files send four usage events that cannot be turned off. CODEC builds its own copy without
      them.
-4. **The `terminal` skill** has no sandbox on the Mac either, only the danger check and the owner's consent. On Windows it
-   stays off until the Windows danger check exists: PowerShell and cmd commands, encoded commands, registry, scheduled
-   tasks, disk tools, rights changes, script hosts.
+4. **The `terminal` skill** has no sandbox on the Mac either, only the danger check and the owner's consent. The Windows
+   danger check exists since stage 1 (`codec_wincommands.py`: PowerShell and cmd commands, encoded commands, registry,
+   scheduled tasks, disk tools, rights changes, script hosts). It catches slips, it is no boundary, so the skill still
+   stays off until stage 3.
 5. **Path guards** learn drive letters, backslashes, network paths, device paths, hidden streams (`file.txt:x`), short
    names, reserved names, trailing dots and junctions. Blocked: the Windows and program folders, both Startup folders,
    browser profiles, credential folders, and everything the Mac list blocks. Writes of file types that Windows runs on a
-   double click are refused.
+   double click are refused for the AI, `.js` included, so a Project cannot save a script there yet.
 6. **Unchanged:** loopback only, host check, login, internal token, consent questions, skill manifest, plugin list, audit
    signatures, the blocked lists for remote callers.
 7. Mac tests of a security rule get a Windows twin. They are never just skipped.
@@ -204,18 +209,35 @@ Each stage is its own set of pull requests. The Mac and Linux checks stay green 
 - **Speed:** on 4 threads of a server processor, Qwen3 4B reads 51 tokens a second and writes 14; Granite 3B reads 59 and
   writes 17. A CODEC prompt of 4,000 tokens then takes about 80 seconds before the first word.
 
+**Stage 1, measured on 2026-12-24** (the same two machines, as a normal user with an accent and a space in the name):
+
+- **Tests:** 7,697 passed, 534 skipped, 0 failed on `windows-2025`.
+- **Install and use:** all steps pass on both machines. Unpack, `install.ps1`, connect a model, chat, save a fact and a
+  note, run a schedule on time, let a Project write a file. A Project goes on after its service was ended. All services
+  come back after a stop and a start like a sign-in. The model key is in no file, and no other account can open CODEC's
+  files.
+- **Updates:** an update from git keeps everything. An update whose packages cannot be installed puts the old program
+  files back and starts CODEC again.
+- **Found by it and fixed:** a service that had found no model key at its start did not look again for five minutes, so
+  Projects failed after the key was entered. The planner kept the model address from before setup.
+- **Not covered:** a real laptop, Smart App Control switched on, a virus scanner, Controlled folder access.
+
 Stages 0 to 2 give the open-source edition. Stage 4 needs 0 to 2, not 3: a licensed version can ship with the
 code-running features off. Signing is needed to sell. For a test it is needed only on a PC with Smart App Control on,
 where unsigned files may be blocked.
 
 ## 8. Tests
 
-- **GitHub's Windows machine** (`windows-2025`, free for public repositories) on every pull request. Not a required check
-  until it is green, then required.
-- **Known now:** 77 test files mention `bash`, 69 check file modes, 36 use `/tmp`, 35 make symbolic links. Each gets a
-  Windows version or a stated reason.
-- **New tests:** two processes on one lock, replacing a file in use, secrets unreadable as text, the path guard list, the
-  danger list, service restart, sandbox escapes, and an installer run on a clean machine.
+- **GitHub's Windows machines** (free for public repositories) run `.github/workflows/windows.yml`: the whole suite on
+  `windows-2025`, and "Install and use" on `windows-2025` and `windows-11-arm`. Not required checks until the owner says
+  so.
+- **"Install and use"** does what a person does, as a normal user with a space and an accent in the name: unpack the ZIP,
+  `install.ps1`, connect a model, chat, save a fact and a note, wait for a schedule, let a Project write a file, end
+  services and see them come back, sign in again, install once more. The model is a strict stand-in at an address that is
+  not this computer, plus one chat with a real Qwen3 0.6B.
+- **Tests of the Mac's suite** that cannot run on Windows name their reason, and for a security rule the Windows test that
+  takes their place (`tests/platform_twins.py`).
+- **Still to come:** sandbox escapes (stage 3) and the licensed installer on a clean machine (stage 4).
 - **The laptop:** what no machine at GitHub can show. Microphone, speakers, hotkeys, screen, sleep and wake, antivirus.
 
 ## 9. What Windows users must know

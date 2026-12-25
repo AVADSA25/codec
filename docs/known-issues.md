@@ -4,6 +4,29 @@ Intentionally-deferred bugs and test failures with documented status, so we don'
 
 ---
 
+## Small Mac faults seen while the Windows version was built (found 2026-12-24)
+
+Seen by reading the code for docs/WINDOWS-PORT-DESIGN.md, not reproduced one by one, and left alone because that work must not change the Mac. Where the same line also runs on Windows, the Windows branch does it right.
+
+| where | what's wrong |
+|---|---|
+| `codec_self_improve._write_proposal` | The proposal's file name is the `SKILL_NAME` the model wrote, joined to the folder as it is. A name with a slash would leave the day's folder. Nothing is ever loaded from there without review. |
+| `routes/agents._project_dir_confined` | Reads the fixed `~/codec-projects`, not `config.json:agents.project_root_dir`, so a moved project folder is refused. |
+| `codec_agent_plan._PATH_TOKEN` | A typed path stops at a bracket: `~/Documents/(old)/x` becomes a grant for `~/Documents/**`, which is wider than what was typed. The owner still approves the plan. |
+| `codec_chat.html` (attached files) | A document that holds the line `[END DOCUMENT]` ends its own block early. `static/auto.js` already escapes it. |
+| `skills/file_ops.py` | The two characters `\n` in a text become a line break, also inside a file name or a code example. |
+| `skills/file_write.py` | "append to file ..." replaces the file unless the text also says `mode: append`, on Windows too. |
+| `skills/file_write.py` | A path ends at its first space, also between quotes, and a path inside the content can be taken for the target. |
+| `codec_agents.py` (crew `file_write`) | `~/Documents/x` lands in a folder named `~` inside codec-workspace. |
+| `codec_cdp.run_cdp` | Uses `asyncio.get_event_loop()`, which fails in a worker thread with "no current event loop". |
+| `skills/volume.py` | "unmute" is caught by the check for "mute". |
+| `codec_runtime_context.chat_block` | Calls every model address "local, on this Mac", also one the owner typed that is on the internet. |
+| `skills/email_triage.py` | Its text says "LOCAL model" whatever model answers. |
+| `skills/skill_forge.py` | Names a button that was removed with PR-1B. |
+| `setup_codec.py` | The default Ollama model is `llama3.2:8b`, which Ollama does not have (it is `llama3.2`), and the keyboard question compares with a number that is never returned. |
+
+**Revisit when:** the next change to each file.
+
 ## Model server: every restart fails with "Unable to load kernel" after a logout (found 2026-11-17)
 
 | field | value |
@@ -735,3 +758,14 @@ process. Outside P-098's seven files. Fix: `codec_dispatch.feature_module`
 `test_short_memory_pauses_then_resumes_with_the_note` waits (`_settled`) until the pause marker is gone, then reads the
 `model_server_resumed` audit line. `resume_after_pause` clears the marker before it writes that line, so a slow runner can read
 too early (`IndexError`). The code is right; `_settled` should also wait for the audit line. A second run of the check passed.
+
+## A Vibe version can lose a file whose name changed only in its letters (2026-12-24, CODEC on Windows)
+
+On a Mac `README.md` and `readme.md` are the same file. When a project deletes the one and writes the other, restoring the
+older version writes `README.md` and then removes `readme.md`, which is the file it just wrote. Fixed on Windows
+(`codec_vibe_projects._restore_locked`, `_restore_attached_locked`); the Mac keeps today's behaviour until its own change.
+
+## Vibe's Show follows a start page that is a link (2026-12-24, CODEC on Windows)
+
+A folder's `index.html` that is a link leading out of the project is served by Show on the Mac (this computer only).
+Fixed on Windows (`codec_vibe_runner._serve`); the same check can be used on the Mac in its own change.
