@@ -20,6 +20,7 @@ B = "\033[1m"                 # Bold
 X = "\033[0m"                 # Reset
 
 CONFIG_DIR = os.path.expanduser("~/.codec")
+import codec_portable
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
 # The dashboard runs code and reads mail, so a new install asks for a login by
@@ -132,8 +133,109 @@ def check_port(port):
     except Exception:
         return False
 
+# ── WINDOWS ───────────────────────────────────────────────────────────────────
+OLLAMA = "Local — Ollama (recommended, free)"
+CUSTOM = "Custom — I have my own OpenAI-compatible server"
+WINDOWS_MODELS = {   # the address and the model name each choice starts from (cloud names: the providers' pages, 24 Dec 2026)
+    OLLAMA: ("http://localhost:11434/v1", "llama3.2"),
+    "Local — LM Studio": ("http://localhost:1234/v1", "default"),
+    "Cloud — OpenAI API": ("https://api.openai.com/v1", "gpt-6-luna"),
+    "Cloud — Anthropic API": ("https://api.anthropic.com/v1", "claude-sonnet-5-5"),
+    "Cloud — Google Gemini API": ("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite"),
+    CUSTOM: ("http://localhost:8080/v1", ""),
+}
+# A new install. What Windows does not have yet is written as off: a setting that is missing counts as on.
+WINDOWS_SETTINGS = {
+    "llm_provider": "ollama", "llm_base_url": WINDOWS_MODELS[OLLAMA][0], "llm_model": WINDOWS_MODELS[OLLAMA][1],
+    "llm_kwargs": {}, "auth_enabled": False,
+    "tts_engine": "disabled", "tts_url": "", "tts_model": "", "tts_voice": "",
+    "stt_engine": "disabled", "stt_url": "", "stt_model": "", "wake_word_enabled": False,
+}
+
+
+def main_windows():
+    """The model and the login. With --defaults (install.ps1 -Yes) nothing is asked."""
+    import getpass
+    import hashlib
+    import codec_config
+    import codec_setup
+    import codec_win_supervisor
+
+    asked, login = "--defaults" not in sys.argv[1:], {}
+    if asked:
+        clear()
+        print(f"\n{O}  CODEC setup{X}")
+        print(f"{W}  Two steps: the model and the login. Press Enter to take what is in brackets.{X}")
+        print(f"{D}  Voice, hotkeys and dictation are not on Windows yet, so they stay off.{X}")
+
+        section("Language Model (LLM)", 1, 2)
+        choice = ask("Which model should CODEC think with?", list(WINDOWS_MODELS), default=OLLAMA)
+        address, model = WINDOWS_MODELS[choice]
+        if choice == OLLAMA:
+            print(f"\n{D}  Ollama runs models on this PC: https://ollama.com{X}")
+            print(f"{D}  Give the name of a model you have, as the command  ollama list  shows it.{X}")
+        if choice == CUSTOM:
+            address = ask_text("Server URL (OpenAI-compatible)", address)
+        model = ask_text("Model name", model)
+        key = ""
+        if not choice.startswith("Local"):
+            print(f"\n{D}  The key stays invisible while you enter it. A right click pastes it.{X}")
+            key = getpass.getpass("  API key (Enter for none): " if choice == CUSTOM else "  API key: ")
+
+        section("Login", 2, 2)
+        print(f"\n{W}  CODEC reads your files and mail, so a PIN keeps others on this PC out of it.{X}")
+        if ask("How do you log in to CODEC?", ["PIN code", "None"], default="PIN code") == "None":
+            login = {"auth_enabled": False, "auth_pin_hash": ""}
+        else:
+            while not login:
+                pin = ask_text("Set your PIN (4-6 digits)")
+                if 4 <= len(pin) <= 6 and pin.isdigit():
+                    login = {"auth_enabled": True, "auth_session_hours": 24,
+                             "auth_pin_hash": hashlib.sha256(pin.encode()).hexdigest()}
+                else:
+                    print(f"  {R}PIN must be 4-6 digits. Try again.{X}")
+
+    def save(config):
+        for name, value in WINDOWS_SETTINGS.items():
+            config.setdefault(name, value)
+        config.update(login)
+
+    folder = os.path.normpath(os.path.dirname(config_path()))
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    try:
+        codec_config.update_config(save)
+    except codec_config.ConfigUnreadable as e:
+        sys.exit(f"  {e}")
+
+    if asked:
+        print(f"\n{W}  Asking the model for a first answer ...{X}")
+        answer = codec_setup.set_provider("custom", model=model, base_url=address, api_key=key)
+        if answer["ok"]:
+            answer = codec_setup.verify()
+        if answer["ok"]:
+            print(f"{G}  It answered, so CODEC can chat.{X}")
+        else:
+            print(f"{R}  {answer.get('detail') or answer['error']}{X}")
+            kept = codec_setup.status()["connected"]   # refused before anything was saved: the model from before stays
+            print(f"{W}  {'CODEC keeps the model it had.' if kept else 'CODEC asks for the model again on its page.'}{X}")
+    else:
+        print("\n  CODEC has its default settings: no login, and Ollama on this PC. Its page asks for the model.")
+
+    if codec_win_supervisor.jlist():   # it runs already, and reads the login only when it starts
+        print("\n  CODEC's page restarts so that the login counts.")
+        if not codec_win_supervisor.restart("codec-dashboard"):
+            print("  It did not come back: restart the PC.")
+    print(f"""
+  CODEC is set up. Open it from the Start menu. Its page is http://127.0.0.1:8090
+  Your settings and data are in {folder}
+  To update CODEC, start install.ps1 again. From a ZIP file, unpack the new one over CODEC's folder first.
+""")
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 def main():
+    if codec_portable.WINDOWS:
+        return main_windows()
     clear()
     banner()
     print(f"{W}  Welcome to the CODEC setup wizard.{X}")

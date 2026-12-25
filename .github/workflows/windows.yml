@@ -76,3 +76,96 @@ jobs:
           path: junit.xml
           if-no-files-found: warn
           retention-days: 14
+
+  # What a person does: unpack the ZIP, run install.ps1, connect a model, use CODEC, sign in again, install once more.
+  # As a normal user with an accent and a space in the name, without administrator rights.
+  install:
+    name: Install and use (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            server: llama-b13681-bin-win-cpu-x64.zip
+            sha256: 786bab26212902096b83a302f2cc6b80e45ebde00129965084f0624902338d33
+          - os: windows-11-arm
+            server: llama-b13681-bin-win-cpu-arm64.zip
+            sha256: 2a07c75e209f75d39fb5717523119077919053f72824400a29015f2240a1386b
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      AS_USER: ./packaging/windows/verify/as_user.ps1
+      CHECK: '"%USERPROFILE%\.codec\python\python.exe" "%USERPROFILE%\codec-main\packaging\windows\verify\end_to_end.py" --test-machine'
+      INSTALL: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%USERPROFILE%\codec-main\install.ps1" -Yes'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The ZIP people download, and a model address that is not this computer
+        run: |
+          New-Item -ItemType Directory -Force C:\codec-e2e | Out-Null
+          git archive --format=zip --prefix=codec-main/ -o C:\codec-e2e\codec.zip HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 model.codec.test"
+          # What another account of the PC can do: tell pip where packages come from. CODEC's install must not follow it.
+          New-Item -ItemType Directory -Force C:\ProgramData\pip | Out-Null
+          Set-Content C:\ProgramData\pip\pip.ini "[global]`nindex-url = http://127.0.0.1:9/simple"
+      - name: A small real model (llama.cpp, MIT, and Qwen3 0.6B, Apache-2.0)
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          New-Item -ItemType Directory -Force C:\model | Out-Null
+          foreach ($get in @(
+              @('https://github.com/ggml-org/llama.cpp/releases/download/b13681/${{ matrix.server }}', 'server.zip', '${{ matrix.sha256 }}'),
+              @('https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf', 'model.gguf', '9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031'))) {
+            Invoke-WebRequest $get[0] -OutFile "C:\model\$($get[1])" -MaximumRetryCount 3 -RetryIntervalSec 5
+            if ((Get-FileHash "C:\model\$($get[1])").Hash -ne $get[2]) { throw "$($get[1]): not the file that was pinned" }
+          }
+          Expand-Archive C:\model\server.zip C:\model\server
+          Start-Process C:\model\server\llama-server.exe -WindowStyle Hidden -ArgumentList '-m C:\model\model.gguf --alias qwen3 --host 127.0.0.1 --port 18099 -c 16384 --jinja'
+      - name: Unpack
+        run: |
+          & $env:AS_USER -Command '"%SystemRoot%\System32\tar.exe" -xf C:\codec-e2e\codec.zip -C "%USERPROFILE%"'
+      - name: A folder other accounts can change is refused
+        run: |
+          & $env:AS_USER -Command '"%SystemRoot%\System32\tar.exe" -xf C:\codec-e2e\codec.zip -C C:\codec-e2e'
+          $said = & $env:AS_USER -Command $env:INSTALL.Replace('%USERPROFILE%', 'C:\codec-e2e') *>&1 | Out-String
+          $said
+          if ($LASTEXITCODE -ne 1 -or $said -notmatch 'Other accounts of this PC can change the files') { throw 'It was not refused.' }
+          exit 0
+      - name: Install
+        run: |
+          & $env:AS_USER -Command $env:INSTALL
+      - name: Use it
+        run: |
+          & $env:AS_USER -Command "$env:CHECK --model http://127.0.0.1:18099/v1 --model-name qwen3" -Minutes 30
+      - name: Install once more over it
+        run: |
+          & $env:AS_USER -Command $env:INSTALL
+      - name: Everything is still there
+        run: |
+          & $env:AS_USER -Command "$env:CHECK --again"
+      # The same folder as if it came from "git clone": a newer version arrives, then one that cannot be installed.
+      - name: An update from git, and one that is taken back
+        run: |
+          $ME = 'git -c user.name=t -c user.email=t@example.com'
+          $HERE = 'cd /d "%USERPROFILE%\codec-main"'
+          $NEWER = 'cd /d "%USERPROFILE%\newer"'
+          $ORIGIN = '"%USERPROFILE%\origin.git"'
+          & $env:AS_USER -Command "$HERE && git init -q -b main && git add -A && $ME commit -q -m one && git clone -q --bare . $ORIGIN && git remote add origin $ORIGIN && git fetch -q && git branch -u origin/main && git clone -q $ORIGIN `"%USERPROFILE%\newer`""
+          if ($LASTEXITCODE) { throw 'The folder could not be made one from git.' }
+          & $env:AS_USER -Command "$NEWER && echo two>newer.txt && git add -A && $ME commit -q -m two && git push -q"
+          if ($LASTEXITCODE) { throw 'No newer version.' }
+          & $env:AS_USER -Command $env:INSTALL
+          if ($LASTEXITCODE) { throw 'The update ended with an error.' }
+          & $env:AS_USER -Command "$HERE && type newer.txt && $env:CHECK --again"
+          if ($LASTEXITCODE) { throw 'After the update something is missing.' }
+
+          & $env:AS_USER -Command "$NEWER && >>requirements.txt echo codec-test-no-such-package==1.0&& $ME commit -q -a -m three && git push -q"
+          if ($LASTEXITCODE) { throw 'No broken version.' }
+          $said = & $env:AS_USER -Command $env:INSTALL *>&1 | Out-String
+          $said
+          if ($LASTEXITCODE -ne 1 -or $said -notmatch 'are the ones from before the update again' -or $said -notmatch 'CODEC runs again') { throw 'It was not taken back.' }
+          & $env:AS_USER -Command "$HERE && (findstr codec-test-no-such-package requirements.txt && exit 1 || $env:CHECK --again)"

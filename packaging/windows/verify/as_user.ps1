@@ -31,7 +31,7 @@ $log = Join-Path $Folder "output-$([guid]::NewGuid().ToString('N')).txt"
 # Not Start-Process: it hands over our own variables, and "~" would be the administrator's folder. With no variables
 # given, Windows makes the ones of that user. Nothing waits for the services the command may leave running.
 $start = [System.Diagnostics.ProcessStartInfo]::new("$env:SystemRoot\System32\cmd.exe",
-    "/d /s /c `"$Command > `"$log`" 2>&1`"")
+    "/d /s /c `"($Command) > `"$log`" 2>&1`"")
 $start.UserName = $name
 $start.Domain = $env:COMPUTERNAME
 $start.Password = ConvertTo-SecureString (Get-Content -Raw -LiteralPath $secret) -AsPlainText -Force
