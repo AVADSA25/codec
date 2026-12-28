@@ -1064,6 +1064,37 @@ def memory_status() -> dict:
     return {"level": "unknown", "checked_at": None}
 
 
+SEARCH_CREDITS_LOW = 250  # a new free Serper account holds 2,500 and a Deep Research uses about 5
+
+
+def check_search_credits() -> "int | None":
+    """Warn before Serper, the web search account, runs out: weekly when low, daily at zero.
+    Returns the credits left, None without a key or an answer. Asking costs no credit."""
+    import httpx
+    from codec_alerts import alert_once, alert_resolved
+    from codec_config import get_serper_api_key
+    key = (get_serper_api_key() or "").strip()
+    if not key:
+        return None
+    try:
+        r = httpx.get("https://google.serper.dev/account", headers={"X-API-KEY": key}, timeout=10)
+        left = int(r.json()["balance"]) if r.status_code == 200 else None
+    except Exception as e:
+        log.warning(f"Serper balance not read: {type(e).__name__}")
+        return None
+    if left is None:
+        log.warning(f"Serper balance not read: HTTP {r.status_code}")
+    elif left <= 0:
+        alert_once("search_credits", "warning", "CODEC ALERT: web search has no credits left at serper.dev. "
+                   "Chat search and Deep Research will not work until you add credits.", repeat_s=86400)
+    elif left <= SEARCH_CREDITS_LOW:
+        alert_once("search_credits", "warning", f"CODEC ALERT: web search is running low, {left} searches left at "
+                   "serper.dev. Add credits before it stops.", repeat_s=7 * 86400)
+    else:
+        alert_resolved("search_credits", f"CODEC RECOVERED: web search has {left} searches again.")
+    return left
+
+
 def _heartbeat_cycle():
     """Run one heartbeat cycle (heartbeat() decides whether this process may)."""
     global _last_cleanup
@@ -1073,6 +1104,7 @@ def _heartbeat_cycle():
     check_pm2_restart_storms(procs)
     for check in (lambda: check_errored_codec_apps(procs), lambda: check_health_beats(procs),  # P-017
                   lambda: memory_check(procs),  # P-083
+                  check_search_credits,
                   lambda: maybe_send_daily_status(procs=procs)):
         try:
             check()

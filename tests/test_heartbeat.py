@@ -106,3 +106,44 @@ def test_mail_alert_line_logs_the_count_not_the_preview(tmp_path, monkeypatch, c
         "the owner's own alert keeps its preview"
     assert "Mail: 2 unread emails" in caplog.text and "SECRET-SUBJECT-3" not in caplog.text
     assert len(banners) == 1
+
+
+# ── Web search credits: warn before Serper runs out ───────────────────────────
+
+def test_search_credits_warn_low_then_empty_then_recover(monkeypatch, tmp_path):
+    import codec_alerts
+    import codec_heartbeat as hb
+    import httpx
+    sent, reply, clock = [], {"status": 200, "json": {"balance": 2494}}, [1_000_000.0]
+    monkeypatch.setattr(codec_alerts, "ALERTS_SENT_PATH", str(tmp_path / "alerts_sent.json"))
+    monkeypatch.setattr(codec_alerts, "send_alert", lambda level, msg, subject=None: sent.append((level, msg)))
+    monkeypatch.setattr(codec_alerts.time, "time", lambda: clock[0])
+    monkeypatch.setattr(codec_config, "get_serper_api_key", lambda: "made-up-key")
+    monkeypatch.setattr(httpx, "get", lambda url, **kw: httpx.Response(reply["status"], json=reply["json"]))
+
+    assert hb.check_search_credits() == 2494 and sent == []
+    reply["json"] = {"balance": hb.SEARCH_CREDITS_LOW}
+    hb.check_search_credits()
+    clock[0] += 3 * 86400
+    hb.check_search_credits()
+    assert len(sent) == 1 and "250 searches left" in sent[0][1]
+    reply["json"] = {"balance": 0}
+    hb.check_search_credits()
+    hb.check_search_credits()
+    assert len(sent) == 2 and "no credits left" in sent[1][1]
+    for status, body in ((403, {}), (200, {"other": 1})):   # no answer is not an empty account
+        reply.update(status=status, json=body)
+        assert hb.check_search_credits() is None
+    reply.update(status=200, json={"balance": 2500})
+    hb.check_search_credits()
+    hb.check_search_credits()
+    assert [level for level, _ in sent] == ["warning", "warning", "recovery"]
+    assert "made-up-key" not in str(sent)
+
+
+def test_search_credits_without_a_key_asks_nobody(monkeypatch):
+    import codec_heartbeat as hb
+    import httpx
+    monkeypatch.setattr(codec_config, "get_serper_api_key", lambda: "")
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no request")))
+    assert hb.check_search_credits() is None
