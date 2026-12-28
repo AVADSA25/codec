@@ -787,8 +787,3 @@ older version writes `README.md` and then removes `readme.md`, which is the file
 
 A folder's `index.html` that is a link leading out of the project is served by Show on the Mac (this computer only).
 Fixed on Windows (`codec_vibe_runner._serve`); the same check can be used on the Mac in its own change.
-
-## Deep Research: the 27B choice cannot run, and a failed run says "Complete!" (2026-12-28)
-
-The local model server holds one model and refuses any other, so "27B" in the research picker fails whenever the 35B is
-loaded. A run whose first model call fails still ends with the title "Deep Research Complete!" above the error text.

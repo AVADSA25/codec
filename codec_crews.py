@@ -71,7 +71,7 @@ def deep_research_crew(**kwargs) -> Crew:
             "Use the suggested queries as starting points but adapt them based on what you find. "
             "Search broadly (4-6 queries), then fetch the most relevant sources. "
             f"When constructing search queries, include '{current_year}' or recent date markers to bias results toward current content. "
-            "Extract key facts, statistics, expert opinions, and recent developments. "
+            "Extract key facts, statistics, expert opinions, and recent developments, each with the full URL it came from. "
             "If a source is older than 6 months, note its date explicitly so the Writer can flag it. "
             "Focus on the INTENT of the research, not just literal keywords."
         ),
@@ -86,7 +86,8 @@ def deep_research_crew(**kwargs) -> Crew:
             f"Frame the report as a snapshot of the CURRENT ({current_year}) AI/industry landscape. "
             "Do NOT describe past years as if they were current. If your training data perceives a different "
             f"'current' year, override that — today's actual date is {today_str}. "
-            "Write 2000-5000 words in markdown. Cite sources inline with their publication dates.\n"
+            "Write 2000-5000 words in markdown. Cite sources inline with their publication dates, "
+            "and give the full URL of each one under Sources. Never state a fact the research context does not hold.\n"
             "CRITICAL: You MUST use the google_docs_create tool to save your report. "
             "Do NOT fabricate or invent a Google Docs URL. The tool will return the real URL. "
             "NEVER output a FINAL response until you have called google_docs_create and received the actual URL back.\n"

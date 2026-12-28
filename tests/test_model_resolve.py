@@ -167,21 +167,21 @@ Q27 = "mlx-community/Qwen3.8-27B-4bit"
 
 
 @not_on_windows("crews use the model of the settings there; tests/test_win_service_callers.py checks that")
-def test_research_35b_is_the_allowed_35b_the_server_holds():
-    """docs/QWEN4-RESEARCH-THINK-DESIGN.md: the pinned server answers 409 to any
-    other id, so "35b" names the 35B it holds; "27b" is unchanged."""
-    assert codec_models.RESEARCH_35B_MODELS == (QWEN36, QWEN4, QWEN4_SPLASH)
+def test_research_runs_on_the_strong_model_the_server_holds():
+    """The server holds one model and refuses every other id, so both keys name that
+    one, a model CODEC has never heard of included. Small models, local fine-tunes
+    and names without a size do not count."""
     assert codec_models.RESEARCH_MODELS == {"35b": QWEN36, "27b": Q27}
-    assert codec_models.research_model("35b", {"llm_model": QWEN4}) == QWEN4
-    assert codec_models.research_model("35b", {"llm_model": QWEN36}) == QWEN36
-    for other in ({}, {"llm_model": "org/voice-finetune"}, {"llm_model": Q27}):
-        assert codec_models.research_model("35b", other) == QWEN36, other
+    for held in (QWEN36, QWEN4, QWEN4_SPLASH, Q27, "org/Qwen9-40B-GGUF:Q4_K_M"):
+        for key in ("35b", "27b"):
+            assert codec_models.research_model(key, {"llm_model": held}) == held, (key, held)
+    for weak in ("org/voice-finetune", "org/Qwen3-8B-4bit", "org/Qwen3.5-4b", "/Users/x/SLM/model-voice-35b"):
+        assert codec_models.research_model("35b", {"llm_model": weak}) == QWEN36, weak
+        assert codec_models.research_model("27b", {"llm_model": weak}) == Q27, weak
     on_cloud = {"llm_model": "cloud-x", "llm_base_url": "https://api.example.com/v1",
                 "extra_models": [{"id": "cloud-x", "base_url": "https://api.example.com/v1"}],
                 "llm_local_restore": {"llm_model": QWEN4, "llm_base_url": "http://localhost:8083/v1"}}
     assert codec_models.research_model("35b", on_cloud) == QWEN4, "the local server's model, not the cloud id"
-    for cfg in ({}, {"llm_model": QWEN4}):
-        assert codec_models.research_model("27b", cfg) == Q27
     with pytest.raises(KeyError):
         codec_models.research_model("8b", {})
 
@@ -204,9 +204,9 @@ def test_deep_research_resolver_never_names_a_35b_the_server_does_not_hold(monke
     on36 = {"llm_model": QWEN36}
     for req in (None, "35b", QWEN4, "org/voice-finetune"):
         assert codec_agents.resolve_deep_research_model(req, on36) == QWEN36, req
-    for cfg in (on4, on36, {}):
-        assert codec_agents.resolve_deep_research_model("27b", cfg) == Q27
-        assert codec_agents.resolve_deep_research_model(Q27, cfg) == Q27
+    for req in ("27b", Q27):
+        assert codec_agents.resolve_deep_research_model(req, on4) == QWEN4, req
+        assert codec_agents.resolve_deep_research_model(req, {"llm_model": "org/small-4b"}) == Q27, req
     monkeypatch.setattr(codec_agents, "_cfg", lambda: on4)
     assert codec_agents.resolve_deep_research_model(None) == QWEN4, "reads the crews' config by default"
 
@@ -214,7 +214,7 @@ def test_deep_research_resolver_never_names_a_35b_the_server_does_not_hold(monke
 def test_the_chat_page_research_picker_sends_keys_not_hub_ids():
     page = (REPO / "codec_chat.html").read_text(encoding="utf-8")
     picker = page.split('id="researchModelSelect"', 1)[1].split("</select>", 1)[0]
-    assert re.findall(r'<option value="([^"]+)"', picker) == ["35b", "27b"]
+    assert re.findall(r'<option value="([^"]+)"', picker) == ["35b"]
     assert not HUB_ID.search(picker), "the page names a key; codec_models picks the id"
 
 

@@ -88,37 +88,32 @@ _ROLES: Dict[str, tuple] = {
     "research": (None, "mlx-community/Qwen3.6-35B-A3B-4bit"),
 }
 
-# Deep Research runs only on strong general models (codec_agents): UI key -> id.
-# "35b" here is the fallback; research_model("35b") names the 35B the local server
-# holds when it is one of RESEARCH_35B_MODELS (docs/QWEN4-RESEARCH-THINK-DESIGN.md).
+# Deep Research (codec_agents): UI key -> the id it names when the local server holds no
+# strong general model.
 RESEARCH_MODELS: Dict[str, str] = {
     "35b": _ROLES["research"][1],
     "27b": "mlx-community/Qwen3.8-27B-4bit",
 }
+RESEARCH_MIN_B = 27   # billions of parameters; smaller models and voice fine-tunes invent facts
 
-# The 35B builds Deep Research may run on. The pinned model server answers 409 to
-# any other id, so "35b" must name the one it holds.
-RESEARCH_35B_MODELS = (
-    _ROLES["research"][1],
-    "lmstudio-community/Qwen4-35B-A3B-MLX-4bit",
-    "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M",   # the same model, served by Splash
-)
+
+def _research_ready(model: str) -> bool:
+    """A hub id (not a local fine-tune folder) whose name says at least RESEARCH_MIN_B."""
+    size = re.search(r"(?<![\w.])(\d+)b(?![a-z0-9])", model, re.I)
+    return not model.startswith(("/", "~")) and bool(size) and int(size[1]) >= RESEARCH_MIN_B
 
 
 def research_model(key: str, cfg: Optional[Dict[str, Any]] = None) -> str:
-    """The id Deep Research sends for a UI key ("35b" / "27b").
+    """The id Deep Research sends for a UI key ("35b" / "27b"; KeyError when unknown).
 
-    "35b": the model the local server holds (local_server_model, `llm_model`)
-    when it is in RESEARCH_35B_MODELS, else RESEARCH_MODELS["35b"]. Any other
-    key: RESEARCH_MODELS[key] (KeyError when unknown). `cfg` is the config the
-    caller already read; None reads config.json."""
-    if codec_portable.WINDOWS and key in RESEARCH_MODELS:
+    The local server holds one model and refuses every other id, so this is the model
+    it holds whenever that one is strong enough. No list of ids: a list broke Deep
+    Research on the last two model switches (11 and 28 Dec 2026)."""
+    fallback = RESEARCH_MODELS[key]
+    if codec_portable.WINDOWS:
         return get_active(cfg)  # these are Mac models: there it is the one the owner named
-    if key != "35b":
-        return RESEARCH_MODELS[key]
-    c = cfg if cfg is not None else _load_config()
-    held = local_server_model(c)[1]
-    return held if held in RESEARCH_35B_MODELS else RESEARCH_MODELS["35b"]
+    held = local_server_model(cfg)[1]
+    return held if _research_ready(held) else fallback
 
 # Models CODEC ships or offers that read text only (packaging/macos/models.json, kind "llm"
 # without image input): codec_vision sends them no screenshot.
