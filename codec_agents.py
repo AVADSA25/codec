@@ -84,19 +84,12 @@ DEEP_RESEARCH_DEFAULT = DEEP_RESEARCH_MODELS["35b"]
 
 
 def resolve_deep_research_model(requested, cfg=None) -> str:
-    """Map a UI selection to an allowed research model id. Accepts a short key
-    ('35b'/'27b') or a full model id; anything not in the allowlist (incl. None
-    or a chat-picker voice model) falls back to the 35B choice. The 35B choice
-    (the key, or any allowed 35B id) is the 35B the local server holds when it
-    is an allowed one (codec_models.research_model), so the pinned server is
-    never sent an id it refuses."""
-    c = cfg if cfg is not None else _cfg()
+    """Map a UI selection (a key, "35b"/"27b", or a full id) to the model Deep Research
+    runs on. Anything unknown counts as "35b"; codec_models.research_model names the
+    model the local server holds, so it is never sent an id it refuses."""
     r = str(requested or "").strip()
-    if r.lower() in DEEP_RESEARCH_MODELS:
-        return codec_models.research_model(r.lower(), c)
-    if r and r in DEEP_RESEARCH_MODELS.values() and r not in codec_models.RESEARCH_35B_MODELS:
-        return r
-    return codec_models.research_model("35b", c)
+    key = "27b" if r.lower() == "27b" or r == DEEP_RESEARCH_MODELS["27b"] else "35b"
+    return codec_models.research_model(key, cfg if cfg is not None else _cfg())
 
 
 def _qwen_model():
@@ -744,6 +737,51 @@ class Agent:
                                f"'{result.plugin_name}': {result.reason}")
         return result
 
+    def _native_reply(self, messages: List[dict], offer_tools: bool) -> str:
+        """One reply of a native-thinking model (Qwen 4), its tool call turned into the
+        TOOL:/INPUT: text run() parses. Asked for that text itself, Qwen 4 does not stop:
+        it writes every call at once, then made-up results and a report from them."""
+        import codec_llm
+        tools = [{"type": "function", "function": {
+            "name": t.name, "description": t.description,
+            "parameters": {"type": "object", "required": ["input"], "properties": {
+                "input": {"type": "string", "description": "the input for the tool"}}}}}
+            for t in {t.name: t for t in reversed(self.tools)}.values()] if offer_tools else None  # one per name, the first wins
+        sent: List[dict] = []
+        for m in messages:   # the calls so far in its own format too, or it copies the text one
+            call = self._parse_action(m["content"])[0] if m["role"] == "assistant" else None
+            if call:
+                sent.append({"role": "assistant", "content": "", "tool_calls": [{
+                    "id": f"call_{len(sent)}", "type": "function", "function": {
+                        "name": call[0], "arguments": json.dumps({"input": call[1]})}}]})
+            elif sent and sent[-1].get("tool_calls"):
+                sent.append({"role": "tool", "tool_call_id": sent[-1]["tool_calls"][0]["id"],
+                             "content": m["content"]})
+            else:
+                sent.append(m)
+        why: Dict[str, object] = {}
+        text, calls = "", []
+        for item in codec_llm.stream(
+                sent, base_url=_qwen_base(), model=_qwen_model(), max_tokens=8000,
+                temperature=0.7, timeout=_agent_llm_timeout(), tools=tools, error_out=why,
+                extra_kwargs={"parallel_tool_calls": False} if tools else None):
+            if isinstance(item, codec_llm.ToolCalls):
+                calls = item
+            elif isinstance(item, str):
+                text += item
+        if why:
+            raise codec_llm.LLMError(
+                why.get("blocked") or f"model call failed ({why.get('status') or type(why.get('exception')).__name__})")
+        text = codec_llm.strip_think(text)
+        if calls:
+            args = calls[0]["arguments"]
+            if args is None:
+                raise codec_llm.LLMError("the model's tool call was cut off")
+            return f"TOOL: {calls[0]['name']}\nINPUT: {args.get('input', '')}"
+        if not text:
+            raise codec_llm.LLMError("the model gave an empty reply")
+        return text if "FINAL:" in text or "TOOL:" in text else f"FINAL: {text}"
+
     async def run(self, task: str, context: str = "", callback: Optional[Callable] = None) -> str:
         # Inherit correlation_id from the surrounding Crew if there is one;
         # otherwise (e.g. run_custom_agent — solo agent path) generate our own.
@@ -755,14 +793,16 @@ class Agent:
         self._gdoc_url = None  # Capture real URL from google_docs_create tool
         tool_desc = "\n".join(f"  - {t.name}: {t.description}" for t in self.tools) or "  (no tools)"
 
+        native = bool(self.tools) and codec_models.native_thinking(_qwen_model(), _cfg())
+        how = "To use a tool, call it." if native else (
+            "To use a tool, respond EXACTLY in this format (nothing else on those lines):\n"
+            "TOOL: tool_name\nINPUT: the input for the tool")
         system = f"""{self.role}
 
 You have access to these tools:
 {tool_desc}
 
-To use a tool, respond EXACTLY in this format (nothing else on those lines):
-TOOL: tool_name
-INPUT: the input for the tool
+{how}
 
 To give your final answer, respond EXACTLY in this format:
 FINAL: your complete answer here
@@ -789,11 +829,15 @@ Rules:
             # client stay here; the except keeps the "LLM error" early-exit.
             await llm_queue.acquire(Priority.MEDIUM)
             try:
-                response = await codec_llm.acall(
-                    messages, base_url=_qwen_base(), model=_qwen_model(),
-                    max_tokens=4000, temperature=0.7, enable_thinking=self.thinking,
-                    http=_async_http, raise_on_error=True,
-                )
+                if native:
+                    response = await asyncio.to_thread(
+                        self._native_reply, messages, tool_calls_made < self.max_tool_calls)
+                else:
+                    response = await codec_llm.acall(
+                        messages, base_url=_qwen_base(), model=_qwen_model(),
+                        max_tokens=4000, temperature=0.7, enable_thinking=self.thinking,
+                        http=_async_http, raise_on_error=True,
+                    )
             except Exception as e:
                 return f"LLM error: {e}"
             finally:
@@ -905,7 +949,7 @@ Rules:
                         "role": "user",
                         "content": (
                             f"Tool result from {tool_name}:\n{result}\n\n"
-                            f"Continue. Use another TOOL or respond with FINAL: "
+                            f"Continue. {'Call another tool' if native else 'Use another TOOL'} or respond with FINAL: "
                             f"({self.max_tool_calls - tool_calls_made} tool calls remaining)."
                         )
                     })
@@ -1133,6 +1177,8 @@ class Crew:
                     _audit("agent_finish", agent=agent.name,
                            duration_ms=(time.time() - a_t0) * 1000.0,
                            result_len=len(result) if isinstance(result, str) else None)
+                    if isinstance(result, str) and result.startswith("LLM error:"):
+                        raise RuntimeError(result)   # the next agent would invent what is missing
                     results.append(result)
                     context = result
 
@@ -1365,6 +1411,13 @@ async def run_crew(crew_name: str, callback=None, **kwargs) -> dict:
             log.warning(f"Query elevation failed, proceeding with raw topic: {e}")
 
     try:
+        if crew_name in ("deep_research", "competitor_analysis"):
+            # No search, no sources: stop here instead of writing an invented report.
+            from codec_search import outage, search
+            query = (kwargs.get("_elevated") or {}).get("refined_topic") or kwargs.get("topic", "")
+            problem = outage(await asyncio.to_thread(search, str(query)[:200]))
+            if problem:
+                raise RuntimeError(f"{problem} Nothing was written.")
         crew   = reg["builder"](**kwargs)
         result = await crew.run(callback=callback)
         elapsed = int(time.time() - start)

@@ -98,3 +98,46 @@ def test_search_serper_alone_keeps_its_error_row(net):
     net.serper = lambda: _Resp(429, {"message": "Not enough credits"})
     row = codec_search.search_serper("marbella", "test-key", 5)
     assert row == [{"title": "Search error", "link": "", "snippet": "Serper answered HTTP 429"}]
+
+
+def test_an_outage_says_why_in_one_sentence(net):
+    """28 Dec 2026: Serper answered 400 with no credits and DuckDuckGo its 202 "are you
+    human" page. Both looked like "no results", so research went on without a source."""
+    net.serper = lambda: _Resp(400, text='{"message":"Not enough credits","statusCode":400}')
+    net.ddg = lambda: _Resp(200, {})
+    net.ddg_html = lambda: _Resp(202, text="Please complete the following challenge")
+    assert codec_search.outage(codec_search.search("hotel phone agents")) == (
+        "Web search is not working: Serper has no credits left; DuckDuckGo refused the search (HTTP 202).")
+    net.ddg_html = lambda: _Resp(200, text="")
+    assert codec_search.outage(codec_search.search("a rare word")) == "", "no results is not an outage"
+
+
+@pytest.mark.parametrize("found, reply, error", [
+    ([{"title": "Search error", "link": "", "snippet": "no credits"}], "a report",
+     "Web search is not working: no credits. Nothing was written."),
+    ([{"title": "A page", "link": "", "snippet": ""}], "LLM error: 404", "LLM error: 404"),
+    ([{"title": "A page", "link": "", "snippet": ""}], "a report", None),
+])
+def test_deep_research_never_reports_a_failure_as_complete(monkeypatch, found, reply, error):
+    import asyncio
+    import codec_agents
+
+    ran = []
+
+    class Researcher(codec_agents.Agent):
+        async def run(self, task, context="", callback=None):
+            ran.append(self.name)
+            return reply
+    crew = codec_agents.Crew(agents=[Researcher(name=n, role="", tools=[]) for n in ("find", "write")],
+                             tasks=["find", "write"])
+
+    async def refined(topic):
+        return {}
+    monkeypatch.setattr(codec_search, "search", lambda q: found)
+    monkeypatch.setattr(codec_agents, "_elevate_query", refined)
+    monkeypatch.setattr(codec_agents, "save_to_memory", lambda *a: None)
+    monkeypatch.setitem(codec_agents.CREW_REGISTRY, "deep_research", {"builder": lambda **k: crew})
+    out = asyncio.run(codec_agents.run_crew("deep_research", topic="hotels"))
+    assert (out["status"], out.get("error")) == (("error", error) if error else ("complete", None))
+    assert ran == (["find", "write"] if not error else ["find"] if "LLM" in error else []), (
+        "a failed research step never reaches the writer")

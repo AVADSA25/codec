@@ -95,3 +95,49 @@ def test_execute_tool_with_hooks_runs_tool():
     agent = Agent(name="T", role="tester", tools=[tool])
     result = asyncio.run(agent._execute_tool_with_hooks(tool, "echo", "hi"))
     assert result == "got:hi"
+
+
+# ── Qwen 4: the model's own tool calls (28 Dec 2026) ─────────────────────────
+
+
+def _native_agent(monkeypatch, replies, sent):
+    import codec_agents
+    import codec_llm
+
+    def stream(messages, **kw):
+        sent.append((messages, kw.get("tools")))
+        reply = replies.pop(0)
+        if isinstance(reply, dict):
+            kw["error_out"].update(reply)
+            return
+        yield codec_llm.ToolCalls(reply) if isinstance(reply, list) else reply
+    monkeypatch.setattr(codec_llm, "stream", stream)
+    monkeypatch.setattr(codec_agents, "_cfg", lambda: {"llm_model": "org/Qwen4-35B"})
+    ran = []
+    tools = [Tool("web_fetch", "first", lambda x: ran.append(x) or "a page"),
+             Tool("web_fetch", "second", lambda x: ran.append("wrong") or "")]
+    return Agent(name="R", role="r", tools=tools, max_tool_calls=1, verbose=False), ran
+
+
+def test_qwen4_calls_one_tool_at_a_time_through_its_own_format(monkeypatch):
+    call = {"name": "web_fetch", "arguments": {"input": "https://example.org"}, "raw": ""}
+    sent: list = []
+    agent, ran = _native_agent(monkeypatch, [[call, call], "The page says 42."], sent)
+    assert asyncio.run(agent.run("read it")) == "The page says 42."
+    assert ran == ["https://example.org"], "one call per reply, and the first tool of a name"
+    assert [t["function"]["description"] for t in sent[0][1]] == ["first"], "no name is sent twice"
+    assert "TOOL: tool_name" not in sent[0][0][0]["content"]
+    asked, answered = sent[1][0][-2:]
+    assert asked["tool_calls"][0]["function"] == {
+        "name": "web_fetch", "arguments": '{"input": "https://example.org"}'}
+    assert answered["role"] == "tool" and "a page" in answered["content"]
+    assert answered["tool_call_id"] == asked["tool_calls"][0]["id"]
+    assert sent[1][1] is None, "no tools once the budget is used, so it has to answer"
+
+
+def test_qwen4_failures_are_llm_errors(monkeypatch):
+    for reply, said in (({"status": 404}, "404"), ("", "empty"),
+                        ([{"name": "web_fetch", "arguments": None, "raw": "{"}], "cut off")):
+        agent, ran = _native_agent(monkeypatch, [reply], [])
+        out = asyncio.run(agent.run("read it"))
+        assert out.startswith("LLM error:") and said in out and not ran, out

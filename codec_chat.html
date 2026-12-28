@@ -520,9 +520,8 @@ input[type=file]{display:none}
 <option value="project_manager">Project Manager</option>
 <option value="custom">Custom Agent</option>
 </select>
-<div class="sheet-row" id="researchModelRow" style="display:none"><span class="sheet-label">Research model</span><select id="researchModelSelect" title="Deep Research model — 35B (default) or 27B. Other models are not used for research.">
-<option value="35b" selected>35B (default)</option>
-<option value="27b">27B</option>
+<div class="sheet-row" id="researchModelRow" style="display:none"><span class="sheet-label">Research model</span><select id="researchModelSelect" title="Deep Research runs on the local model that is loaded (27B or larger)">
+<option value="35b" selected>Loaded model</option>
 </select></div>
 <!-- Custom Agent Builder -->
 <div id="agentBuilder">
@@ -1009,7 +1008,7 @@ function setMode(mode){
   if(mode!=='image')pendingFiles.filter(function(f){return f.type==='imgref'}).forEach(function(f){removeChip(f.id)});
   var cs=document.getElementById('crewSelect');
   var crew=mode==='research'?cs.value:'deep_research';
-  // Deep Research restricts the model to 35B/27B: show the research picker and
+  // Deep Research runs on the loaded local model: show that and
   // hide the normal chat model picker so no other (voice/4B) model is selectable.
   var _rms=document.getElementById('researchModelSelect');
   var _showRms=(mode==='research'&&crew==='deep_research'&&!WINDOWS);  // on Windows CODEC has no model of its own to pick

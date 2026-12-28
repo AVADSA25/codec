@@ -91,6 +91,9 @@ def search_ddg(query: str, max_results: int = 10) -> list:
             timeout=10,
             follow_redirects=True,
         )
+        if r.status_code != 200:   # 202 = its "are you human" page
+            return [{"title": _ERROR_TITLE, "link": "",
+                     "snippet": f"DuckDuckGo refused the search (HTTP {r.status_code})"}]
         results = []
         links = re.findall(r'<a rel="nofollow" class="result__a" href="(.*?)">(.*?)</a>', r.text)
         snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</a>', r.text, re.DOTALL)
@@ -118,6 +121,8 @@ def search_serper(query: str, api_key: str, max_results: int = 10, *,
             timeout=10,
         )
         if r.status_code != 200:
+            if "not enough credits" in r.text.lower():
+                raise SerperStatusError("Serper has no credits left")
             raise SerperStatusError(f"Serper answered HTTP {r.status_code}")
         data = r.json()
         results = []
@@ -145,6 +150,12 @@ def search_serper(query: str, api_key: str, max_results: int = 10, *,
         return [{"title": _ERROR_TITLE, "link": "", "snippet": str(e)}]
 
 
+def outage(results: list) -> str:
+    """One sentence for the owner when the search itself failed, else ""."""
+    row = next((r for r in results if r.get("title") == _ERROR_TITLE), None)
+    return f"Web search is not working: {row['snippet']}." if row else ""
+
+
 def _cacheable(results: list) -> bool:
     """P-097: an empty list or an error row is an outage, not an answer."""
     return bool(results) and not any(
@@ -161,7 +172,7 @@ def search(query: str, max_results: int = 10) -> list:
     if cached is not None:
         return cached
 
-    results = None
+    results, why = None, ""
     try:
         # PR-2B-2 (D-15): Keychain-aware getter (cfg→Keychain migration + env).
         from codec_config import get_serper_api_key
@@ -170,11 +181,13 @@ def search(query: str, max_results: int = 10) -> list:
             results = search_serper(query, serper_key, max_results, raise_errors=True)
     except Exception as e:
         # The HTTP status or the error type only, never the query.
-        log.warning("Serper search failed (%s); using DuckDuckGo",
-                    e if isinstance(e, SerperStatusError) else type(e).__name__)
+        why = str(e) if isinstance(e, SerperStatusError) else type(e).__name__
+        log.warning("Serper search failed (%s); using DuckDuckGo", why)
         results = None
     if results is None:
         results = search_ddg(query, max_results)
+        if why and outage(results):
+            results[0]["snippet"] = f"{why}; {results[0]['snippet']}"
     if _cacheable(results):
         _cache_put(cache_key, results)
     return results

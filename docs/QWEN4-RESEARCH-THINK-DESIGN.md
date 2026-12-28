@@ -64,3 +64,21 @@ than the one it loaded. Its model is now `lmstudio-community/Qwen4-35B-A3B-MLX-4
 
 ## Rollback
 Revert the PR. No config or stored data changes; `think.thinking_budget` is only read.
+
+## Update, 28 Dec 2026: what broke again, and the rule now
+
+Deep Research had failed since the switch to Splash. Five separate faults:
+
+1. **Model id.** `RESEARCH_35B_MODELS` was a list of ids, and every model switch needed a new entry. The list is gone:
+   `research_model` names the model the local server holds when it is a hub id whose name says 27B or more. Both keys
+   ("35b", "27b") follow it, and the page offers one choice, because the server holds one model.
+2. **Tool calls.** Asked for `TOOL:` / `INPUT:` text, Qwen 4 does not stop after one call: it writes every call,
+   then made-up results and a report from them. For a native-thinking model `Agent.run` now sends the tools as function
+   schemas (`Agent._native_reply`), one call per reply, with earlier calls in the same format. This covers every crew
+   and custom agent. Other models get the text format as before.
+3. **Same tool name twice** (built-in `web_fetch` and the skill): Splash answers 400. The first of a name is sent.
+4. **A failed step was hidden.** A failed researcher handed "LLM error: ..." to the writer, which invented a report,
+   and the page said "Complete!". The crew now stops there and the page shows the error.
+5. **No web search.** With no Serper credits and DuckDuckGo's "are you human" page (HTTP 202), search looked like
+   "no results". `codec_search.outage` says why in one sentence, and Deep Research and Competitor Analysis stop before
+   writing anything.
