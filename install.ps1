@@ -132,8 +132,8 @@ try {
     }
     $drive = New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($env:USERPROFILE))
     $first = -not (Test-Path -LiteralPath $py)
-    if ($first -and $drive.AvailableFreeSpace -lt 2gb) {
-        Fail "CODEC needs 2 GB and drive $($drive.Name) has less than that free: make room and start this again."
+    if ($first -and $drive.AvailableFreeSpace -lt 3gb) {
+        Fail "CODEC needs 3 GB and drive $($drive.Name) has less than that free: make room and start this again."
     }
 
     $guard = ''
@@ -243,10 +243,18 @@ try {
     if ($LASTEXITCODE -ne 0) {
         Fail 'The packages could not be installed, the last lines above say why: check the internet connection, close programs that use CODEC, and start this again.'
     }
+    # By itself and without docopt, which it needs only as a command and which has no ready-made package.
+    & $py -P -m pip install '--only-binary=:all:' --no-deps --no-warn-script-location --disable-pip-version-check 'num2words==0.5.14'
+    if ($LASTEXITCODE -ne 0) { Write-Host 'One package of the voice could not be installed. CODEC works without its voice: start this again later for it.' }
     & $py (Join-Path $root 'scripts\smoke.py')
     if ($LASTEXITCODE -ne 0) { Fail 'CODEC''s own check failed, the lines above say where.' }
     $done = $true
     try { Remove-Folder $pyOld } catch { Write-Host "The old Python can be deleted by hand: $pyOld" }
+
+    # ---- The voice and the hearing: about 300 MB, once ----
+
+    & $py (Join-Path $root 'codec_win_speech.py') fetch
+    if ($LASTEXITCODE -ne 0) { Write-Host 'CODEC works, without its voice and its hearing for now. Start this again later for them.' }
 
     # ---- The first settings ----
 

@@ -113,8 +113,8 @@ def check_system_health(procs=None, now_ts=None):
         "Kokoro": "http://localhost:8085/v1/models",
         "Dashboard": "http://localhost:8090/",
     }
-    if codec_portable.WINDOWS and procs is not None:  # only what CODEC runs there: no model or voice server yet
-        ours = {p.get("name") for p in procs} | {"codec-dashboard"}
+    if codec_portable.WINDOWS and procs is not None:  # only what CODEC runs there and what was not stopped
+        ours = {p.get("name") for p in procs if (p.get("pm2_env") or {}).get("status") != "stopped"} | {"codec-dashboard"}
         services = {n: url for n, url in services.items() if _HEALTH_PM2_APPS[n] in ours}
     # An image job paused the model server on purpose (docs/IMAGE-JOB-MEMORY-DESIGN.md):
     # while its marker is live, its silence is not a service_down event.
@@ -296,7 +296,7 @@ def check_pm2_restart_storms(procs=None) -> list:
 
 
 # CODEC's own PM2 apps: every "codec-*" name plus these.
-_CODEC_PM2_APPS = ("open-codec", "whisper-stt", "kokoro-82m")
+_CODEC_PM2_APPS = ("open-codec", "whisper-stt", "kokoro-82m") + (("codec",) if codec_portable.WINDOWS else ())
 _AUTO_PULL_LOG = os.path.expanduser("~/.codec/logs/auto_pull.log")
 DAILY_STATUS_AT = (7, 30)  # local time; the first heartbeat after it sends
 

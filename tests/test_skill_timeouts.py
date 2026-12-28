@@ -30,7 +30,7 @@ import codec_cdp
 import codec_consent
 import codec_dispatch
 import codec_hooks
-from platform_twins import WINDOWS
+from platform_twins import WINDOWS, not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 SLOW, FAST = "bitcoin_price" if WINDOWS else "chrome_scroll", "weather"     # chrome_scroll is hidden on Windows
@@ -314,6 +314,7 @@ def osascript(monkeypatch):
     return SimpleNamespace(calls=calls, state=state)
 
 
+@not_on_windows("AppleScript in Chrome; Windows: tests/test_win_skills.py, CODEC's own browser window")
 def test_chrome_osascript_calls_carry_a_10s_timeout(osascript):
     scroll, automate = load_skill("chrome_scroll"), load_skill("chrome_automate")
     assert scroll.run("scroll down") == "Scrolled down (AppleScript fallback)"
@@ -323,6 +324,7 @@ def test_chrome_osascript_calls_carry_a_10s_timeout(osascript):
     assert all(kw.get("timeout") == 10 for kw in osascript.calls)
 
 
+@not_on_windows("AppleScript in Chrome; Windows: tests/test_win_skills.py, CODEC's own browser window")
 @pytest.mark.parametrize("skill,task,hang_at,expect", [
     ("chrome_scroll", "scroll down", 1, "Could not scroll"),
     ("chrome_scroll", "scroll up", 2, "Could not scroll"),

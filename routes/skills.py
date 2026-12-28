@@ -425,8 +425,14 @@ async def list_triggers():
         {"key": "L (during dictate)", "action": "Live typing mode", "editable": False},
     ]
     wake_words = ["hey codec", "hey", "okay codec", "hey codex", "hey coda", "hey queue"]
-    if codec_portable.WINDOWS:  # hotkeys, dictation and the wake word are not there yet
-        hotkeys, wake_words = [], []
+    if codec_portable.WINDOWS:
+        import codec_hotkeys
+        from codec_config import load_config
+        keys = codec_hotkeys.names(load_config())
+        for row, field in zip(hotkeys, ("key_toggle", "key_voice", "key_text")):
+            row["key"] = keys[field].upper()
+        hotkeys[6:] = [{"key": "F7 (hold)", "action": "Dictate: speak, release to paste", "editable": False},
+                       {"key": "F7 (tap)", "action": "Live typing mode, tap again to stop", "editable": False}]
     return {"skills": skills, "hotkeys": hotkeys, "wake_words": wake_words}
 
 

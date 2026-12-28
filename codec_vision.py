@@ -64,7 +64,7 @@ def _vision_config() -> Tuple[str, str, str, str]:
 
 
 def _own_address() -> Tuple[str, str]:
-    """(address, model) a picture goes to on Windows, where CODEC runs no model of its own: the owner's
+    """(address, model) a picture goes to on Windows: the owner's
     vision_base_url, else the chat address. ("", "") with neither; a chat model on this computer
     (Ollama) needs vision_model, because most of them read text only and would guess."""
     import codec_cloud_models
@@ -77,6 +77,8 @@ def _own_address() -> Tuple[str, str]:
     if (chat and not codec_models.same_server(chat, codec_models.DEFAULT_BASE_URL)
             and (pinned or not codec_cloud_models.is_local_url(chat))):
         return chat, pinned or str(cfg.get("llm_model") or "")
+    if codec_models.same_server(chat, codec_models.DEFAULT_BASE_URL):    # the model of this PC sees pictures itself
+        return chat, str(cfg.get("llm_model") or "")
     log.warning("Picture not read: set vision_model (and vision_base_url) to a model that reads pictures")
     return "", ""
 

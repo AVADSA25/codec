@@ -373,9 +373,9 @@ The setup wizard handles everything in 9 steps: LLM, voice, vision, hotkeys, Goo
 
 CODEC runs on Windows 11 too (Intel, AMD or Arm processor), without administrator rights and without WSL. Windows 10 is not supported.
 
-- **Works now:** chat, memory, Notes, schedules, Projects, and the skills that need no Mac program.
-- **Comes later:** voice, hotkeys, dictation, browser control, screenshots and running code.
-- **You need a model:** [Ollama](https://ollama.com) on the PC, or the address and key of an OpenAI-compatible service.
+- **Works now:** chat, memory, Notes, schedules, Projects, voice, hotkeys, dictation, browser control, screenshots, and the skills that need no Mac program. Tested on GitHub's Windows machines, not yet on a real laptop.
+- **Comes later:** running code.
+- **You need a model:** [Ollama](https://ollama.com) on the PC, the address and key of an OpenAI-compatible service, or, with 16 GB of memory, CODEC's own small model (3 GB download, slow without a graphics card).
 
 **Install**
 

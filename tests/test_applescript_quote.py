@@ -108,6 +108,7 @@ def test_app_switch(osa, payload):
     assert "do shell script" in text.lower()
 
 
+@not_on_windows("AppleScript in Chrome; Windows: tests/test_win_skills.py, CODEC's own browser window")
 @pytest.mark.parametrize("payload", PAYLOADS[:1] + PAYLOADS[3:])
 def test_chrome_tabs(osa, payload):
     _load("chrome_tabs").run("switch to tab " + payload)
@@ -117,6 +118,7 @@ def test_chrome_tabs(osa, payload):
     assert "do shell script" in text
 
 
+@not_on_windows("AppleScript in Chrome; Windows: tests/test_win_skills.py, CODEC's own browser window")
 def test_chrome_automate(osa, monkeypatch):
     import codec_browser_policy  # this test is about escaping; P-101 is tested on its own
     monkeypatch.setattr(codec_browser_policy, "check_url", lambda url, skill="": (True, ""))

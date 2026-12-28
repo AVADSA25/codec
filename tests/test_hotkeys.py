@@ -19,12 +19,15 @@ from fastapi.testclient import TestClient
 
 import codec_config
 import codec_hotkeys
+import codec_portable
 import routes.config as rc
 from platform_twins import not_on_windows
 
 REPO = Path(__file__).resolve().parent.parent
 DASH = (REPO / "codec_dashboard.html").read_text(encoding="utf-8")
 DEFAULTS = {"key_toggle": "f13", "key_voice": "f18", "key_text": "f16"}
+if codec_portable.WINDOWS:
+    DEFAULTS = {"key_toggle": "f6", "key_voice": "f8", "key_text": "f9"}
 LAPTOP = codec_hotkeys.preset("laptop")
 
 
@@ -48,6 +51,7 @@ def _real_pynput() -> bool:
 
 # ── Defaults ────────────────────────────────────────────────────────────────
 
+@not_on_windows("F6, F8 and F9 there: tests/test_win_install.py")
 def test_default_keys_stay_f13_f18_f16():
     assert codec_hotkeys.DEFAULTS == DEFAULTS
     assert codec_hotkeys.names({}) == DEFAULTS
@@ -56,6 +60,7 @@ def test_default_keys_stay_f13_f18_f16():
     assert {f: example[f] for f in codec_hotkeys.FIELDS} == DEFAULTS
 
 
+@not_on_windows("F6, F8 and F9 there: tests/test_win_install.py")
 @pytest.mark.skipif(not _real_pynput(), reason="pynput does not import here (headless CI)")
 def test_default_keys_resolve_to_the_real_pynput_keys():
     kb = codec_config.keyboard
@@ -73,6 +78,7 @@ def test_saved_names_become_the_listener_keys():
     assert codec_config.resolve_hotkeys(cfg, kb=FAKE_KB) == (_K.f6, _K.f8, _K.f9)
 
 
+@not_on_windows("F6, F8 and F9 there: tests/test_win_install.py")
 def test_unusable_names_fall_back_to_their_default():
     bad = {"key_toggle": "x", "key_voice": "", "key_text": "f25"}
     assert codec_hotkeys.names(bad) == DEFAULTS
@@ -166,7 +172,10 @@ def test_codec_py_listens_for_the_settings_keys_and_prints_them():
 
 def _dictate_fkeys() -> set:
     src = (REPO / "codec_dictate.py").read_text(encoding="utf-8")
-    return set(re.findall(r"keyboard\.Key\.(f\d+)\b", src))
+    windows = src[src.index("def _windows_keys"):src.index("# ── MAIN", src.index("def _windows_keys"))]
+    if codec_portable.WINDOWS:                                 # F7 is both keys there; "f5" only names the live call
+        return set(re.findall(r"keyboard\.Key\.(f\d+)\b", windows)) - {"f5"}
+    return set(re.findall(r"keyboard\.Key\.(f\d+)\b", src.replace(windows, "")))
 
 
 def test_laptop_preset_has_three_distinct_keys_within_f1_to_f12_that_dictate_does_not_use():
@@ -211,7 +220,7 @@ def test_default_keys_in_the_settings_api(client):
     assert client.get("/api/config").json()["keys"] == DEFAULTS
 
 
-@not_on_windows("no hotkeys there yet, so no presets")
+@not_on_windows("F6, F8 and F9 there: tests/test_win_install.py")
 def test_preset_list_offers_extended_and_laptop(client):
     d = client.get("/api/hotkeys/presets").json()
     assert [p["id"] for p in d["presets"]] == ["extended", "laptop"]
@@ -219,6 +228,7 @@ def test_preset_list_offers_extended_and_laptop(client):
     assert d["current"] == DEFAULTS and d["active"] == "extended"
 
 
+@not_on_windows("F6, F8 and F9 there: tests/test_win_install.py")
 def test_preset_choice_writes_the_three_keys(client, cfg_path):
     r = client.post("/api/hotkeys/preset", json={"preset": "laptop"})
     assert r.status_code == 200 and r.json()["saved"] is True and r.json()["keys"] == LAPTOP
@@ -253,13 +263,14 @@ def test_settings_put_refuses_a_key_codec_cannot_hear(client, cfg_path, value):
     assert cfg_path.read_text() == before
 
 
-def test_settings_put_refuses_dictates_f5(client, cfg_path):
-    r = client.put("/api/config", json={"Hotkeys": {"key_toggle": "f5"}})
+def test_settings_put_refuses_dictates_key(client, cfg_path):
+    (key,) = codec_hotkeys.RESERVED          # F5, on Windows F7
+    r = client.put("/api/config", json={"Hotkeys": {"key_toggle": key}})
     assert r.status_code == 422 and "Dictate" in " ".join(r.json()["details"])
 
 
 def test_settings_put_refuses_a_key_another_hotkey_uses(client, cfg_path):
-    r = client.put("/api/config", json={"Hotkeys": {"key_voice": "f13"}})
+    r = client.put("/api/config", json={"Hotkeys": {"key_voice": codec_hotkeys.DEFAULTS["key_toggle"]}})
     assert r.status_code == 422 and "start / stop" in " ".join(r.json()["details"])
     assert "key_voice" not in _saved(cfg_path)
     # all three changed together, each different: accepted

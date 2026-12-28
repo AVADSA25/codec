@@ -12,6 +12,8 @@ left held would turn every later click and keypress into a shortcut.
 import subprocess
 import time
 
+import codec_portable
+
 KEY_COMMAND = 55   # kVK_Command
 KEY_V = 9          # kVK_ANSI_V (the physical key, as pyautogui used)
 
@@ -34,12 +36,26 @@ def _osascript_paste():
         capture_output=True, timeout=5)
 
 
+def _windows_paste(settle):
+    """Ctrl+V. Windows itself keeps it from a program that runs as administrator."""
+    from pynput.keyboard import Controller, Key, KeyCode
+    keys, v = Controller(), KeyCode.from_vk(0x56)      # the V key's number: the same on every keyboard
+    with keys.pressed(Key.ctrl):
+        time.sleep(settle)
+        keys.press(v)
+        keys.release(v)
+        time.sleep(settle)
+
+
 def paste_clipboard(settle=0.05):
     """Send Cmd+V. `settle` is the pause after Cmd goes down and after V comes up.
 
     Returns True when the key events were posted, False when it fell back to
     osascript (Quartz missing or refusing the event).
     """
+    if codec_portable.WINDOWS:
+        _windows_paste(settle)
+        return True
     try:
         q = _quartz()
         cmd = q.kCGEventFlagMaskCommand

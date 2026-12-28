@@ -25,6 +25,7 @@ import codec_llm
 import codec_portable
 import codec_setup
 import codec_vision
+import codec_win
 from platform_twins import WINDOWS, windows_only
 from test_thinking_payload import env  # noqa: F401  (the harness that runs the real /api/chat)
 
@@ -533,10 +534,11 @@ def test_ollama_and_a_computer_without_internet():
 
 # ── 6. The connect screen on Windows ─────────────────────────────────────────
 
-def test_windows_says_it_runs_no_model_of_its_own(windows, home, monkeypatch):
+def test_a_pc_that_is_too_small_says_so_and_nothing_is_saved_or_downloaded(windows, home, monkeypatch):
     def no(*a, **k):
         raise AssertionError("not on Windows")
     monkeypatch.setattr(codec_setup, "_local_server_listening", no)
+    monkeypatch.setattr(codec_win, "memory", lambda: (4 * 1024 ** 3, 8 * 1024 ** 3))
     home.write(llm_provider_mode="local", llm_base_url=codec_setup.LOCAL_BASE_URL, llm_model="m",
                llm_verified_at="2026-01-01T00:00:00Z")
     before = home.path.read_bytes()
@@ -544,7 +546,7 @@ def test_windows_says_it_runs_no_model_of_its_own(windows, home, monkeypatch):
     s = codec_setup.status()
     assert s["local_available"] is False and s["connected"] is False
     page = s["local_reason"] + " Choose AVA cloud or your own endpoint."     # what codec_dashboard.html shows
-    assert page.startswith("CODEC does not run a model of its own on Windows yet.") and "Ollama" in page
+    assert page.startswith("A model of its own needs a PC with 16 GB of memory, and this one has 8 GB.")
 
     answers = [codec_setup.set_provider("local"), codec_setup.start_download(fetch=no), codec_setup.verify()]
     for r in answers:

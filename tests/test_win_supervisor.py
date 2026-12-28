@@ -69,6 +69,8 @@ def _env(name):
     return ws._app(name)
 
 
+OWN_PROGRAM = {"whisper-stt": ["scripts/win_stt_server.py"], "kokoro-82m": ["scripts/win_tts_server.py"],
+               "qwen3.6": ["scripts/win_llm_server.py"]}   # the Mac's need MLX
 SLEEPER = "import time\nprint('up', flush=True)\ntime.sleep(600)\n"
 
 
@@ -81,13 +83,14 @@ def test_the_list_is_the_one_pm2_runs():
     pm2 = {a["name"]: a for a in json.loads(out)}
     with open(ws.SERVICES, encoding="utf-8") as f:
         ours = json.load(f)
-    named = [s["name"] for s in ours["services"]] + list(ours["later"]) + list(ours["never"])
+    named = [s["name"] for s in ours["services"]] + list(ours["never"])
     assert sorted(named) == sorted(pm2), "an app of ecosystem.config.js is missing in packaging/windows/services.json"
     for s in ours["services"]:
         app = pm2[s["name"]]
-        args = shlex.split(app["args"])
-        if app["script"] == "bash":                  # bash -c 'python3 codec_telegram.py'
+        args = shlex.split(app.get("args") or "")
+        if app["script"] == "bash" and args:                  # bash -c 'python3 codec_telegram.py'
             args = shlex.split(args[1])[1:]
+        args = OWN_PROGRAM.get(s["name"], args)
         assert s["args"] == args, s["name"]
         assert s.get("env", {}) == (app.get("env") or {}), s["name"]
         assert (s["restart_delay"], s["max_restarts"]) == (app["restart_delay"], app["max_restarts"]), s["name"]

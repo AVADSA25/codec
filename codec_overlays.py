@@ -281,8 +281,7 @@ def show_overlay(text, color="#E8711A", duration=2500):
         return None
     if codec_portable.WINDOWS:
         import codec_win
-        codec_win.notify("CODEC", text)
-        return None
+        return codec_win.Pill(text, color, (duration or 2500) / 1000)
     if _USE_APPKIT:
         return _appkit_overlay(text, color, duration)
     return _tk_overlay(text, color, duration)
@@ -294,7 +293,8 @@ def show_recording_overlay(key_label="F18"):
                "subtitle": f"release {key_label} to send"})
         return None
     if codec_portable.WINDOWS:
-        return None  # nothing shows this there yet (the same in the three below)
+        import codec_win
+        return codec_win.Pill(f"Listening: let go of {key_label} to send")
     if _USE_APPKIT:
         return _appkit_overlay(f"\U0001f3a4  Recording — release {key_label} to send", "#E8711A", duration=0)
     return _tk_recording(key_label)
@@ -319,7 +319,8 @@ def show_live_overlay():
         _emit({"type": "live"})
         return None
     if codec_portable.WINDOWS:
-        return None
+        import codec_win
+        return codec_win.Pill("LIVE  ·  tap F7 to stop", "#ff3b3b")
     return _tk_overlay("LIVE  ·  press F5 to stop", "#ff3b3b", 0)
 
 
@@ -329,7 +330,8 @@ def show_refining_overlay():
         _emit({"type": "refining"})
         return None
     if codec_portable.WINDOWS:
-        return None
+        import codec_win
+        return codec_win.Pill("Refining…", "#00aaff")
     return _tk_overlay("Refining…", "#00aaff", 0)
 
 
@@ -339,7 +341,8 @@ def show_processing_overlay(text="Transcribing...", duration=4000):
                "duration": (duration / 1000.0) if duration else 0})
         return None
     if codec_portable.WINDOWS:
-        return None
+        import codec_win
+        return codec_win.Pill(text, "#00aaff", (duration or 4000) / 1000)
     if _USE_APPKIT:
         return _appkit_overlay(f"\u26a1 {text}", "#00aaff", duration)
     # tkinter fallback
@@ -376,8 +379,8 @@ def show_toggle_overlay(is_on, shortcuts=""):
         return None
     if codec_portable.WINDOWS:
         import codec_win
-        codec_win.notify("CODEC", f"CODEC is on. {shortcuts}".strip() if is_on else "CODEC is off.")
-        return None
+        return codec_win.Pill(f"CODEC is on   {shortcuts}".strip() if is_on else "CODEC is off",
+                              "#E8711A" if is_on else "#ff3333", 3 if is_on else 1.5)
     color = '#E8711A' if is_on else '#ff3333'
     label = 'C O D E C' if is_on else 'S I G N I N G   O U T'
     dur = 3000 if is_on else 1500

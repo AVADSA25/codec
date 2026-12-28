@@ -352,8 +352,6 @@ def _gather_briefing_data():
 
 def _generate_voice_briefing(text, chat_id):
     """Generate a TTS voice note from the briefing text using Kokoro."""
-    if codec_portable.WINDOWS:
-        return None  # no voice server there yet; the text went out already
     try:
         cfg = load_config()
         tts_url = cfg.get("tts_url", "http://localhost:8085/v1/audio/speech")
@@ -576,8 +574,7 @@ def process_message(bot, update, tg_cfg, llm_cfg):
         bot.send_message(chat_id,
             "Hey! I'm *CODEC*, your personal AI assistant. 🤖\n\n"
             "Just send me a message and I'll help you out.\n"
-            + ("I can handle text and photos." if codec_portable.WINDOWS else
-               "I can handle text, photos, and voice messages."),
+            "I can handle text, photos, and voice messages.",
             reply_to=msg_id)
         return
 
@@ -607,11 +604,6 @@ def process_message(bot, update, tg_cfg, llm_cfg):
 
     # ── Handle voice/audio ───────────────────────────────────────────────
     voice = msg.get("voice") or msg.get("audio")
-    if voice and codec_portable.WINDOWS:
-        if not tg_cfg.get("require_trigger", False):  # with a trigger set it may not be meant for CODEC
-            bot.send_message(chat_id, "Voice messages are not available on Windows yet. Please write to me instead.",
-                             reply_to=msg_id)
-        return
     if voice:
         bot.send_typing(chat_id)
         file_url = bot.get_file(voice["file_id"])

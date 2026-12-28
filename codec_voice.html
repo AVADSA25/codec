@@ -268,12 +268,12 @@
     </style>
 </head>
 <body id="body">
-<script src="/static/codec-shell.js?v=cfed7206" data-page="voice" data-title="Voice" data-status></script>
+<script src="/static/codec-shell.js?v=eefdb74d" data-page="voice" data-title="Voice" data-status></script>
 <script src="/static/voice-audio.js?v=679a2495"></script>
     <div class="call-container cs-main">
 
         <!-- The orb: its size follows the level. Press and hold it to talk. -->
-        <div class="avatar-wrap mac-only" id="avatarWrap" role="button" tabindex="0" aria-label="Hold to talk">
+        <div class="avatar-wrap" id="avatarWrap" role="button" tabindex="0" aria-label="Hold to talk">
             <div class="orb" id="orb"><img src="/static/logo.svg" alt=""></div>
         </div>
 
@@ -282,11 +282,11 @@
             <div class="status" id="statusLabel" aria-live="polite">Tap to start voice call</div>
             <div class="interrupt-hint" id="interruptHint"></div>
             <div class="hold-hint" id="holdHint">Hold the circle to talk, let go to send</div>
-            <div class="chat-link mac-only" id="chatLink" hidden>Started from your chat: the call knows it, and is added to it when you hang up. <a href="/chat" id="chatBack">Back to chat</a></div>
+            <div class="chat-link" id="chatLink" hidden>Started from your chat: the call knows it, and is added to it when you hang up. <a href="/chat" id="chatBack">Back to chat</a></div>
         </div>
 
         <!-- Voice mode: flash / default / think (docs/VOICE-MODES-DESIGN.md) -->
-        <div class="mode-row mac-only" id="modeRow">
+        <div class="mode-row" id="modeRow">
             <button class="mode-pill" id="modeFlash" onclick="setVoiceMode('flash')" title="Fastest replies — trimmed context, one-sentence answers"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>Flash</button>
             <button class="mode-pill active" id="modeDefault" onclick="setVoiceMode('default')" title="Standard voice chat">Normal</button>
             <button class="mode-pill think" id="modeThink" onclick="setVoiceMode('think')" title="Live tool calling — lights, music, web, calendar, email — with spoken progress"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M12 2C9 2 6.5 4 6 7c-2 .5-4 3-4 5.5C2 15 4 17 6.5 17H7v2a2 2 0 002 2h6a2 2 0 002-2v-2h.5C20 17 22 15 22 12.5 22 10 20 7.5 18 7c-.5-3-3-5-6-5z"/></svg>Think</button>
@@ -313,10 +313,10 @@
             </button>
         </div>
 
-        <button class="call-btn start mac-only" id="callBtn" onclick="toggleCall()" aria-label="Start call"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
+        <button class="call-btn start" id="callBtn" onclick="toggleCall()" aria-label="Start call"><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg></button>
 
         <!-- Transcript -->
-        <div class="transcript-wrap mac-only">
+        <div class="transcript-wrap">
             <div class="transcript-header">
                 <span>Transcript</span>
                 <div class="tx-tools">
@@ -343,7 +343,7 @@
         </form>
 
         <!-- Microphone: kept in this browser (codec-voice-mic) -->
-        <label class="mic-row mac-only" id="micRow" for="micSelect">Microphone
+        <label class="mic-row" id="micRow" for="micSelect">Microphone
             <select id="micSelect" class="mic-select" onchange="chooseMic(this.value)"><option value="">Default microphone</option></select>
         </label>
 
@@ -1025,11 +1025,7 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
         if (isInCall) endCall(); else startCall();
     }
 
-    var WINDOWS = document.documentElement.dataset.os === 'windows';  /* no voice calls there yet */
-    if (WINDOWS) document.getElementById('statusLabel').textContent = 'Voice calls are not available on Windows yet. Please use Chat.';
-
     function startCall() {
-        if (WINDOWS) return;
         isInCall   = true;
         callStart  = Date.now();
         var btn    = document.getElementById('callBtn');

@@ -27,6 +27,7 @@ from fastapi.responses import JSONResponse, Response
 import codec_models
 import codec_portable
 import codec_tts
+import codec_words
 from routes._shared import get_db
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
@@ -98,7 +99,6 @@ async def get_response(session_id: str = "", after: str = "", after_id: str = ""
         return JSONResponse(content={"response": None}, headers=headers)
 
 
-SPEECH_NOT_ON_WINDOWS = "Speech is not available on Windows yet."  # dictation and calls say it too
 _DEFAULT_MODEL = codec_models.default_for("tts")
 _DEFAULT_VOICE = "am_adam"
 _DEFAULT_SPEED = 1.1
@@ -123,9 +123,20 @@ def _hf_hub() -> str:
         os.environ.get("HF_HOME") or os.path.expanduser("~/.cache/huggingface"), "hub")
 
 
+def _voice(n: str) -> dict:
+    lang, gender = _LANGS.get(n[0]), {"f": "female", "m": "male"}.get(n[1])
+    label = n[3:].replace("_", " ").title()
+    return {"id": n, "label": f"{label}, {lang or 'other'}, {gender or 'voice'}",
+            "group": "English" if n[0] in "ab" else "Other languages", "custom": False}
+
+
 def voice_catalog(config: Optional[dict] = None) -> list:
     """Kokoro's built-in voices found in the local model cache, then the custom
     voices in CUSTOM_VOICE_DIR (their id is the file path, as tts_voice stores it)."""
+    if codec_portable.WINDOWS:
+        import codec_win_speech
+        names = sorted(os.path.basename(p)[:-len(".bin")] for p in glob.glob(os.path.join(codec_win_speech.VOICES, "*.bin")))
+        return [_voice(n) for n in names]
     config = config if config is not None else _tts_config()
     model = str(config.get("tts_model") or _DEFAULT_MODEL)
     pattern = os.path.join(_hf_hub(), "models--" + model.replace("/", "--"), "snapshots", "*", "voices", "*.safetensors")
@@ -134,10 +145,7 @@ def voice_catalog(config: Optional[dict] = None) -> list:
     for n in names:
         if len(n) < 4 or n[2] != "_":
             continue
-        lang, gender = _LANGS.get(n[0]), {"f": "female", "m": "male"}.get(n[1])
-        label = n[3:].replace("_", " ").title()
-        voices.append({"id": n, "label": f"{label}, {lang or 'other'}, {gender or 'voice'}",
-                       "group": "English" if n[0] in "ab" else "Other languages", "custom": False})
+        voices.append(_voice(n))
     for p in sorted(glob.glob(os.path.join(CUSTOM_VOICE_DIR, "*.safetensors"))):
         stem = os.path.basename(p)[:-len(".safetensors")]
         voices.append({"id": p, "label": f"Your voice: {stem}", "group": "Your voices", "custom": True})
@@ -147,16 +155,14 @@ def voice_catalog(config: Optional[dict] = None) -> list:
 def _speak(text: str, voice: str, speed: float, config: dict, clone: bool = False):
     """The audio for `text` as a Response of its own, or a JSON error.
     clone=True: this is the owner's own voice setting, so voice 02 (tts_clone) may speak it; a voice picked by hand is Kokoro's."""
-    if codec_portable.WINDOWS:
-        return JSONResponse({"error": SPEECH_NOT_ON_WINDOWS}, status_code=503)
     url = config.get("tts_url", "http://localhost:8085/v1/audio/speech")
     kokoro = {"model": config.get("tts_model", _DEFAULT_MODEL), "voice": voice, "speed": speed}
     spoken = codec_tts.speak(url, text, "speak" if clone else None, kokoro, cfg=config, timeout=60)
     if spoken.audio is None:
         if spoken.unreachable:
             log.warning("[tts] the voice service is not answering")
-            return JSONResponse({"error": "Read aloud needs CODEC's voice service (kokoro-82m) on the Mac, "
-                                          "and it is not answering."}, status_code=503)
+            return JSONResponse({"error": codec_words.here(
+                "Read aloud needs CODEC's voice service (kokoro-82m) on the Mac, and it is not answering.")}, status_code=503)
         return JSONResponse({"error": "The voice service could not read this text."}, status_code=502)
     kind = spoken.content_type
     media = "audio/mpeg" if kind in ("", "audio/mp3", "audio/mpeg") or not kind.startswith("audio/") else kind

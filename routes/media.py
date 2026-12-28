@@ -141,11 +141,14 @@ async def webcam_snapshot():
 @router.get("/api/screenshot")
 async def screenshot():
     """Take screenshot of Mac Studio and return image."""
-    if codec_portable.WINDOWS:
-        return JSONResponse({"error": "Screenshots are not available on Windows yet."}, status_code=500)
     try:
         path = os.path.expanduser("~/.codec/pwa_screenshot.png")
-        await asyncio.to_thread(subprocess.run, ["screencapture", "-x", path], timeout=5)
+        if codec_portable.WINDOWS:
+            import codec_win
+            if not await asyncio.to_thread(codec_win.screenshot, path):
+                return JSONResponse({"error": "Screenshot failed"}, status_code=500)
+        else:
+            await asyncio.to_thread(subprocess.run, ["screencapture", "-x", path], timeout=5)
         if os.path.exists(path):
             return FileResponse(path, media_type="image/png")
         return JSONResponse({"error": "Screenshot failed"}, status_code=500)

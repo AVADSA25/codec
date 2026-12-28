@@ -317,7 +317,7 @@ def _validate_config_updates(flat: dict) -> list:
     return errors
 
 
-# What a setting nobody saved means on Windows: CODEC runs no model, speech or wake word server there yet.
+# What a setting nobody saved means on Windows: no server of its own runs there until the user chooses it.
 _WINDOWS_DEFAULTS = {"llm_provider": "ollama", "llm_base_url": "http://localhost:11434/v1", "vision_base_url": "",
                      "tts_engine": "disabled", "tts_url": "", "stt_engine": "disabled", "stt_url": "",
                      "wake_word_enabled": False}
@@ -360,9 +360,9 @@ async def get_config():
             "stt_url": config.get("stt_url", "http://localhost:8084/v1/audio/transcriptions"),
         },
         "keys": {
-            "key_toggle": config.get("key_toggle", "f13"),
-            "key_voice": config.get("key_voice", "f18"),
-            "key_text": config.get("key_text", "f16"),
+            "key_toggle": config.get("key_toggle", codec_hotkeys.DEFAULTS["key_toggle"]),
+            "key_voice": config.get("key_voice", codec_hotkeys.DEFAULTS["key_voice"]),
+            "key_text": config.get("key_text", codec_hotkeys.DEFAULTS["key_text"]),
         },
         "wake": {
             "wake_word_enabled": config.get("wake_word_enabled", True),

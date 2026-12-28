@@ -49,7 +49,7 @@ BOUNDS = {"interval_s": (30, 300), "restart_ratio": (1.5, 6.0), "restart_ram_pct
 _INT_KEYS = {"interval_s", "max_defer_s", "restarts_per_hour"}
 _RANK = {None: 0, "alert": 1, "restart": 2, "urgent": 3}
 _DEFERRABLE = ("voice_call", "vibe_run")
-NOT_ON_WINDOWS = "CODEC runs no model server of its own on Windows yet, so there is nothing to guard."
+NOT_ON_WINDOWS = "This guard is for the Mac's model server. The one on Windows leaves the memory by itself when nobody asks it."
 
 _lock_fd = None          # held for the life of the process: one guard per Mac
 _ram_bytes = None        # hw.memsize, read once

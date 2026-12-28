@@ -418,6 +418,15 @@ def services() -> list:
         return json.load(f)["services"]
 
 
+def _tray() -> None:
+    import codec_win
+    page = f"http://127.0.0.1:{PORT}"
+    codec_win.tray(_file("codec.ico"), [
+        ("Open CODEC", open_page),
+        ("Voice call", lambda: codec_win.open_app_window(f"{page}/voice")),
+        ("Quit CODEC", quit_all)])
+
+
 def run() -> int:
     """Run the services until `quit`. A second one leaves at once."""
     os.makedirs(HOME, exist_ok=True)
@@ -428,6 +437,8 @@ def run() -> int:
         print("CODEC's services are already running.")
         return 0
     try:
+        if codec_portable.WINDOWS:
+            threading.Thread(target=_tray, name="codec-tray", daemon=True).start()
         Supervisor(services()).run()
     except KeyboardInterrupt:
         pass
@@ -471,7 +482,7 @@ def open_page() -> int:
     if not _answers():
         codec_win.notify("CODEC", "CODEC is starting. Its page opens in a moment.")
     up = launch() and _until(_answers, 90)
-    codec_win.open_url(f"http://127.0.0.1:{PORT}")   # "localhost" can be ::1, where another account may listen
+    codec_win.open_app_window(f"http://127.0.0.1:{PORT}")   # "localhost" can be ::1, where another account may listen
     return 0 if up else 1
 
 

@@ -36,10 +36,10 @@ SHORTCUTS = {
 }
 
 def _open_on_windows(url):
-    """Open a web address in Chrome, else in the user's own browser. Where it opened, "" when it did not."""
+    """Open a web address in CODEC's browser window, else in the user's browser. Where it opened, "" when it did not."""
     import codec_win
-    if codec_win.open_url(url, "chrome"):
-        return "Chrome"
+    if codec_win.open_in_own_browser(url):
+        return "CODEC's browser window"
     return "your browser" if codec_win.open_url(url) else ""
 
 

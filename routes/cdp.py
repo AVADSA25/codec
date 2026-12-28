@@ -11,6 +11,7 @@ import asyncio
 import httpx as _httpx
 from fastapi import APIRouter
 
+import codec_cdp
 import codec_portable
 
 router = APIRouter()
@@ -19,11 +20,12 @@ router = APIRouter()
 @router.get("/api/cdp/status")
 async def cdp_status():
     """Check if Chrome is running with CDP enabled."""
-    if codec_portable.WINDOWS:  # no browser control there yet, and a closed port of this PC answers only after seconds
-        return {"connected": False, "total_tabs": 0, "page_tabs": 0, "tabs": []}
     try:
-        r = await asyncio.to_thread(_httpx.get, "http://localhost:9222/json", timeout=2)
-        tabs = r.json()
+        if codec_portable.WINDOWS:
+            tabs = await asyncio.to_thread(codec_cdp.pages)
+        else:
+            r = await asyncio.to_thread(_httpx.get, "http://localhost:9222/json", timeout=2)
+            tabs = r.json()
         page_tabs = [t for t in tabs if t.get("type") == "page"]
         return {
             "connected": True,
