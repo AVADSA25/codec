@@ -106,5 +106,5 @@ pyobjc-framework-Cocoa>=12.2.2; sys_platform == "darwin"
 zeroconf>=0.152.1
 
 # Windows only.
-tzdata>=2026.5; sys_platform == "win32"      # Python's zoneinfo finds no time zones in Windows itself
+tzdata>=2026.6; sys_platform == "win32"      # Python's zoneinfo finds no time zones in Windows itself
 pypdfium2>=5.16.0; sys_platform == "win32"   # the text of a PDF (codec_pdftext.py); no pdftotext or PDFKit there
