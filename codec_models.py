@@ -101,6 +101,7 @@ RESEARCH_MODELS: Dict[str, str] = {
 RESEARCH_35B_MODELS = (
     _ROLES["research"][1],
     "lmstudio-community/Qwen4-35B-A3B-MLX-4bit",
+    "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M",   # the same model, served by Splash
 )
 
 

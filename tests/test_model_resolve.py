@@ -162,6 +162,7 @@ def test_shared_data_points_at_codec_models():
 
 QWEN36 = "mlx-community/Qwen3.6-35B-A3B-4bit"
 QWEN4 = "lmstudio-community/Qwen4-35B-A3B-MLX-4bit"
+QWEN4_SPLASH = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M"
 Q27 = "mlx-community/Qwen3.8-27B-4bit"
 
 
@@ -169,7 +170,7 @@ Q27 = "mlx-community/Qwen3.8-27B-4bit"
 def test_research_35b_is_the_allowed_35b_the_server_holds():
     """docs/QWEN4-RESEARCH-THINK-DESIGN.md: the pinned server answers 409 to any
     other id, so "35b" names the 35B it holds; "27b" is unchanged."""
-    assert codec_models.RESEARCH_35B_MODELS == (QWEN36, QWEN4)
+    assert codec_models.RESEARCH_35B_MODELS == (QWEN36, QWEN4, QWEN4_SPLASH)
     assert codec_models.RESEARCH_MODELS == {"35b": QWEN36, "27b": Q27}
     assert codec_models.research_model("35b", {"llm_model": QWEN4}) == QWEN4
     assert codec_models.research_model("35b", {"llm_model": QWEN36}) == QWEN36
@@ -196,6 +197,10 @@ def test_deep_research_resolver_never_names_a_35b_the_server_does_not_hold(monke
     on4 = {"llm_model": QWEN4}
     for req in (None, "", "35b", " 35B ", QWEN36, QWEN4, "org/voice-finetune", 7):
         assert codec_agents.resolve_deep_research_model(req, on4) == QWEN4, req
+    # Splash holds the GGUF build under its own id and answers 404 to any other (28 Dec 2026)
+    on_splash = {"llm_model": QWEN4_SPLASH}
+    for req in (None, "35b", QWEN36, QWEN4, QWEN4_SPLASH, "org/voice-finetune"):
+        assert codec_agents.resolve_deep_research_model(req, on_splash) == QWEN4_SPLASH, req
     on36 = {"llm_model": QWEN36}
     for req in (None, "35b", QWEN4, "org/voice-finetune"):
         assert codec_agents.resolve_deep_research_model(req, on36) == QWEN36, req
