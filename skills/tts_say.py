@@ -65,7 +65,7 @@ def run(task, app="", ctx=""):
     clean = re.sub(r'#+\s*', '', clean)
     clean = clean.replace('"', '').strip()
 
-    if codec_portable.WINDOWS:   # Windows' own voice until CODEC's comes with stage 2
+    if codec_portable.WINDOWS:   # CODEC's voice, or Windows' own when that does not answer
         import threading
 
         import codec_win

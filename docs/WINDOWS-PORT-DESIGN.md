@@ -79,9 +79,9 @@ backups, the pages, the licence check, the update check.
 | Webcam | AVFoundation | The browser's own camera access |
 | Words such as "this Mac", Keychain, Touch ID | About 110 files, many only in comments | A word switch per system |
 
-**Skills:** 94 in total, 59 with no Mac call. After stage 1, 76 are offered on Windows. The other 18 are listed with their
-reason in `codec_skill_registry.NOT_ON_WINDOWS`: `python_exec` and `terminal` wait for stage 3; screen reading, browser
-control and the prompt feeder for stage 2; the rest belongs to the Mac or is off at first (next line).
+**Skills:** 94 in total, 59 with no Mac call. After stage 2, 85 are offered on Windows. The other 9 are listed with their
+reason in `codec_skill_registry.NOT_ON_WINDOWS`: `python_exec` and `terminal` wait for stage 3; the rest belongs to the
+Mac or is off at first (next line).
 
 **Hidden on Windows:** iMessage, Apple Notes, Reminders, Touch ID, Mac Quick Actions, the Remote Control helper, Gate
 (`web_sites`). **Off at first:** mouse control by the vision model, control of other programs' buttons, and Create image
@@ -108,9 +108,9 @@ Start menu.
 `restart_for_switch()` gets a Windows branch; the Mac branches do not change. No administrator rights, no Windows
 service, no Node.
 
-**Chat model.** First stage: Ollama (already the default in `setup_codec.py`), own key, or AVA's server. Later:
-`llama-server` on the current port, one model, Vulkan build for most graphics chips and a plain processor build
-otherwise. It already has what CODEC uses: tool calls, a thinking limit, sleep when idle, loopback by default. The
+**Chat model.** Ollama (already the default in `setup_codec.py`), own key, or AVA's server. Since stage 2 also
+`llama-server` on the current port, one model, plain processor build (a Vulkan build for graphics chips is not tested
+yet). It already has what CODEC uses: tool calls, a thinking limit, sleep when idle, loopback by default. The
 one-model rule stays. `codec_cookbook/serve.py` can already start it.
 
 **Speech.** Both servers keep their ports and addresses, so no caller changes. `whisper-server` can answer on
@@ -221,6 +221,26 @@ Each stage is its own set of pull requests. The Mac and Linux checks stay green 
 - **Found by it and fixed:** a service that had found no model key at its start did not look again for five minutes, so
   Projects failed after the key was entered. The planner kept the model address from before setup.
 - **Not covered:** a real laptop, Smart App Control switched on, a virus scanner, Controlled folder access.
+
+**Stage 2, as built** (2026-12-25):
+
+- **Speech to text:** `scripts/win_stt_server.py` on 8084 in front of `whisper-server` (whisper.cpp, base model). It
+  changes other sound files to WAV itself, so no ffmpeg.
+- **Voice:** `scripts/win_tts_server.py` on 8085, Kokoro through onnxruntime. When it does not answer, Windows' own voice
+  speaks. No espeak anywhere.
+- **Downloads:** programs and models come from fixed addresses with a fixed size and SHA-256 (`packaging/windows/*.json`).
+  A file that differs is deleted, never used.
+- **Keys:** F6 on and off, F8 hold to talk, F9 type, F7 dictation. The wake word is off until it is switched on.
+- **Browser control:** CODEC opens its own browser window (Chrome or Edge, own profile). It never reads the user's normal
+  window, so a site needs one sign-in there.
+- **Local model, optional:** `llama-server` with Qwen3-VL 4B on 127.0.0.1:8083, plain processor build, about 3 GB, only
+  offered from 16 GB of memory. It reads pictures too, leaves the memory after 15 quiet minutes, and has no web page and no
+  tools. The chat prompt is held to 4,000 tokens there. A cut download goes on where it stopped. The setup page says that
+  it is slow.
+- **Not in it:** mouse control by a vision model, the webcam, Create image, the Cookbook, control of other programs'
+  buttons, starting a terminal session (the answer is spoken instead).
+- **Needs from Microsoft:** the Visual C++ files. Most PCs have them; without them CODEC says so and shows the link.
+- **Still only a laptop can show:** microphone, speakers, the keys held by a hand, "Hey CODEC" in a room, a voice call.
 
 Stages 0 to 2 give the open-source edition. Stage 4 needs 0 to 2, not 3: a licensed version can ship with the
 code-running features off. Signing is needed to sell. For a test it is needed only on a PC with Smart App Control on,

@@ -1,6 +1,8 @@
 """Scroll web pages via CDP"""
 import sys
 import os
+
+import codec_portable
 sys.path.insert(0, os.path.expanduser("~/codec-repo"))
 
 SKILL_NAME = "chrome_scroll"
@@ -10,9 +12,11 @@ SKILL_DESCRIPTION = "Scroll web pages up, down, or to specific positions via CDP
 SKILL_MCP_EXPOSE = True
 
 def run(task: str, context: str = "") -> str:
-    from codec_cdp import is_cdp_available, run_cdp, ChromeCDP
+    from codec_cdp import NOTHING_OPEN, is_cdp_available, run_cdp, ChromeCDP
 
     if not is_cdp_available():
+        if codec_portable.WINDOWS:
+            return NOTHING_OPEN
         # Fallback: AppleScript scroll
         import subprocess
         direction = "down" if "down" in task.lower() or "bottom" in task.lower() else "up"

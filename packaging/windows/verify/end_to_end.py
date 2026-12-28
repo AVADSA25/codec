@@ -297,8 +297,8 @@ class Check:
 
     def nothing_is_connected_yet(self):
         now = good("GET", "/api/setup/status")
-        assert not now["connected"] and not now["local_available"] and now["local_reason"], now
-        return now["local_reason"]
+        assert not now["connected"] and not now["local_models"], now
+        return now["local_reason"] or now["local_note"]
 
     def connect(self):
         choice = {"provider": "custom", "model": MODEL, "base_url": self.model.url}
@@ -327,6 +327,33 @@ class Check:
             said[answer.get("skill")] = answer["response"][:160]
             assert wanted in answer["response"], answer
         return said
+
+    def speaks_and_hears(self):
+        """CODEC says a sentence and writes down what it heard."""
+        end = time.monotonic() + 90
+        while True:
+            try:
+                if ask("GET", "/health", base="http://127.0.0.1:8085")[0] == ask("GET", "/health", base="http://127.0.0.1:8084")[0] == 200:
+                    break
+            except OSError:
+                pass
+            assert time.monotonic() < end, "a speech server does not answer"
+            time.sleep(1)
+        request = urllib.request.Request("http://127.0.0.1:8085/v1/audio/speech", json.dumps(
+            {"input": "The kitchen opens at seven tomorrow morning.", "response_format": "wav"}).encode(), {"Content-Type": "application/json"})
+        began = time.monotonic()
+        with _no_proxy.open(request, timeout=60) as r:
+            sound = r.read()
+        spoken = time.monotonic() - began
+        form = (b'--codec\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n'
+                + sound + b"\r\n--codec--\r\n")
+        request = urllib.request.Request("http://127.0.0.1:8084/v1/audio/transcriptions", form,
+                                         {"Content-Type": "multipart/form-data; boundary=codec"})
+        began = time.monotonic()
+        with _no_proxy.open(request, timeout=60) as r:
+            heard = json.loads(r.read())["text"]
+        assert "kitchen" in heard.lower() and "morning" in heard.lower(), heard
+        return f"{heard.strip()} (spoken in {spoken:.1f} s, heard in {time.monotonic() - began:.1f} s)"
 
     def memory_remembers(self):
         saved = chat("remember that the test colour is teal", skill="memory_save")
@@ -395,11 +422,45 @@ class Check:
         words, _ = stream("Answer with one short sentence: what is the capital of France?", thinking=False)
         took = time.monotonic() - started
         assert "paris" in words.lower(), words
-        # Back to the stand-in: its key was for another address, so it has to be typed again.
+        self.back_to_the_stand_in()
+        return f"{took:.0f} s: {words.strip()[:200]}"
+
+    def own_model_answers(self):
+        """The model of the PC itself: its real download (3 GB), its server, a chat and a picture."""
+        now = good("GET", "/api/setup/status")
+        assert now["local_available"], now["local_reason"]
+        began = time.monotonic()
+        good("POST", "/api/setup/download_local", {})
+        state = until("the download", lambda: (d := good("GET", "/api/setup/download_status"))["state"] != "running" and d, 900, 3)
+        assert state["state"] == "done", state
+        loaded = time.monotonic()
+        good("POST", "/api/setup/provider", {"provider": "local"})
+        proof = good("POST", "/api/setup/verify", {}, timeout=300)
+        assert proof["ok"], proof
+        ready = time.monotonic()
+        words, _ = stream("Answer with one short sentence: what is the capital of France?", thinking=False)
+        answered = time.monotonic()
+        assert "paris" in words.lower(), words
+        import base64
+        import io
+
+        import codec_vision
+        from PIL import Image
+        out = io.BytesIO()
+        Image.new("RGB", (1280, 800), (220, 20, 20)).save(out, "PNG")
+        seen = codec_vision.describe_sync(base64.b64encode(out.getvalue()).decode(), "Which colour fills this picture? One word.",
+                                          max_tokens=20)
+        assert "red" in seen.lower(), seen
+        said = (f"downloaded in {loaded - began:.0f} s, started in {ready - loaded:.0f} s, chat {answered - ready:.0f} s, "
+                f"picture {time.monotonic() - answered:.0f} s: {words.strip()[:120]}")
+        self.back_to_the_stand_in()
+        return said
+
+    def back_to_the_stand_in(self):
+        # Its key was for another address, so it has to be typed again.
         good("POST", "/api/setup/provider", {"provider": "custom", "model": MODEL, "base_url": self.model.url,
                                              "api_key": self.model.key})
         good("POST", "/api/setup/verify", {})
-        return f"{took:.0f} s: {words.strip()[:200]}"
 
     def stops_and_starts_like_a_sign_in(self):
         import winreg
@@ -472,10 +533,10 @@ class Check:
         return "no error in any service log"
 
 
-STEPS = ("services_run", "pages_load", "nothing_is_connected_yet", "connect", "chat_works", "skills_answer",
+STEPS = ("services_run", "pages_load", "nothing_is_connected_yet", "connect", "chat_works", "skills_answer", "speaks_and_hears",
          "memory_remembers", "notes_stay", "schedule_is_made", "project_writes_its_file",
          "project_goes_on_after_its_service_ended", "schedule_runs_on_time", "dashboard_comes_back",
-         "pages_run_in_a_browser", "real_model_answers", "stops_and_starts_like_a_sign_in",
+         "pages_run_in_a_browser", "real_model_answers", "own_model_answers", "stops_and_starts_like_a_sign_in",
          "everything_is_still_there", "key_is_not_in_any_file", "files_are_private", "logs_are_clean")
 
 

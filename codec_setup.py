@@ -73,7 +73,8 @@ def bundled_local_revision():
             if m.get("repo") == BUNDLED_LOCAL_MODEL and re.fullmatch(r"[0-9a-f]{40}", str(m.get("revision", ""))):
                 return m["revision"]
     return None
-LOCAL_BASE_URL = "http://localhost:8083/v1"
+# Windows tries ::1 for "localhost" first and loses two seconds a request: llama-server listens on one address.
+LOCAL_BASE_URL = "http://127.0.0.1:8083/v1" if codec_portable.WINDOWS else "http://localhost:8083/v1"
 
 AVA_PROXY_URL = "https://ava-proxy.lucyvpa.com"
 AVA_DEFAULT_MODEL = "gemini-2.5-flash-lite"
@@ -88,7 +89,6 @@ PROVIDERS = ("local", "ava", "custom")
 # so setup and chat now read the same slot by construction.
 KEY_SLOT = "llm_api_key"
 
-_NO_LOCAL_ON_WINDOWS = "CODEC does not run a model of its own on Windows yet."
 _USE_INSTEAD = " Use your own model address or Ollama."
 
 
@@ -127,6 +127,9 @@ def _dir_has_weights(path: str, min_bytes: int = 500 * 1024 * 1024) -> bool:
 
 def discover_local_models() -> List[Dict[str, Any]]:
     """Chat-capable local models with real weights, from both model roots."""
+    if codec_portable.WINDOWS:                       # its server reads one kind of model, the one CODEC brings
+        import codec_win_llm
+        return [] if codec_win_llm.missing() else [{"id": codec_win_llm.MODEL_ID, "source": "codec"}]
     found: List[Dict[str, Any]] = []
     seen: set[str] = set()
 
@@ -167,7 +170,10 @@ def set_provider(mode: str, *, model: str = "", base_url: str = "",
     if mode not in PROVIDERS:
         return {"ok": False, "error": f"unknown provider: {mode}"}
     if mode == "local" and codec_portable.WINDOWS:
-        return {"ok": False, "error": _NO_LOCAL_ON_WINDOWS + _USE_INSTEAD}
+        import codec_win_llm
+        model = codec_win_llm.MODEL_ID
+        if why := _windows_local_problem():
+            return {"ok": False, "error": why + _USE_INSTEAD}
 
     try:
         with open(config_path()) as f:
@@ -225,7 +231,10 @@ def set_provider(mode: str, *, model: str = "", base_url: str = "",
     if mode == "local":
         try:
             import codec_models
-            codec_models.restart_server()   # preload the chosen model; best effort
+            if codec_portable.WINDOWS:      # verify() waits for it
+                threading.Thread(target=codec_models.restart_for_switch, daemon=True).start()
+            else:
+                codec_models.restart_server()   # preload the chosen model; best effort
         except Exception:
             pass
     return {"ok": True, "provider": mode,
@@ -308,16 +317,21 @@ def verify(timeout: float = 45.0) -> Dict[str, Any]:
     if not model:
         return {"ok": False, "detail": "No model name configured."}
     if mode == "local" and codec_portable.WINDOWS:
-        return {"ok": False, "detail": _NO_LOCAL_ON_WINDOWS + _USE_INSTEAD}
+        import codec_win_llm
+        if why := _windows_local_problem():
+            return {"ok": False, "detail": why + _USE_INSTEAD}
+        if not codec_win_llm.start():
+            return {"ok": False, "model": model, "base_url": base_url,
+                    "detail": "The model of this PC did not start. Close programs that use much memory and try again."}
 
-    if mode == "local":
+    if mode == "local" and not codec_portable.WINDOWS:
         local = {m["id"] for m in discover_local_models()}
         if model not in local:
             return {"ok": False, "model": model, "base_url": base_url,
                     "detail": (f"{model} is not downloaded on this Mac. "
                                f"Download it, or pick one of: "
                                f"{', '.join(sorted(local)) or 'none found'}.")}
-    else:
+    elif mode != "local":
         # Read the key exactly as chat will: from the shared slot, never from a
         # private copy — otherwise verify() can pass while chat fails.
         key = get_key()
@@ -521,17 +535,21 @@ def status() -> Dict[str, Any]:
     cfg = _load_config()
     mode = get_provider(cfg)
     windows = codec_portable.WINDOWS
-    local_up = not windows and _local_server_listening()
     # The connect screen puts " Choose AVA cloud or your own endpoint." after the reason.
-    reason = (_NO_LOCAL_ON_WINDOWS + " Ollama on this PC counts as your own endpoint." if windows
-              else "CODEC's local model server is not running on this Mac.")
+    if windows:                                      # its server starts when the model is chosen
+        import codec_win_llm
+        reason = codec_win_llm.cannot()
+        local_up, more = not reason, {"local_note": codec_win_llm.SLOW, "download_bytes": codec_win_llm.size()}
+    else:
+        local_up, reason, more = _local_server_listening(), "CODEC's local model server is not running on this Mac.", {}
     return {
+        **more,
         # A buyer's build cannot serve a local model unless the model server
         # is part of the fleet AND running. Say so instead of offering an option
         # that fails after a 4 GB download.
         "local_available": local_up,
         "local_reason": "" if local_up else reason,
-        "connected": bool(mode and cfg.get("llm_verified_at")) and not (windows and mode == "local"),
+        "connected": bool(mode and cfg.get("llm_verified_at")) and not (windows and mode == "local" and _windows_local_problem()),
         "provider": mode,
         "model": cfg.get("llm_model", ""),
         "base_url": cfg.get("llm_base_url", ""),
@@ -566,7 +584,23 @@ def _dir_bytes(path: str) -> int:
     return total
 
 
+def _download_bytes() -> int:
+    if codec_portable.WINDOWS:
+        import codec_win_llm
+        return codec_win_llm.size()
+    return BUNDLED_APPROX_BYTES
+
+
+def _windows_local_problem() -> str:
+    """Why the model of this PC cannot be used, or ""."""
+    import codec_win_llm
+    return codec_win_llm.cannot() or ("The model for this PC is not downloaded yet." if codec_win_llm.missing() else "")
+
+
 def _bundled_dest() -> str:
+    if codec_portable.WINDOWS:
+        import codec_win_llm
+        return codec_win_llm.FOLDER
     return os.path.join(MODELS_DIR, BUNDLED_LOCAL_MODEL.split("/")[-1])
 
 
@@ -575,8 +609,8 @@ def download_status() -> Dict[str, Any]:
         st = dict(_DL)
     if st["state"] == "running" and st["dest"]:
         st["bytes"] = _dir_bytes(st["dest"])
-    st["approx_bytes"] = BUNDLED_APPROX_BYTES
-    st["percent"] = min(99, int(100 * st["bytes"] / BUNDLED_APPROX_BYTES)) if st["state"] == "running" else (100 if st["state"] == "done" else 0)
+    st["approx_bytes"] = _download_bytes()
+    st["percent"] = min(99, int(100 * st["bytes"] / st["approx_bytes"])) if st["state"] == "running" else (100 if st["state"] == "done" else 0)
     return st
 
 
@@ -587,7 +621,9 @@ def start_download(fetch=None) -> Dict[str, Any]:
     second download while one runs, and refuses if the weights already exist.
     """
     if codec_portable.WINDOWS:
-        return {"ok": False, "error": _NO_LOCAL_ON_WINDOWS + _USE_INSTEAD}
+        import codec_win_llm
+        if why := codec_win_llm.cannot():
+            return {"ok": False, "error": why + _USE_INSTEAD}
     dest = _bundled_dest()
     # Order matters: a download in flight has already written real bytes, so
     # the weights check would call a half-finished download "already
@@ -595,7 +631,7 @@ def start_download(fetch=None) -> Dict[str, Any]:
     with _DL_LOCK:
         if _DL["state"] == "running":
             return {"ok": False, "error": "a download is already running"}
-        if _dir_has_weights(dest):
+        if not codec_win_llm.missing() if codec_portable.WINDOWS else _dir_has_weights(dest):
             return {"ok": False, "error": "already downloaded", "dest": dest}
         _DL.update(state="running", bytes=0, error="", dest=dest, started=time.time())
 
@@ -604,10 +640,12 @@ def start_download(fetch=None) -> Dict[str, Any]:
             os.makedirs(dest, exist_ok=True)
             if fetch is not None:
                 fetch(BUNDLED_LOCAL_MODEL, dest)
+            elif codec_portable.WINDOWS:
+                codec_win_llm.fetch()
             else:
                 from huggingface_hub import snapshot_download
                 snapshot_download(repo_id=BUNDLED_LOCAL_MODEL, revision=bundled_local_revision(), local_dir=dest)
-            if not _dir_has_weights(dest):
+            if not (discover_local_models() if codec_portable.WINDOWS else _dir_has_weights(dest)):
                 raise RuntimeError("download finished but no weights were written")
             with _DL_LOCK:
                 _DL.update(state="done", bytes=_dir_bytes(dest))
@@ -616,4 +654,4 @@ def start_download(fetch=None) -> Dict[str, Any]:
                 _DL.update(state="error", error=f"{type(e).__name__}: {e}"[:300])
 
     threading.Thread(target=_work, daemon=True, name="codec-model-download").start()
-    return {"ok": True, "dest": dest, "approx_bytes": BUNDLED_APPROX_BYTES}
+    return {"ok": True, "dest": dest, "approx_bytes": _download_bytes()}

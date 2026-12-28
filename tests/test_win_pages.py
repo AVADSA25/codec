@@ -111,9 +111,7 @@ class Seen(HTMLParser):
             self.words.append(" ".join(data.split()))
 
 
-NOT_THERE = re.compile(r"authenticate\(|toggle(Vibe)?Mic|toggleCall|startVoiceCall|startLiveChat|takeScreenshot|takeServerPhoto|"
-                       r"snapFromPip|toggleWebcamPip|pickWorkingFolder|chooseMode\('image'\)|showTab\('security'\)|/voice\b|"
-                       r"voiceReplies|wakeWord|dictation|x-apple")
+NOT_THERE = re.compile(r"authenticate\(|takeServerPhoto|snapFromPip|toggleWebcamPip|chooseMode\('image'\)|showTab\('security'\)|x-apple")
 
 
 @pytest.mark.parametrize("name", PAGES)
@@ -125,19 +123,14 @@ def test_no_button_starts_what_windows_does_not_have(name):
 
 # A word that is still in the HTML, and why nobody reads it.
 SAID_ELSEWHERE = {
-    "vibe": {"ON THIS MAC",                     # runDialog() writes it
-             "Close screenshot"},               # the button of a picture that is open
-    "dashboard": {"Search past chats and voice",  # the page's script writes it
-                  "Close screenshot"},
-    "voice": {"CODEC — Voice Call",             # the page's title; the page says that calls are not there yet
-              "Tap to start voice call", "Close screenshot"},
+    "vibe": {"ON THIS MAC"},                    # runDialog() writes it
 }
 
 
 @pytest.mark.parametrize("name", PAGES)
 def test_no_word_speaks_of_the_mac_or_of_what_is_not_there(name):
-    left = re.compile(r"\b(mac|macos|touch id|windows hello|imessage|keychain|finder|system settings|pm2|webcam|screenshots?|voice|"
-                      r"dictat\w+|whisper|hotkeys?|wake word|spotify|now playing)\b", re.I)
+    left = re.compile(r"\b(mac|macos|touch id|windows hello|imessage|keychain|finder|system settings|pm2|webcam|"
+                      r"right cmd|f1[368]|spotify|now playing)\b", re.I)
     page = PAGES[name]
     if name == "dashboard":     # the Security tab has no button there: only an approval card of Gate opens it
         page = page.replace(part(page, '<div class="panel" id="panel-security">', "<style>"), "")
@@ -146,16 +139,14 @@ def test_no_word_speaks_of_the_mac_or_of_what_is_not_there(name):
 
 @pytest.mark.parametrize("name, marks", {
     "auth": ['id="touchidSection"', 'id="remoteNote"'],
-    "auto": ['id="autoCall"', 'id="autoMic"'],
-    "chat": ['id="folderBtn"', 'id="modeImageBtn"', 'id="micBtn"', 'id="voiceCallBtn"', 'id="webcamPip"', "takeScreenshot()\"", "takeServerPhoto()\"",
-             'data-act="speak" title'],
+    "chat": ['id="modeImageBtn"', 'id="voiceCallBtn"', 'id="webcamPip"', "takeServerPhoto()\""],
     "cortex": ['id="activity-feed"'],
-    "dashboard": ['id="setupKeys"', 'id="updateBanner"', 'id="subnav-security"', 'data-tile="now_playing"', 'data-tile="music_pause"',
-                  'data-tile="music_resume"', 'data-tile="screenshot"', 'aria-labelledby="connOutsideH"', 'id="connPermsNote"', 'id="connPerms"',
-                  'id="voiceSection"', 'id="micBtn"', "startLiveChat()\"", 'id="webcamPip"', 'data-act="replay">Replay'],
+    "dashboard": ['id="updateBanner"', 'id="subnav-security"', 'data-tile="now_playing"', 'data-tile="music_pause"',
+                  'data-tile="music_resume"', 'aria-labelledby="connOutsideH"', 'id="connPermsNote"', 'id="connPerms"',
+                  'id="webcamPip"'],
     "tasks": ['id="webcamPip"'],
-    "vibe": ['id="vibeMic"', 'id="vibeFolder"', 'id="webcamPip"'],
-    "voice": ['id="avatarWrap"', 'id="chatLink"', 'id="modeRow"', 'id="callBtn"', 'class="transcript-wrap', 'id="micRow"', 'id="webcamPip"'],
+    "vibe": ['id="webcamPip"'],
+    "voice": ['id="webcamPip"'],
 }.items())
 def test_the_parts_that_go_carry_the_class(name, marks):
     page = PAGES[name]
@@ -168,10 +159,8 @@ def test_the_parts_that_go_carry_the_class(name, marks):
 def test_the_parts_a_script_builds_carry_the_class():
     home, cortex = PAGES["dashboard"], PAGES["cortex"]
     assert '<div class="mcp-card mac-only"><div class="mcp-card-main"><div class="mcp-card-top"><span class="mcp-name">iMessage</span>' in home
-    assert re.search(r'<div class="stat-card mac-only"><div class="stat-val">\' \+ \(status\.config\.tts_engine', home)
-    for name in ("Voice", "STT", "Wake", "TTS"):
-        assert f'<div class="setting-row mac-only"><b>{name}</b>' in cortex
-    assert '<div class="setting-row"><b>LLM</b>' in cortex
+    for name in ("Voice", "STT", "Wake", "TTS", "LLM"):
+        assert f'<div class="setting-row"><b>{name}</b>' in cortex
 
 
 # ── signing in ──
@@ -198,13 +187,13 @@ checkAvailability().then(() => console.log(JSON.stringify({ asked, focused, fing
 
 # ── the shell: sidebar, phone tabs, side panel, palette, read aloud ──
 
-def test_the_shell_leaves_out_voice_dictation_and_the_cameras():
+def test_the_shell_leaves_out_the_cameras_only():
     shell = JS["codec-shell"]
-    assert "{ id: 'voice', href: '/voice', label: 'Voice', icon: 'voice', cls: ' mac-only' }" in shell
-    assert shell.count("cls: ' mac-only'") == 1 and shell.count("(n.cls || '')") == 2, "sidebar and phone tabs"
+    assert "{ id: 'voice', href: '/voice', label: 'Voice', icon: 'voice' }" in shell
+    assert shell.count("(n.cls || '')") == 2, "sidebar and phone tabs"
     for button in ("voiceBtn", "wakeBtn", "dictBtn", "screenBtn", "photoBtn", "camBtn"):
-        assert f'<button type="button" class="sp-item mac-only" id="{button}"' in shell
-    assert re.search(r"function speak\(text, opts\) \{\n    if \(WINDOWS\) return false;", shell)
+        gone = " mac-only" if button in ("photoBtn", "camBtn") else ""
+        assert f'<button type="button" class="sp-item{gone}" id="{button}"' in shell
 
 
 def _jsdom() -> bool:
@@ -234,13 +223,11 @@ setTimeout(() => {
 }, 80);
 """ % (' data-os="windows"' if windows else "", json.dumps(as_sent(JS["codec-shell"], windows)))
     got = run(harness)
-    voice = [] if windows else ["Voice"]
-    assert got["side"] == ["Today", "Chat", *voice, "Vibe", "Tasks", "Auto"]
-    assert got["tabs"][:-1] == ["Today", "Chat", *voice, "Tasks"] and got["tabs"][-1].startswith("Inbox")
-    assert ("Voice" in got["palette"]) is not windows and "Chat" in got["palette"]
-    assert got["spoke"] is not windows
+    assert got["side"] == ["Today", "Chat", "Voice", "Vibe", "Tasks", "Auto"]
+    assert got["tabs"][:-1] == ["Today", "Chat", "Voice", "Tasks"] and got["tabs"][-1].startswith("Inbox")
+    assert {"Voice", "Chat"} <= set(got["palette"]) and got["spoke"]
     assert {"voiceBtn", "wakeBtn", "dictBtn", "screenBtn", "photoBtn", "camBtn"} & set(got["panel"]) == \
-        (set() if windows else {"voiceBtn", "wakeBtn", "dictBtn", "screenBtn", "photoBtn", "camBtn"})
+        {"voiceBtn", "wakeBtn", "dictBtn", "screenBtn"} | (set() if windows else {"photoBtn", "camBtn"})
 
 
 # ── Settings ──
@@ -272,11 +259,12 @@ console.log(JSON.stringify({ all: all, html: box.innerHTML }));
         assert '<option value="mlx" selected>This Mac (MLX)</option>' in html and '<option value="macos_say">macOS voice</option>' in html
         assert {"Best model for this Mac", "Keyboard preset", "Check"} <= set(labels)
         return
-    assert titles == ["Identity", "Language model", "Vision", "Authentication", "Shift report", "Observer",
+    assert titles == ["Identity", "Language model", "Vision", "Text-to-Speech", "Speech-to-Text", "Hotkeys", "Wake Word", "Authentication", "Shift report", "Observer",
                       "Morning briefing sources", "Questions", "Step budget", "Vibe"]
     assert {"Provider", "Server address", "API key", "Require login", "Hour", "Watch what I am working on", "Steps per run"} <= set(labels)
-    assert not {"Read text on screen", "Reminders", "Voice steps per request", "Let the agent ask to run commands", "Keyboard preset", "Check"} & set(labels)
-    assert not re.search(r"\bMac\b|macOS|MLX|Touch ID|Best model|screen text|local", html, re.I)
+    assert not {"Read text on screen", "Reminders", "Let the agent ask to run commands", "Check"} & set(labels)
+    assert "Voice steps per request" in labels
+    assert not re.search(r"\bMac\b|macOS|MLX|Touch ID|Best model|screen text", html, re.I)
     assert '<option value="custom" selected>Custom server</option>' in html
     assert ">Where replies come from.<" in html, "the Mac's sentence says that one choice keeps everything on the computer"
 
@@ -298,10 +286,8 @@ console.log(JSON.stringify(box.innerHTML));
     groups = re.findall(r'ui-toggle-group-title">([^<]*)<', got)
     rows = re.findall(r'ui-toggle-label">([^<]*)<', got)
     not_there = [r for r in rows if re.search(r"screenshot|webcam|voice|mic |transcript|nudge", r, re.I)]
-    if windows:
-        assert groups == ["Global", "Dashboard", "Chat", "Tasks"] and not_there == []
-    else:
-        assert groups == ["Global", "Dashboard", "Chat", "Voice", "Tasks"] and len(not_there) == 8
+    assert groups == ["Global", "Dashboard", "Chat", "Voice", "Tasks"] and len(not_there) == (6 if windows else 8)
+    assert windows is not any("webcam" in r.lower() for r in rows)
     assert "Inbox in the sidebar and tab bar" in rows and "Heartbeat tab" in rows
 
 
@@ -310,7 +296,6 @@ def test_home_says_how_windows_restarts_codec():
     assert home.count("Choose Stop CODEC in the Start menu, then open CODEC again to apply.") == 2
     for toast in ("'Triggers saved. Restart CODEC (F13 off/on) to apply.'", "'Reset to defaults. Restart CODEC (F13 off/on) to apply.'"):
         assert f"else showToast({toast});" in home, "the Mac's own words, in the Mac's branch"
-    assert "if (WINDOWS) document.getElementById('memQuery').placeholder = 'Search past chats';" in home
     perms = part(home, "async function loadConnPerms() {", "\n}\n")
     assert perms.index(MARKED) < perms.index("_connJSON("), "the list of the Mac's permissions is not asked for"
     assert "textContent = 'Check this PC';" in perms
@@ -348,15 +333,6 @@ def test_tasks_names_the_mail_that_is_counted_and_opens_folders_at_this_computer
                             "&& !(navigator.maxTouchPoints > 1)").split()
 
 
-# ── the voice page ──
-
-def test_the_voice_page_says_one_sentence_and_starts_no_call():
-    page = PAGES["voice"]
-    assert "if (WINDOWS) document.getElementById('statusLabel').textContent = 'Voice calls are not available on Windows yet. Please use Chat.';" in page
-    start = part(page, "function startCall() {", "\n    }\n")
-    assert start.split("\n")[1].strip() == "if (WINDOWS) return;", "before the microphone and the socket"
-
-
 # ── the map ──
 
 @node
@@ -380,12 +356,12 @@ console.log(JSON.stringify({ nodes: NODES, edges: EDGES, zones: ZONES.map(functi
         return
     assert set(got["unknown"]) <= set(re.findall(r"^  \{id:'(\w+)'", PAGES["cortex"], re.M)), "a part was renamed"
     assert {"dashboard", "chat", "vibe", "memory", "scheduler", "project", "telegram", "observer", "mcp", "heartbeat"} <= ids
-    assert not {"whisper", "kokoro", "wake", "f13", "f16", "f18", "imessage", "screenshot", "voice_ws", "watcher", "watchdog"} & ids
-    assert "Ears" not in got["zones"] and "Mouth" not in got["zones"]
+    assert {"whisper", "kokoro", "wake", "f13", "f16", "f18", "screenshot", "voice_ws", "watcher"} <= ids and not {"imessage", "watchdog"} & ids
+    assert "Ears" in got["zones"] and "Mouth" in got["zones"]
     assert names == ["CODEC Chat", "CODEC Vibe", "CODEC Overview"] and not any("details" in p for p in got["products"])
     said = " ".join([n["label"] + " " + n["info"] for n in got["nodes"] if n["id"] != "audit"]
                     + [f"{p['subtitle']} {p['desc']} {' '.join(p['features'])}" for p in got["products"]])
-    assert not re.search(r"\bMac\b|macOS|Qwen|Kokoro|Whisper|tkinter|PM2|iMessage|AppleScript|run it|activity feed|MLX", said, re.I)
+    assert not re.search(r"\bMac\b|macOS|Qwen|tkinter|PM2|iMessage|AppleScript|run it|activity feed|MLX|F1[368]|afplay", said, re.I)
 
 
 # ── Vibe ──
