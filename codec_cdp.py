@@ -24,7 +24,10 @@ def _ask_window(path: str):
     where = codec_win.own_browser_address()
     if not where:
         raise ConnectionError(NOTHING_OPEN)
-    return httpx.get(f"{where}/json{path}", timeout=5, trust_env=False)      # this PC, never through a proxy
+    try:
+        return httpx.get(f"{where}/json{path}", timeout=5, trust_env=False)  # this PC, never through a proxy
+    except (httpx.NetworkError, httpx.RemoteProtocolError):                  # closing: its files go last
+        raise ConnectionError(NOTHING_OPEN) from None
 
 
 def pages() -> list:
