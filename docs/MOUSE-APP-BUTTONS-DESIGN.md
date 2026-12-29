@@ -1,7 +1,7 @@
 # Mouse control: use the app's own buttons first
 
-Status: built on the owner's word, 29 Dec 2026. The check by hand is still open, see
-"Check by hand". The parts that came out differently are listed under "As built".
+Status: built on the owner's word and tried on a real Mac, 29 Dec 2026, see "Check by hand".
+The parts that came out differently are listed under "As built".
 
 The idea comes from reading how Freefall (github.com/walidboulanouar/freefall, MIT) does it.
 Ideas only: no code is copied and nothing is installed.
@@ -69,7 +69,7 @@ password is touched. Names stay in memory; the log gets counts and the time, nev
 - On the screenshot way, one check right before the click. No click, and one line why, when:
   - another app came to the front since the screenshot,
   - the picture around the target changed since the screenshot (`_region_changed`),
-  - the mouse is being moved by hand (hardware event under 0.5 s ago; it waits up to 5 s),
+  - the mouse is being moved by hand (last event under 1.5 s ago; it waits up to 5 s),
   - Esc was pressed since the request.
 
 One Esc is enough: CODEC does one click per request, so there is one thing to cancel. It is
@@ -141,9 +141,24 @@ not click it.
 
 ## Check by hand
 
-Open. The Mac was locked while this was built, and macOS lists no windows on a locked screen.
-To do once it is unlocked, in windows made for the test only: twenty named buttons through both
-ways, with right button and seconds for each.
+29 Dec 2026, on the Studio (macOS 27.2.1), in a window made for the test: 14 buttons with a word, 4
+with only an icon, a checkbox, a radio button, and a few to get wrong on purpose. CODEC was kept
+from pressing anything outside that window.
+
+- **By name: 20 of 20 right**, 0.11 to 0.22 s each. The pointer did not move.
+- **Not pressed, as it should be:** a greyed-out button, two buttons called "OK", a name that is
+  not there, and "reply all" where the button says "Reply to All".
+- **Menus:** the pop-up button and the right-click menu both opened.
+- **A button that opens a dialog** was pressed once. The app does not answer while the dialog is
+  open, so this took 2.0 s and the answer says that the press was not confirmed.
+- **An open sheet:** its own Save was pressed, and nothing in the window behind it.
+- **The screenshot way**, with the place of the button given so that only the new code after the
+  search was tried: 5 of 5 clicks right. It did not click when the button was gone, when Escape
+  was pressed, when the mouse was moving, and when another window came to the front.
+
+Found by this check and fixed: the stop for a moving mouse did not work. It asked for an event
+under 0.5 s ago, but the clock macOS gives is coarse: it read 0.5 to 1.0 s most of the time while
+the mouse never stopped. The limit is now 1.5 s, and the check was run again.
 
 ## Left out
 

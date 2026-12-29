@@ -783,11 +783,15 @@ def _watch_esc(pressed, done):
             return
 
 
+# macOS's clock is coarse: it reads up to 1.0 s while the mouse never stops (measured 29 Dec 2026).
+_HAND_RESTED_S = 1.5
+
+
 def _why_not(x, y, target, picture, front, esc):
     """The last look before a click on a place found in `picture`, which may be seconds old:
     one line when the click must not come, else None."""
     give_up = time.monotonic() + 5
-    while codec_ax_press.mouse_idle() < 0.5 and not esc.is_set():
+    while codec_ax_press.mouse_idle() < _HAND_RESTED_S and not esc.is_set():
         if time.monotonic() > give_up:
             return f"You are using the mouse, so I did not click '{target}'."
         time.sleep(0.1)

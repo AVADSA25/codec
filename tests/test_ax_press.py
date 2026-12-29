@@ -343,9 +343,10 @@ def test_without_pyautogui_the_apps_own_buttons_still_work(mouse, monkeypatch):
 
 
 def test_a_hand_on_the_mouse_stops_the_click(mouse, monkeypatch):
-    monkeypatch.setattr(ax, "mouse_idle", lambda: 0.1)
+    # 1.0: what macOS answers at most while the mouse never stops (its clock is coarse).
+    monkeypatch.setattr(ax, "mouse_idle", lambda: 1.0)
     assert mouse.run("click the send button") == "You are using the mouse, so I did not click 'send button'."
-    idle = iter([0.1, 0.2, 0.7])
+    idle = iter([0.1, 1.0, 1.6])
     monkeypatch.setattr(ax, "mouse_idle", lambda: next(idle))
     assert mouse.run("click the send button") == "clicked"
 
