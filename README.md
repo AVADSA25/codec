@@ -402,7 +402,7 @@ The script downloads Python for CODEC alone (22 MB) and the packages, asks for t
 & "$env:USERPROFILE\.codec\python\python.exe" codec_win_supervisor.py quit            # stop CODEC until I open it again
 ```
 
-**Your data** (settings, memory, notes, logs) is in the folder `.codec` in your user folder. Files CODEC saves in Documents or on the Desktop also go to OneDrive when Windows keeps those folders there. **To remove CODEC**, run the last two lines above, then delete CODEC's folder, its two Start menu entries and `.codec`. That deletes your data for good.
+**Your data** (settings, memory, notes, logs) is in the folder `.codec` in your user folder. Files CODEC saves in Documents or on the Desktop also go to OneDrive when Windows keeps those folders there. **To remove CODEC**, run the last two lines above, then delete CODEC's folder, its two Start menu entries, `.codec`, and `AppData\Local\CODEC` in your user folder (CODEC's own browser window with its sign-ins). That deletes your data for good.
 
 If **Smart App Control** is on (Windows Security > App & browser control), Windows may block CODEC, because its programs carry no signature. CODEC does not change that setting.
 
