@@ -346,8 +346,9 @@ def test_flash_is_told_and_asks_ollama_when_no_address_is_set(monkeypatch):
 def test_a_calls_prompts_name_a_pc_and_keep_about_me(on_windows, monkeypatch):
     monkeypatch.setattr(codec_runtime_context, "gather",
                         lambda **k: {"about_me": "I repair this Mac for a living.", "facts": []})
+    monkeypatch.setattr(codec_runtime_context, "_HARDWARE", "")        # ioreg and sysctl are not there
     said = codec_voice._build_system_prompt()
-    assert "running on a PC." in said and "I repair this Mac for a living." in said
+    assert "running on this PC." in said and "I repair this Mac for a living." in said
     assert not MAC_WORDS.search(said.replace("I repair this Mac for a living.", ""))
     made = {}
 
@@ -366,7 +367,8 @@ def test_a_calls_prompts_name_a_pc_and_keep_about_me(on_windows, monkeypatch):
 
 def test_a_crew_and_a_session_name_the_system(monkeypatch):
     monkeypatch.setattr(codec_crews, "get_all_tools", lambda: [])
-    for windows, system, computer in ((False, "macOS", "a Mac Studio M1 Ultra"), (True, "Windows", "a PC")):
+    monkeypatch.setattr(codec_runtime_context, "_HARDWARE", "")
+    for windows, system, computer in ((False, "macOS", "this Mac"), (True, "Windows", "this PC")):
         _play(monkeypatch, windows)
         research = codec_crews.social_media_crew(topic="codec on my Mac").tasks[0]
         assert "about: codec on my Mac\n" in research and f"command layer for {system} " in research

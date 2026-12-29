@@ -478,7 +478,7 @@ def test_the_live_voice_reaches_voice_02_only_through_the_speaking_worker():
 
 def test_every_phase_one_caller_goes_through_the_helper_and_none_posts_speech_itself():
     callers = ["routes/tts.py", "skills/tts_say.py", "skills/timer.py", "codec_briefing.py", "codec_scheduler.py",
-               "codec_watcher.py", "codec_textassist.py"]
+               "codec_watcher.py", "codec_read_aloud.py"]
     for name in callers:
         src = (REPO / name).read_text()
         assert "codec_tts" in src, name

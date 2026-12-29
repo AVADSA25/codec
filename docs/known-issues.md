@@ -4,14 +4,13 @@ Intentionally-deferred bugs and test failures with documented status, so we don'
 
 ---
 
-## Login page: "Unlock with PIN" is hard to read in the dark theme (found 2026-12-25)
+## Login page: "Unlock with PIN" is hard to read in the dark theme (found 2026-12-25, FIXED 2026-12-29)
 
 | field | value |
 |---|---|
 | **where** | `codec_auth.html`, `#pinBtn` (inline `background:var(--border-hover)` with the button's `--on-accent` text) |
 | **what's wrong** | In the dark theme the label is near-black on dark grey. The light theme is pale too. The button works. |
-| **status** | Deferred: it was there before passkey login and was not part of that task. |
-| **revisit when** | Next change to the login page. Use `color:var(--text)` on the secondary button and check both themes. |
+| **status** | FIXED 2026-12-29: `color:var(--text)` on the button. |
 
 ## The test suite reads the owner's running image job (found 2026-12-25)
 
@@ -33,8 +32,8 @@ Seen by reading the code for docs/WINDOWS-PORT-DESIGN.md, not reproduced one by 
 | `codec_agent_plan._PATH_TOKEN` | A typed path stops at a bracket: `~/Documents/(old)/x` becomes a grant for `~/Documents/**`, which is wider than what was typed. The owner still approves the plan. |
 | `codec_chat.html` (attached files) | A document that holds the line `[END DOCUMENT]` ends its own block early. `static/auto.js` already escapes it. |
 | `skills/file_ops.py` | The two characters `\n` in a text become a line break, also inside a file name or a code example. |
-| `skills/file_write.py` | "append to file ..." replaces the file unless the text also says `mode: append`, on Windows too. |
-| `skills/file_write.py` | A path ends at its first space, also between quotes, and a path inside the content can be taken for the target. |
+| `skills/file_write.py` | FIXED 2026-12-29. "append to file ..." replaced the file unless the text also said `mode: append`, on Windows too. |
+| `skills/file_write.py`, `skills/file_ops.py` | FIXED 2026-12-29. A path ended at its first space, also between quotes, and a path inside the content could be taken for the target. A name with spaces and no extension still needs quotes. |
 | `codec_agents.py` (crew `file_write`) | `~/Documents/x` lands in a folder named `~` inside codec-workspace. |
 | `codec_cdp.run_cdp` | Uses `asyncio.get_event_loop()`, which fails in a worker thread with "no current event loop". |
 | `skills/volume.py` | "unmute" is caught by the check for "mute". |
@@ -794,8 +793,12 @@ Fixed on Windows (`codec_vibe_runner._serve`); the same check can be used on the
 a check for a second button of that name or for a greyed-out one. `docs/MOUSE-APP-BUTTONS-DESIGN.md` describes a module that
 could replace the compiled helper; `ax_control` itself is not changed there.
 
-## Mouse control clicks on a question (2026-12-29, mouse control buttons)
+## Mouse control clicks on a question (2026-12-29, mouse control buttons, FIXED the same day)
 
 "Where is the save button" is one of the skill's phrases, and `skills/mouse_control.py` ends in a left click for everything that is not
 a right click, a double click, a hover or a scroll. So the question is answered with a click on the button (after the owner's
 approval, which shows the sentence). Not changed there: the new button way skips such questions, the screenshot way still clicks.
+
+**FIXED 2026-12-29:** a sentence with "where is", "locate", "spot" or "find" and no click word moves the pointer to the place and does not
+click (`_ASKS_WHERE`, `_CLICK_WORD`). "Find and click the report" still clicks; a click word after an article ("where is the Open
+button") is part of the name.

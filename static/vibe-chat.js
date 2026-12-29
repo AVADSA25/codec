@@ -90,6 +90,22 @@
       body: JSON.stringify(req.body), signal: signal });
   }
 
+  // Chat is set to an online provider that is no registered cloud model (the owner's own key): the server refuses with
+  // the provider's address, the page asks, and a yes sends this one message again with that address. No dialog or a
+  // no: the refusal is what the page shows.
+  function askHost(req, r, signal) {
+    if (r.status !== 409 || !(root.CodecShell && root.CodecShell.ask)) return r;
+    return r.clone().json().catch(function () { return {}; }).then(function (j) {
+      var host = j && j.confirm_host;
+      if (typeof host !== 'string' || !host) return r;
+      return Promise.resolve(root.CodecShell.ask({ title: 'Send this message to ' + host + '?',
+        message: 'For this message, your text, the earlier messages of this chat and the project files in it leave this computer and go to ' +
+          host + ', with your key. CODEC does not count what it costs there.', confirm: 'Send' })).then(function (ok) {
+        return ok === true ? post({ url: req.url, body: Object.assign({}, req.body, { confirm_host: host }) }, signal) : r;
+      });
+    });
+  }
+
   // Sends one chat message; resolves to the fetch Response of whichever route took it. A 404 from the new route
   // (the switch was flipped, or an older server) sends this message to the old route and remembers it for the page.
   function send(o, signal) {
@@ -97,9 +113,10 @@
       o = Object.assign({}, o, { cloudId: root.VibeAgent.chatCloudId() });
     }
     return route().then(function (rt) {
-      return post(request(rt, o), signal).then(function (r) {
+      var req = request(rt, o);
+      return post(req, signal).then(function (r) {
         if (rt === 'own' && r.status === 404) { S.route = 'chat'; return post(request('chat', o), signal); }
-        return r;
+        return rt === 'own' ? askHost(req, r, signal) : r;
       });
     });
   }

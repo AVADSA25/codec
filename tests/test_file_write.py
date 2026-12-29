@@ -313,3 +313,50 @@ def test_skill_saves_into_an_allowed_folder(name):
         assert "saved" in out.lower() and os.path.exists(p), out
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+# ── What the request says: adding, and names with spaces (docs/known-issues.md, fixed 29 Dec 2026) ──
+
+@pytest.mark.parametrize("task, mode", [
+    ("append to file ~/Documents/log.md content: x", "append"),
+    ("append this to ~/Documents/log.md\n```\nx\n```", "append"),
+    ("add to ~/Documents/log.md content: x", "append"),
+    ("add this to ~/Documents/log.md content: x", "append"),
+    ("save to ~/Documents/log.md content: x", "write"),
+    ("save to ~/Documents/log.md content: append to this", "write"),        # a word of the text
+    ("save to ~/Documents/append.md content: x", "write"),                  # a word of the name
+    ("save to '~/Documents/how to append.md' content: x", "write"),
+    ("append to ~/Documents/log.md mode: overwrite content: x", "write"),   # said outright
+    ("path: ~/x.md\nmode: append\ncontent:\n---\nx\n---", "append"),
+])
+def test_append_words_add_to_the_file(task, mode):
+    assert _fw._extract_mode(task) == mode
+
+
+@not_on_windows("path_in finds the name there: tests/test_win_write_guards.py")
+@pytest.mark.parametrize("task, name", [
+    ("save to ~/Documents/My Notes/plan b.md content: x", "~/Documents/My Notes/plan b.md"),
+    ("save to '~/Documents/My Notes/plan' content: x", "~/Documents/My Notes/plan"),
+    ('write file "~/Documents/My Notes/plan.md"\n```\nsee /etc/hosts.txt\n```', "~/Documents/My Notes/plan.md"),
+    ("path: ~/Documents/My Notes/plan.md\ncontent: hi", "~/Documents/My Notes/plan.md"),
+    ("save this to ~/Documents/plan.md, then stop\n```\nx\n```", "~/Documents/plan.md"),
+    ("save to ~/Documents/plan.md content: see ~/Documents/other one.txt", "~/Documents/plan.md"),
+    ("save to ~/Documents/plan content: see v1.txt", "~/Documents/plan"),
+    ("save to ~/Documents/v1.2/plan.md content: x", "~/Documents/v1.2/plan.md"),
+])
+def test_a_name_with_spaces_is_read_whole(task, name):
+    assert _fw._extract_path(task) == os.path.expanduser(name)
+
+
+@not_on_windows("no /tmp there: tests/test_win_write_guards.py saves real files in a made-up Documents folder")
+def test_append_keeps_what_was_there():
+    import shutil
+    import tempfile
+    folder = tempfile.mkdtemp(prefix="codec test file write ", dir="/tmp")
+    p = os.path.join(folder, "my log.md")
+    try:
+        _fw.run(f"save to {p} content: one")
+        _fw.run(f"append to file {p} content: two")
+        assert Path(p).read_text() == "onetwo"
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)

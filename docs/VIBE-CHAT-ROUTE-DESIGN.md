@@ -68,8 +68,12 @@ depending on the agent's kill switch:
 - **Fail closed for an unregistered remote provider.** `local_only` leaves a base URL that is not a registered cloud entry
   unchanged (a LAN Mac, an AVA or custom provider). A LAN Mac is fine (private address, `.local`, `.lan`, a bare host name); a
   public host that is not a registered cloud entry is not on this Mac or this network, so the route answers 409 with a plain
-  sentence instead of sending project files there. The owner fixes it by switching chat to the local model, or registers
-  the provider as a cloud entry.
+  sentence instead of sending project files there. Since 29 Dec 2026 (owner: "fix everything" on the card "Vibe chat with an
+  online model") the 409 also carries `confirm_host`, the provider's host name. The page then asks (`Send this message to
+  <host>?`: it leaves this computer, goes with the owner's key, and CODEC does not count its cost), and only "Send" sends the
+  same message again with `confirm_host` set to that host. The yes covers one message and one host: a different host, `true`
+  or anything else is refused as before. The provider's key goes only to the configured address. There is no monthly cap here,
+  because CODEC knows no price for it; a registered cloud entry is the way to have one.
 - **cloud:** only with `model: "cloud"` and `confirm_cloud: true`. The entry is the one chat is on, else the first registered.
   `codec_cloud_models.block_message` is checked first (no price set, monthly cap reached, no key): 409 with its message. The
   hard monthly cap and the metering stay in `codec_llm` (not edited).

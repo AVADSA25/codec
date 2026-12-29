@@ -6,7 +6,7 @@
 <p align="center"><strong>The open-source AI workstation for macOS, powered by CODEC</strong></p>
 <p align="center"><em>Your voice. Your computer. Your rules.</em></p>
 <p align="center">
-  <a href="https://avadigital.ai">avadigital.ai</a> · <a href="https://opencodec.org">opencodec.org</a> · <a href="#quick-start">Get Started</a> · <a href="#support-the-project">Support</a> · <a href="#professional-setup">Enterprise</a>
+  <a href="https://avadigital.ai/codec">avadigital.ai/codec</a> · <a href="#quick-start">Get Started</a> · <a href="#support-the-project">Support</a> · <a href="#professional-setup">Enterprise</a>
 </p>
 
 <p align="center">

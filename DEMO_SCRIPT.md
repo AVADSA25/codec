@@ -87,7 +87,7 @@
 - Voice interrupt (now beat 20) — **confirmed working**.
 
 ## Pre-record checklist
-- Chrome tabs L→R: `opencodec.org` → GitHub → Gmail → WhatsApp Web → Cloudflare → CODEC Chat
+- Chrome tabs L→R: `avadigital.ai/codec` → GitHub → Gmail → WhatsApp Web → Cloudflare → CODEC Chat
 - An empty text field / Notes open for the **F5 live-typing** beat (3)
 - Safari: Time Magazine article open
 - Claude Desktop: CODEC connector active **and set to Always Allow** (Act 5) — otherwise beat 16 stalls on a per-call approval prompt

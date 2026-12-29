@@ -38,12 +38,14 @@ DEFAULT_TIMEOUT_S = 300.0      # same default as the general chat (config chat.l
 
 
 class ChatError(Exception):
-    """A refusal with an HTTP status and a sentence the page can show."""
+    """A refusal with an HTTP status and a sentence the page can show. confirm_host: the provider the page may ask
+    the owner about; the same message sent again with that host as `confirm_host` goes through."""
 
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, confirm_host: str = ""):
         super().__init__(message)
         self.status = status
         self.message = message
+        self.confirm_host = confirm_host
 
 
 # ── indirections the tests replace ─────────────────────────────────────────
@@ -216,12 +218,13 @@ def is_private_host(host: str) -> bool:
     return "." not in h
 
 
-def resolve_llm(kind: str, confirm_cloud, cfg: Optional[dict] = None, cloud_id=None) -> Llm:
+def resolve_llm(kind: str, confirm_cloud, cfg: Optional[dict] = None, cloud_id=None, confirm_host=None) -> Llm:
     """Local unless the owner confirmed the cloud model for this message.
 
     local: llm_base_url / llm_model through codec_cloud_models.local_only, so a chat switched to a registered cloud
     model still gets its local stand-in. A base URL that is neither a registered cloud entry nor on this Mac or this
-    network is refused (fail closed): project files do not go to a provider nobody confirmed.
+    network is refused (fail closed): project files do not go to a provider nobody confirmed. confirm_host is the
+    owner's yes for this message, and only for the host the dialog named.
     cloud: model "cloud" AND confirm_cloud exactly True, a registered entry, and its price / cap / key check."""
     c = cfg if cfg is not None else _cfg()
     if kind == "cloud":
@@ -250,11 +253,13 @@ def resolve_llm(kind: str, confirm_cloud, cfg: Optional[dict] = None, cloud_id=N
     except ValueError:
         host = ""
     if not is_private_host(host):
+        if host and confirm_host == host:
+            return Llm("cloud", base, model0, host, host, _api_key())
         if codec_portable.WINDOWS:      # CODEC runs no model of its own there
             raise ChatError(409, f"Vibe chat stays on this PC or your network, but chat is set to {host or 'an unknown host'}. "
-                                 "Set chat to Ollama on this PC, or choose a cloud model next to the mode switch if one is set up.")
+                                 "Set chat to Ollama on this PC, or choose a cloud model next to the mode switch if one is set up.", host)
         raise ChatError(409, f"Vibe chat stays on this Mac or your network, but chat is set to {host or 'an unknown host'}. "
-                             "Switch chat to the local model, or choose the cloud model next to the mode switch.")
+                             "Switch chat to the local model, or choose the cloud model next to the mode switch.", host)
     if not model:
         try:
             import codec_models
@@ -311,7 +316,7 @@ def prepare(body: dict, cfg: Optional[dict] = None) -> Prepared:
     kind = body.get("model", "local")
     if not isinstance(kind, str):
         raise ChatError(400, "The model must be local or cloud")
-    llm = resolve_llm(kind, body.get("confirm_cloud"), c, body.get("cloud_id"))
+    llm = resolve_llm(kind, body.get("confirm_cloud"), c, body.get("cloud_id"), body.get("confirm_host"))
     system = build_system_prompt(project, wd)
     messages = [{"role": "system", "content": system}] + turns
     counts = {"route": "own", "messages": len(turns), "files": count_files(turns[-1]["content"]),
