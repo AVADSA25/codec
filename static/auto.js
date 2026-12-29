@@ -156,6 +156,9 @@
     if (r.status === 401) { window.location.href = '/auth?redirect=' + encodeURIComponent('/auto'); throw new Error('Signed out'); }
     return r;
   }
+  // The local model leaves memory after a quiet spell: load it again while he types or walks to the call button.
+  fetch('/api/chat/warm', { method: 'POST', headers: csrf({}) }).catch(function () {});
+
   function post(url, body) {
     return fetch(url, { method: 'POST', headers: csrf({ 'Content-Type': 'application/json' }), body: JSON.stringify(body || {}) })
       .then(authCheck).then(function (r) {

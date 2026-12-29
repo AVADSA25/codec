@@ -551,6 +551,7 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
     }
 
     /* ── UI helpers ── */
+    var busySince = 0;      /* when the server started on the turn it is still working on, 0 when it listens */
     function setState(s) {
         var body = document.getElementById('body');
         Array.prototype.slice.call(body.classList).forEach(function(c){ if (c.indexOf('state-') === 0) body.classList.remove(c); });
@@ -566,7 +567,7 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
         else if (s === 'speaking')   el.textContent = 'Speaking…';
         else if (s === 'analyzing_screen') el.textContent = 'Analyzing your screen…';
         else if (s === 'processing') {
-            processingStart = Date.now();
+            processingStart = busySince || Date.now();
             el.textContent = 'Transcribing…';
             processingTmr = setInterval(function() {
                 var sec = Math.floor((Date.now() - processingStart) / 1000);
@@ -659,7 +660,8 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
             if (!levelRaf && outAnalyser) levelRaf = requestAnimationFrame(levelLoop);
         } else {
             setLevel(0);
-            if (isInCall) setState('listening');
+            /* A spoken "one moment" ends while the answer is still being made: that is not listening. */
+            if (isInCall) setState(busySince ? 'processing' : 'listening');
         }
     }
 
@@ -709,6 +711,7 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
         ws.onopen = function() {
             wsRetryCount = 0;
             wsRetryDelay = 1000;
+            busySince = 0;
             setState('listening');
             setTyping(true);
             startMic();
@@ -751,6 +754,7 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
                     } else if (msg.type === 'mode') {
                         updateModePills(msg.mode);
                     } else if (msg.type === 'status') {
+                        busySince = msg.status === 'listening' ? 0 : (busySince || Date.now());
                         if (msg.status === 'processing') setState('processing');
                         else if (msg.status === 'analyzing_screen') setState('analyzing_screen');
                         else if (msg.status === 'tool_running') {

@@ -264,8 +264,33 @@ def _warm_voice_llm(model: str, base_url: str, image_busy: bool,
     Create-image job runs (a 35B load next to it overflows memory)."""
     import codec_models
     codec_models.note_swap(model, base_url, caller="voice", correlation_id=correlation_id)
-    if not image_busy:
+    # A page's own warm-up may be loading the model right now: a second request would only queue behind it.
+    if image_busy or not codec_models._WARM_LOCK.acquire(blocking=False):
+        return
+    try:
         codec_models.probe(model, 300.0, base_url)
+    finally:
+        codec_models._WARM_LOCK.release()
+
+
+# ── A late answer (docs/VOICE-CALL-ANSWERS-DESIGN.md) ────────────────────
+LATE_NOTICE_S = 7.0       # no first word after this long: say that CODEC is on it
+LATE_REASON_S = 30.0      # still nothing: say why, when it is known
+LATE_GIVE_UP_S = 90.0     # still nothing: say so and end the turn, so the call listens again
+LATE_NOTICE = "One moment, I'm on it."
+LATE_REASON = "This is slower than usual. Still working on it."
+LATE_REASON_MEMORY = "I'm slow right now: this computer is short of memory. Closing an app or two helps."
+LATE_GIVE_UP = "I can't get an answer out right now, the model is not keeping up. Please ask me again in a minute."
+
+
+def _memory_short() -> bool:
+    """macOS itself reports memory pressure (kern.memorystatus_vm_pressure_level: 1 normal, 2 warning, 4 critical)."""
+    try:
+        import codec_heartbeat
+        out = codec_heartbeat._mem_cmd([codec_heartbeat._SYSCTL, "-n", "kern.memorystatus_vm_pressure_level"])
+        return int(out or 1) > 1
+    except Exception:
+        return False
 
 
 # ── Vision config ────────────────────────────────────────────────────────
@@ -410,6 +435,12 @@ def _build_system_prompt() -> str:
     except Exception:
         log.debug("voice: facts injection into system prompt skipped", exc_info=True)
 
+    # A long spoken question about a project comes to the model, which would deny having access.
+    from codec_config import load_config
+    _projects = ("" if not (load_config().get("projects") or {}).get("roots") else
+                 f"\nYou CAN read {_user_ref}'s project folders and notes, through the projects skill, not by yourself. "
+                 'Asked about a project, say so and give the words that open it: "tell me about project" and its name.')
+
     return f"""You are {_aname} — CODEC Voice, a JARVIS-class local AI running on {codec_words.here("a Mac Studio M1 Ultra")}.{_boot}
 {f'The user is {_uname}. ' if _uname else ''}Fully local. No cloud. No external logs.
 
@@ -440,7 +471,7 @@ You have {len([f for f in os.listdir(SKILLS_DIR) if f.endswith('.py')])} built-i
 Skills execute mid-call and return a result string.
 Report results conversationally — 1-2 sentences max.
 NEVER say you completed an action unless the skill result explicitly confirms it.
-NEVER delegate to any other agent.
+NEVER delegate to any other agent.{_projects}
 
 ━━ ANTI-HALLUCINATION ━━
 - Skill returns "Done. [X] added" → confirm done
@@ -1161,6 +1192,80 @@ class VoicePipeline:
         elif await self._safe_send_bytes(audio):
             self.last_tts_end = self._tts_playback_end_time(audio)
 
+    async def _greet(self, greeting: str) -> None:
+        """The first words of a call, at once: the sound kept from an earlier call when there is one; else the clone when its
+        model is in memory, else Kokoro (waiting for a cold clone cost 8 s of silence on 29 Dec 2026). Then the clone is made
+        ready for the first answer. Without voice 02 the greeting is what it always was."""
+        live = self._live_speech()
+        if live is None:
+            await self._speak_outside_a_turn(greeting, greeting=True)
+            return
+        settings = live.settings
+        pcm = codec_tts.stored_greeting(settings, greeting)
+        loaded = await asyncio.to_thread(codec_tts.model_loaded, KOKORO_URL, settings["model"])
+        if pcm:
+            second = settings["rate"] * 2
+            for i in range(0, len(pcm), second):
+                if self.interrupted.is_set():
+                    break
+                part = pcm[i:i + second]
+                if not await self._safe_send_bytes(codec_voice_speech.pcm_frame(part, settings["rate"])):
+                    return
+                self._extend_tts_end(len(part) / second)
+        elif loaded:
+            live.say_nowait(greeting)
+            await live.drain()
+        else:
+            audio = await self.synthesize(greeting)
+            if audio and await self._safe_send_bytes(audio):
+                self._note_file_sent(audio)
+        if not pcm:
+            await codec_tts.store_greeting(self._http, KOKORO_URL, greeting, settings)
+        elif not loaded:
+            await asyncio.to_thread(codec_tts.warm_up, KOKORO_URL, None, "live")
+
+    async def _until_first_word(self, tokens):
+        """Pass the model's `tokens` on. While the first one is late, say so on the page and aloud; after LATE_GIVE_UP_S end the
+        turn with a plain sentence. An interrupt ends the wait at once: before this, nothing was heard until the first word."""
+        it = tokens.__aiter__()
+        first = asyncio.ensure_future(it.__anext__())
+        t0 = time.monotonic()
+        said = 0
+        try:
+            while not first.done():
+                await asyncio.wait({first}, timeout=0.2)
+                if first.done():
+                    break
+                waited = time.monotonic() - t0
+                if self.interrupted.is_set() or not self._ws_alive:
+                    return
+                if waited >= LATE_GIVE_UP_S:
+                    log.warning(f"voice: no first word after {waited:.0f} s, turn given up")
+                    yield LATE_GIVE_UP
+                    return
+                if waited >= (LATE_NOTICE_S, LATE_REASON_S, float("inf"))[said]:
+                    line = LATE_NOTICE
+                    if said:
+                        line = LATE_REASON_MEMORY if await asyncio.to_thread(_memory_short) else LATE_REASON
+                    said += 1
+                    log.info(f"voice: no first word after {waited:.0f} s, notice {said}")
+                    await self._safe_send_json({"type": "transcript", "role": "system", "text": line})
+                    await self._speak_outside_a_turn(line)
+            try:
+                token = first.result()
+            except StopAsyncIteration:
+                return
+            yield token
+            async for token in it:
+                yield token
+        finally:
+            if not first.done():
+                first.cancel()
+                await asyncio.wait({first})
+            aclose = getattr(it, "aclose", None)
+            if aclose is not None:
+                await aclose()
+
     async def _speech_interrupted(self, *, page_asked: bool) -> None:
         """The owner interrupted: stop the speaking worker, which tells the page to drop the audio already on its way. When the
         page itself asked, it always gets an answer (it ignores audio until then), also without voice 02."""
@@ -1660,12 +1765,13 @@ class VoicePipeline:
                                 # Buffer too short — discard and notify
                                 self.audio_buffer = bytearray()
                                 self.is_speaking = False
-                                await self.ws.send_json({"type": "status", "status": "listening"})
+                                await self.ws.send_json({"type": "status", "status": self._status_now()})
                                 log.debug("Your-turn: buffer too short, discarded")
                             else:
                                 # Nothing said (an empty hold or tap): the page shows
-                                # "processing" until told otherwise.
-                                await self.ws.send_json({"type": "status", "status": "listening"})
+                                # "processing" until told otherwise. While an answer is
+                                # still being made, that is what it must go on showing.
+                                await self.ws.send_json({"type": "status", "status": self._status_now()})
                                 log.info("Your-turn: no audio buffered")
                         elif ctrl_type == "nudge":
                             # User tapped "still there?" — send reassurance
@@ -1760,6 +1866,9 @@ class VoicePipeline:
             await self.utterance_queue.put(None)
 
     # ── Pipeline processor task ───────────────────────────────────────────
+
+    def _status_now(self) -> str:
+        return "processing" if self.processing else "listening"
 
     async def _pipeline(self):
         """
@@ -1952,7 +2061,7 @@ class VoicePipeline:
                 full_text    = ""
                 interrupted_mid = False
 
-                async for token in self.generate_response(user_text):
+                async for token in self._until_first_word(self.generate_response(user_text)):
                     if self.interrupted.is_set():
                         interrupted_mid = True
                         break
@@ -1965,6 +2074,9 @@ class VoicePipeline:
                         if not ok:
                             interrupted_mid = True
                             break
+
+                if not full_text and self.interrupted.is_set():
+                    interrupted_mid = True      # he spoke before the first word
 
                 # Flush remainder (only if not interrupted)
                 if not interrupted_mid and sentence_buf.strip():
@@ -2042,16 +2154,6 @@ class VoicePipeline:
         if not self._llm_cloud:
             asyncio.create_task(_warm_voice_model())
 
-        # Voice 02: make sure the TTS server holds the clone model before the greeting (it may have restarted since the
-        # dashboard warmed it). Only when the live voice is on and the model is not already loaded.
-        async def _warm_voice_tts():
-            try:
-                live = codec_tts.live_settings(codec_tts.load_config()) if self.client_pcm else None
-                if live and not await asyncio.to_thread(codec_tts.model_loaded, KOKORO_URL, live["model"]):
-                    await asyncio.to_thread(codec_tts.warm_up, KOKORO_URL, None, "live")
-            except Exception:
-                log.debug("voice: voice 02 pre-warm failed", exc_info=True)
-        self._tts_warm_task = asyncio.create_task(_warm_voice_tts())
         try:
             _voice_log_event("voice_session_start", "codec-voice",
                              f"Voice session {'resumed' if is_resumed else 'started'}",
@@ -2085,10 +2187,6 @@ class VoicePipeline:
         if is_resumed:
             # Reconnected — short acknowledgement, no full greeting
             greeting = "Reconnected. I'm still here. Go ahead."
-            self._chat_skip.add(len(self.messages))
-            self.messages.append({"role": "assistant", "content": greeting})
-            await self.ws.send_json({"type": "transcript", "role": "assistant", "text": greeting})
-            await self._speak_outside_a_turn(greeting, greeting=True)
         else:
             # Fresh session — full greeting
             _user_name = ""
@@ -2103,10 +2201,12 @@ class VoicePipeline:
                 greeting = f"Greetings {_user_name}. CODEC is online. {_where} What do you need?"
             else:
                 greeting = f"Greetings. CODEC is online. {_where} What do you need?"
-            self._chat_skip.add(len(self.messages))
-            self.messages.append({"role": "assistant", "content": greeting})
-            await self.ws.send_json({"type": "transcript", "role": "assistant", "text": greeting})
-            await self._speak_outside_a_turn(greeting, greeting=True)
+        self._chat_skip.add(len(self.messages))
+        self.messages.append({"role": "assistant", "content": greeting})
+        await self.ws.send_json({"type": "transcript", "role": "assistant", "text": greeting})
+        # In the background, so the call listens from its first second.
+        self._greet_task = asyncio.create_task(self._greet(greeting))
+        self._greet_task.add_done_callback(self._log_task_exception)
 
         # Run both tasks concurrently — receiver feeds queue, pipeline processes
         receiver = asyncio.create_task(self._audio_receiver())
@@ -2130,9 +2230,8 @@ class VoicePipeline:
             _wt = getattr(self, "_warmup_task", None)
             if _wt is not None and not _wt.done():
                 _wt.cancel()
-            _tw = getattr(self, "_tts_warm_task", None)
-            if _tw is not None and not _tw.done():
-                _tw.cancel()
+            if not self._greet_task.done():
+                self._greet_task.cancel()
             if self._speech is not None:
                 await self._speech.close()
             self.save_to_memory()
