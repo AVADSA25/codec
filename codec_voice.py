@@ -417,6 +417,11 @@ def _build_system_prompt() -> str:
     _aname = ASSISTANT_NAME or "CODEC"
     _uname = USER_NAME
     _user_ref = _uname if _uname else "the user"
+    # A long spoken question about a project comes to the model, which would deny having access.
+    from codec_config import load_config
+    _projects = ("" if not (load_config().get("projects") or {}).get("roots") else
+                 f"\nYou CAN read {_user_ref}'s project folders and notes, through the projects skill, not by yourself. "
+                 'Asked about a project, say so and give the words that open it: "tell me about project" and its name.')
 
     # Memory upgrade: boot identity + active temporal facts, from the runtime function Deep Chat
     # reads them from (P-026); owner, derived and system facts only (P-037).
@@ -434,12 +439,6 @@ def _build_system_prompt() -> str:
             ) + "\n[/FACTS]"
     except Exception:
         log.debug("voice: facts injection into system prompt skipped", exc_info=True)
-
-    # A long spoken question about a project comes to the model, which would deny having access.
-    from codec_config import load_config
-    _projects = ("" if not (load_config().get("projects") or {}).get("roots") else
-                 f"\nYou CAN read {_user_ref}'s project folders and notes, through the projects skill, not by yourself. "
-                 'Asked about a project, say so and give the words that open it: "tell me about project" and its name.')
 
     return f"""You are {_aname} — CODEC Voice, a JARVIS-class local AI running on {codec_words.here("a Mac Studio M1 Ultra")}.{_boot}
 {f'The user is {_uname}. ' if _uname else ''}Fully local. No cloud. No external logs.
