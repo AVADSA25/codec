@@ -34,13 +34,14 @@ def test_lock_has_every_declared_runtime_package():
     pins = _pins()
     for name in ("mlx-whisper", "google-api-python-client", "google-auth",
                  "google-auth-oauthlib", "zeroconf", "pyobjc-framework-avfoundation",
+                 "pyobjc-framework-applicationservices",
                  "pyobjc-framework-quartz", "pyobjc-framework-cocoa", "pyperclip", "numba",
                  "misaki", "spacy", "en-core-web-sm", "webrtcvad-wheels"):
         assert name in pins, f"{name} is missing from the buyer lock"
     # requirements.txt names them too, so the next lock refresh keeps them.
     reqs = REQS.read_text().lower()
     for name in ("mlx-whisper", "google-api-python-client", "zeroconf",
-                 "pyobjc-framework-avfoundation", "pyperclip"):
+                 "pyobjc-framework-applicationservices", "pyobjc-framework-avfoundation", "pyperclip"):
         assert re.search(rf"^{re.escape(name)}\b", reqs, re.M), f"{name} not declared in requirements.txt"
 
 

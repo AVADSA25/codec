@@ -2864,6 +2864,7 @@ pyobjc-framework-applicationservices==12.2.2 \
     --hash=sha256:fc861e14f78e7370e982202b21db8bcb562dc14cd4098e557a17961d3411de45
     # via
     #   -c packaging/macos/requirements-lock.txt
+    #   -r requirements.txt
     #   pynput
 pyobjc-framework-avfoundation==12.2.2 \
     --hash=sha256:21a3c326455e5dce805e7440a3b7808c1e833e6d961279de88ab39cba70b821f \
