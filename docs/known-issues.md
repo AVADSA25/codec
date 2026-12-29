@@ -787,3 +787,9 @@ older version writes `README.md` and then removes `readme.md`, which is the file
 
 A folder's `index.html` that is a link leading out of the project is served by Show on the Mac (this computer only).
 Fixed on Windows (`codec_vibe_runner._serve`); the same check can be used on the Mac in its own change.
+
+## ax_control presses the first button that fits and cuts names at a space (2026-12-29, mouse control design)
+
+`ax_bridge/main.swift` splits its search text at spaces, so `name:save as` looks for "save". It presses the first match, without
+a check for a second button of that name or for a greyed-out one. `docs/MOUSE-APP-BUTTONS-DESIGN.md` describes a module that
+could replace the compiled helper; `ax_control` itself is not changed there.
