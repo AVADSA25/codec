@@ -1,6 +1,6 @@
 # Third-party notices
 
-Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `f8514c41ae913dfe`), so it lists exactly those and no others.
+Sovereign AI Workstation (CODEC) contains and uses the open-source software listed here. Each project keeps its own copyright and licence. The full licence texts are in the last section. This file is made by `tools/gen_third_party_notices.py` from the packages the app installs (`packaging/macos/requirements-lock.txt`, lock sha256 `c5623fcfde25bf4c`), so it lists exactly those and no others.
 
 ## Libraries under the LGPL
 
@@ -70,7 +70,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | google-api-python-client | 2.204.1 | Apache-2.0 | T029 | https://github.com/googleapis/google-api-python-client/ |
 | google-auth | 2.63.7 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth |
 | google-auth-httplib2 | 0.4.4 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-httplib2 |
-| google-auth-oauthlib | 1.5.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-oauthlib |
+| google-auth-oauthlib | 1.6.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/google-auth-oauthlib |
 | googleapis-common-protos | 1.76.0 | Apache-2.0 | T029 | https://github.com/googleapis/google-cloud-python/tree/main/packages/googleapis-common-protos |
 | griffelib | 2.4.1 | ISC | T038 | https://github.com/mkdocstrings/griffe |
 | h11 | 0.16.0 | MIT | T039 | https://github.com/python-hyper/h11 |
@@ -105,7 +105,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | mlx | 0.32.4 | MIT | T064 | https://github.com/ml-explore/mlx |
 | mlx-audio | 0.6.2 | MIT | T065 | https://github.com/Blaizzy/mlx-audio |
 | mlx-metal | 0.32.4 | MIT | T066, T064 | https://github.com/ml-explore/mlx |
-| mlx-vlm | 0.8.4 | MIT | T067 | https://github.com/Neywa-Labs/mlx-vlm |
+| mlx-vlm | 0.8.6 | MIT | T067 | https://github.com/Neywa-Labs/mlx-vlm |
 | mlx-whisper | 0.4.3 | MIT | T064* | https://github.com/ml-explore/mlx-examples |
 | more-itertools | 11.2.1 | MIT | T068 | https://github.com/more-itertools/more-itertools |
 | multidict | 7.2.1 | Apache-2.0 | T004 | https://github.com/aio-libs/multidict |
@@ -184,7 +184,7 @@ The LGPL-3.0 text of pynput refers to the GNU GPL-3.0 for its terms; that text i
 | typer | 0.27.3 | MIT | T153, T022 | https://github.com/fastapi/typer |
 | typing_extensions | 4.16.0 | PSF-2.0 | T003 | https://github.com/python/typing_extensions |
 | typing-inspection | 0.4.4 | MIT | T154 | https://github.com/pydantic/typing-inspection |
-| tzdata | 2026.5 | Apache-2.0 | T155, T029 | https://github.com/python/tzdata |
+| tzdata | 2026.6 | Apache-2.0 | T155, T029 | https://github.com/python/tzdata |
 | uncalled-for | 0.6.4 | MIT | T156 | https://github.com/chrisguidry/uncalled-for |
 | uritemplate | 4.2.0 | BSD 3-Clause OR Apache-2.0 | T157 | https://github.com/python-hyper/uritemplate |
 | urllib3 | 2.8.1 | MIT | T158 | https://github.com/urllib3/urllib3/blob/main/CHANGES.rst |

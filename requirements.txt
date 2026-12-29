@@ -93,7 +93,7 @@ pyperclip>=1.11.0; sys_platform == "darwin"
 # first asked for a calendar or a doc.
 google-api-python-client>=2.204.1
 google-auth>=2.63.7
-google-auth-oauthlib>=1.5.0
+google-auth-oauthlib>=1.6.0
 
 # macOS-only helpers imported at runtime: request_mic.py (microphone permission),
 # codec_observer.py and codec_overlays.py (AppKit, Quartz), setup_hue.py (mDNS
