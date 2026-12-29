@@ -80,6 +80,24 @@ def test_a_closed_browser_window_says_so_and_nothing_is_asked(on_windows, monkey
     assert asked == []
 
 
+@pytest.mark.parametrize("error, closed", [("ConnectError", True), ("ReadError", True), ("RemoteProtocolError", True),
+                                           ("ReadTimeout", False)])
+def test_a_browser_window_that_is_closing_counts_as_closed_and_a_slow_one_does_not(on_windows, monkeypatch, error, closed):
+    """It stops answering a moment before its files are gone, and nobody should read a raw connection error then."""
+    import httpx
+
+    import codec_cdp
+    import codec_win
+    kind = getattr(httpx, error)
+
+    def get(*a, **k):
+        raise kind("no answer")
+    monkeypatch.setattr(codec_win, "own_browser_address", lambda: "http://127.0.0.1:50123")
+    monkeypatch.setattr(httpx, "get", get)
+    with pytest.raises(ConnectionError if closed else kind, match="is not open" if closed else "no answer"):
+        codec_cdp.pages()
+
+
 def test_only_the_port_the_browser_wrote_is_used(tmp_path, monkeypatch):
     import codec_win
     monkeypatch.setattr(codec_win, "program", lambda name: "C:\\Edge\\msedge.exe" if name == "msedge.exe" else "")
