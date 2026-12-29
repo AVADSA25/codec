@@ -793,3 +793,9 @@ Fixed on Windows (`codec_vibe_runner._serve`); the same check can be used on the
 `ax_bridge/main.swift` splits its search text at spaces, so `name:save as` looks for "save". It presses the first match, without
 a check for a second button of that name or for a greyed-out one. `docs/MOUSE-APP-BUTTONS-DESIGN.md` describes a module that
 could replace the compiled helper; `ax_control` itself is not changed there.
+
+## Mouse control clicks on a question (2026-12-29, mouse control buttons)
+
+"Where is the save button" is one of the skill's phrases, and `skills/mouse_control.py` ends in a left click for everything that is not
+a right click, a double click, a hover or a scroll. So the question is answered with a click on the button (after the owner's
+approval, which shows the sentence). Not changed there: the new button way skips such questions, the screenshot way still clicks.

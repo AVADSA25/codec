@@ -3,7 +3,9 @@
 Say "click the submit button", "move mouse to the search bar", "scroll down",
 "double click the file" — CODEC sees your screen and acts.
 
-Architecture: screenshot -> Qwen Vision -> coordinates -> pyautogui -> confirm
+A click on something with a name goes to the app's own button first (codec_ax_press,
+docs/MOUSE-APP-BUTTONS-DESIGN.md): no picture, no pointer. Everything else goes
+screenshot -> UI-TARS -> coordinates -> one last look -> pyautogui -> confirm
 """
 
 SKILL_NAME = "mouse_control"
@@ -39,6 +41,7 @@ import subprocess
 import base64
 import os
 import re
+import threading
 import time
 import logging
 import ctypes
@@ -232,6 +235,7 @@ def _click_and_verify(x, y, target, kind="left"):
 # (docs/UI-TARS-SERVER-DESIGN.md). The main model server on :8083 holds one model
 # and answers 409 to UI-TARS. VISION_URL is only the fallback when codec_ui_tars
 # cannot be imported.
+import codec_ax_press  # the app's own buttons, and who is at the mouse
 import codec_models  # model ids by role (P-057)
 try:
     from codec_config import cfg
@@ -272,7 +276,10 @@ def _take_screenshot(timeout_s=10, attempts=2):
     2026-07 hardening: under load screencapture intermittently exceeds the
     old 5s cap (stress test: 2 of 6 vision-locate runs failed on screenshot
     timeout while the model itself was stable). One retry + a 10s cap turn
-    a hard "Could not take screenshot" into a rare slow path."""
+    a hard "Could not take screenshot" into a rare slow path.
+
+    Without `-C` (the pointer): _why_not compares two of these pictures, and a
+    mouse that moved is not a screen that changed."""
     try:
         os.makedirs(os.path.dirname(_SCREENSHOT_PATH), exist_ok=True)
     except Exception as e:
@@ -281,7 +288,7 @@ def _take_screenshot(timeout_s=10, attempts=2):
     for attempt in range(attempts):
         try:
             subprocess.run(
-                ["screencapture", "-x", "-C", _SCREENSHOT_PATH],
+                ["screencapture", "-x", _SCREENSHOT_PATH],
                 capture_output=True, timeout=timeout_s
             )
             if os.path.exists(_SCREENSHOT_PATH) and os.path.getsize(_SCREENSHOT_PATH) > 1000:
@@ -504,13 +511,14 @@ def _refine_coordinate(full_res_b64, description, cx, cy, url=None):
     return None
 
 
-def _find_element(description, retries=2, url=None):
+def _find_element(description, retries=2, url=None, image_b64=None):
     """Screenshot screen, ask vision to locate element, return (x, y) or (None, error).
+    image_b64: the picture to look in, when the caller has taken it already.
 
     Retries with a refined prompt if the first attempt returns edge coordinates
     (likely wrong) or fails.
     """
-    image_b64 = _take_screenshot()
+    image_b64 = image_b64 or _take_screenshot()
     if not image_b64:
         return None, "Could not take screenshot."
 
@@ -762,22 +770,68 @@ def _extract_target(task_lower):
     return best_target
 
 
+# What was said after "click", up to the end of the sentence.
+_CLICKED = re.compile(r"\b(?:click|press|tap|select)(?: on)?(?: the)? ([^.,;!?]+?)"
+                      r"(?: (?:for me|please|thanks))*(?:[.,;!?]|$)")
+
+
+def _watch_esc(pressed, done):
+    """The key state only says "down now", so it is asked every 30 ms until the run is over."""
+    while not done.wait(0.03):
+        if codec_ax_press.esc_down():
+            pressed.set()
+            return
+
+
+def _why_not(x, y, target, picture, front, esc):
+    """The last look before a click on a place found in `picture`, which may be seconds old:
+    one line when the click must not come, else None."""
+    give_up = time.monotonic() + 5
+    while codec_ax_press.mouse_idle() < 0.5 and not esc.is_set():
+        if time.monotonic() > give_up:
+            return f"You are using the mouse, so I did not click '{target}'."
+        time.sleep(0.1)
+    # shortcut: a button over a playing video always counts as changed; compare two fresh
+    # pictures when somebody needs to click one.
+    before, now = (_crop_region(p, x, y, 140, 90)[0] if p else None for p in (picture, _take_screenshot()))
+    if esc.is_set():
+        return f"You pressed Escape, so I did not click '{target}'."
+    if codec_ax_press.front_app() != front:
+        return f"Another window came to the front, so I did not click '{target}'."
+    if before and now and _region_changed(base64.b64decode(before), base64.b64decode(now)):
+        return f"The screen changed around '{target}' while I was looking for it, so I did not click."
+    return None
+
+
 # ── Main ─────────────────────────────────────────────────────────────────────
+
+_NO_PYAUTOGUI = "pyautogui not installed. Run: pip3 install pyautogui"
+
 
 def run(task, app="", ctx=""):
     """Main entry point for mouse control skill."""
+    esc, done = threading.Event(), threading.Event()
+    threading.Thread(target=_watch_esc, args=(esc, done), daemon=True).start()
+    try:
+        return _run(task.lower().strip(), esc)
+    finally:
+        done.set()
+
+
+def _run(task_lower, esc):
     try:
         import pyautogui
     except ImportError:
-        return "pyautogui not installed. Run: pip3 install pyautogui"
-
-    # Safety
-    pyautogui.FAILSAFE = True
-    pyautogui.PAUSE = 0.1
-
-    task_lower = task.lower().strip()
+        pyautogui = None  # the Mac app may not ship it (GPL); the app's own buttons work without it
+    else:
+        # Safety
+        pyautogui.FAILSAFE = True
+        pyautogui.PAUSE = 0.1
 
     # ── Scroll commands (no vision needed) ──
+    if pyautogui is None and re.search(r"scroll (?:down|up|left|right)", task_lower):
+        return _NO_PYAUTOGUI
+
     if "scroll down" in task_lower:
         amount = 5
         nums = re.findall(r'(\d+)', task_lower)
@@ -817,6 +871,8 @@ def run(task, app="", ctx=""):
     coord_match = re.search(r'(?:move|go|cursor|mouse|click)\s+(?:to\s+|at\s+)?(\d{2,4})\s*[,\s]\s*(\d{2,4})', task_lower)
     if coord_match and not any(w in task_lower for w in ["the ", "button", "icon", "menu", "bar", "link"]):
         x, y = int(coord_match.group(1)), int(coord_match.group(2))
+        if pyautogui is None:
+            return _NO_PYAUTOGUI
         if _validate_coordinates(x, y):
             if "click" in task_lower:
                 pyautogui.click(x, y)
@@ -831,11 +887,31 @@ def run(task, app="", ctx=""):
     if not target or len(target) < 2:
         return "What should I click? Describe what you see on screen — a button, link, icon, or text."
 
+    if any(w in task_lower for w in ["right click", "right-click"]):
+        kind = "right"
+    elif any(w in task_lower for w in ["double click", "double-click"]):
+        kind = "double"
+    elif any(w in task_lower for w in ["hover", "move mouse", "move cursor", "point to", "point at"]):
+        kind = "move"
+    else:
+        kind = "left"
+
+    # ── The app's own button, by name ──
+    clicked = _CLICKED.search(task_lower) if kind in ("left", "right") else None
+    if clicked:
+        # His own words first: _extract_target leaves out words such as "now" ("Buy Now").
+        answer = codec_ax_press.press([clicked.group(1), target], kind)
+        if answer:
+            return answer
+    if pyautogui is None:
+        return codec_ax_press.not_found(target) if clicked else _NO_PYAUTOGUI
+
     # ── Find element via vision ──
     url, refusal = _vision_url()
     if refusal:
         return refusal
-    coords, error = _find_element(target, url=url)
+    front, picture = codec_ax_press.front_app(), _take_screenshot()
+    coords, error = _find_element(target, url=url, image_b64=picture)
     if error:
         return error
 
@@ -843,13 +919,7 @@ def run(task, app="", ctx=""):
 
     # ── Execute action with honest post-condition verification ──
     try:
-        if any(w in task_lower for w in ["right click", "right-click"]):
-            action_msg = _click_and_verify(x, y, target, kind="right")
-
-        elif any(w in task_lower for w in ["double click", "double-click"]):
-            action_msg = _click_and_verify(x, y, target, kind="double")
-
-        elif any(w in task_lower for w in ["hover", "move mouse", "move cursor", "point to", "point at"]):
+        if kind == "move":
             pyautogui.moveTo(x, y, duration=0.3)
             reached, pos = _on_target(x, y)
             if reached:
@@ -860,7 +930,7 @@ def run(task, app="", ctx=""):
                               f"confirm the cursor got there{where}.")
 
         else:
-            action_msg = _click_and_verify(x, y, target, kind="left")
+            action_msg = _why_not(x, y, target, picture, front, esc) or _click_and_verify(x, y, target, kind=kind)
 
         log.info(f"Mouse action completed: {action_msg}")
         return action_msg

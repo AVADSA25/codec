@@ -38,6 +38,7 @@ IMPORT_TO_DIST = {
     "AppKit": "pyobjc-framework-cocoa",
     "Foundation": "pyobjc-framework-cocoa",
     "Quartz": "pyobjc-framework-quartz",
+    "ApplicationServices": "pyobjc-framework-applicationservices",
     "AVFoundation": "pyobjc-framework-avfoundation",
     "CoreMedia": "pyobjc-framework-coremedia",
     "google": "google-auth",

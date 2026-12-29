@@ -1,6 +1,7 @@
 # Mouse control: use the app's own buttons first
 
-Status: design, waiting for the owner's word. Date: 29 Dec 2026.
+Status: built on the owner's word, 29 Dec 2026. The check by hand is still open, see
+"Check by hand". The parts that came out differently are listed under "As built".
 
 The idea comes from reading how Freefall (github.com/walidboulanouar/freefall, MIT) does it.
 Ideas only: no code is copied and nothing is installed.
@@ -105,6 +106,44 @@ finding the target; the checks before a click stay.
 Set the switch to `false`, or revert the one pull request. No data, no port, no service, no
 new package. `open-codec`, `codec-dashboard`, `codec-mcp-http` and `codec-agent-runner` load
 the skill, so they need a restart on the owner's word.
+
+## As built
+
+Where the code differs from the plan above. Each one makes CODEC press less, not more.
+
+- **Longer names.** After the exact name, a longer name fits only when it starts with the words
+  ("send" for "Send message"). The plan said "every word, anywhere", and then "save" fits
+  "Don't Save". Words such as "as", "all" or "forever" in the rest of the name make it another
+  button: "save" is not "Save As", and "reply" is not "Reply to All". And when something else in
+  the window has exactly the name, such as a text field "Search", the button "Search settings"
+  is not pressed.
+- **His own words first.** `_extract_target` leaves out words such as "now", so "click buy now"
+  became "buy". `press()` gets the words after "click" and the cleaned-up target, in that order.
+- **Menus only when he says "menu"** ("click print in the file menu"). A closed menu is not on
+  the screen, so a match there is not what he sees. The Apple menu is never searched: it
+  restarts and shuts down the Mac.
+- **Browsers and apps built on them.** Chrome lists a page only for a screen reader. When the
+  page is not in the list, a second button of that name may be in it, so nothing is pressed and
+  the screenshot way runs.
+- **An open sheet** is searched instead of the window behind it.
+- **CODEC's own window** does not count as the app in front: the request is typed there, and
+  CODEC must never press the button on its own approval card.
+- **Another program's dialog, or an open menu, on top:** nothing is pressed.
+- **A question** ("where is the save button") does not press through the list. The screenshot
+  way still clicks on it, as before; that is in `docs/known-issues.md`.
+- **`APP_BUTTONS_ENABLED=false`** switches it off too. The test suite sets it, because a test
+  that runs the skill would otherwise press a button in the app the owner has in front.
+- The screenshots are taken without the pointer in them, so a mouse that only moved does not
+  look like a screen that changed.
+
+Known limit: a button over a playing video always counts as changed, so the screenshot way does
+not click it.
+
+## Check by hand
+
+Open. The Mac was locked while this was built, and macOS lists no windows on a locked screen.
+To do once it is unlocked, in windows made for the test only: twenty named buttons through both
+ways, with right button and seconds for each.
 
 ## Left out
 
