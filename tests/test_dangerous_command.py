@@ -27,6 +27,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from codec_config import is_dangerous  # noqa: E402
+from platform_twins import not_on_windows, windows_only  # noqa: E402
 
 
 # ── The 19 documented bypasses — ALL must now be caught ──────────────────────
@@ -140,7 +141,8 @@ def test_safe_commands_not_flagged(cmd):
 @pytest.mark.parametrize("cmd", [
     "git reset --hard", "git reset --hard origin/main", "git -C ~/work reset HEAD~2 --hard",
     "git -c core.pager=cat reset --hard", "/usr/bin/git reset --hard", "cd app && git reset --hard",
-    "git re\\set --hard", "git reset \\\n --hard", 'git reset "--hard"',
+    pytest.param("git re\\set --hard", marks=not_on_windows("\\ separates folders there: the test below")),
+    "git reset \\\n --hard", 'git reset "--hard"',
     "git clean -fd", "git clean -xdf", "git clean --force",
     "git checkout -- .", "git checkout .", "git checkout -f main", "git checkout HEAD -- app.py",
     "git switch --discard-changes main", "git switch -f main",
@@ -152,6 +154,11 @@ def test_safe_commands_not_flagged(cmd):
 ])
 def test_git_commands_that_lose_work_are_caught(cmd):
     assert is_dangerous(cmd) is True
+
+
+@windows_only
+def test_git_by_its_windows_path_is_caught():
+    assert is_dangerous(r"C:\Program Files\Git\cmd\git.exe reset --hard") is True
 
 
 @pytest.mark.parametrize("cmd", [
