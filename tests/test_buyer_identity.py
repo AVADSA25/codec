@@ -355,3 +355,21 @@ def test_a_persona_model_gets_none_of_it(quiet, monkeypatch):
     monkeypatch.setattr(codec_models, "model_extras", lambda *a, **k: {"system_prompt": "You are Pip {date}."})
     text = _chat_prompt()
     assert text.startswith("You are Pip ") and ABOUT not in text and "drinks green tea" not in text
+
+
+def test_the_machine_in_the_prompts_is_the_real_one(monkeypatch):
+    """Voice and the sessions name the Mac they run on, not the maker's (29 Dec 2026)."""
+    import codec_core
+    import codec_runtime_context as crc
+    import codec_session
+    import codec_voice
+    monkeypatch.setattr(crc, "_HARDWARE", "MacBook Air, Apple M4, 16 GB memory'''\"\n")
+    said = crc.this_machine()
+    assert "(MacBook Air, Apple M4, 16 GB memory)" in said and "'" not in said and '"' not in said
+    assert said in codec_voice._build_system_prompt()
+    assert said in codec_core.build_session_script("sys", "s1")
+    monkeypatch.setattr(crc, "_HARDWARE", "")
+    assert "(" not in crc.this_machine()
+    for mod in (codec_core, codec_session, codec_voice):
+        with open(mod.__file__, encoding="utf-8") as f:
+            assert "M1 Ultra" not in f.read()

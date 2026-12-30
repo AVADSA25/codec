@@ -13,7 +13,7 @@ import time
 from datetime import datetime
 
 import codec_portable
-import codec_words
+import codec_runtime_context
 
 log = logging.getLogger(__name__)
 
@@ -418,7 +418,7 @@ def build_session_script(safe_sys, session_id, wake_word_label="CODEC"):
     L.append("")
     L.append("def needs_screen(t): return any(k in t.lower() for k in SCREEN_KW)")
     L.append("")
-    L.append(codec_words.here("AGENT_SYS = '''You are CODEC, an AI agent with FULL access to a Mac Studio M1 Ultra."))
+    L.append("AGENT_SYS = '''You are CODEC, an AI agent with FULL access to " + codec_runtime_context.this_machine() + ".")
     L.append("You can execute bash commands and AppleScript to accomplish any task.")
     L.append("RESPOND IN THIS EXACT JSON FORMAT:")
     L.append('{ "thought": "brief plan", "action": "bash" or "applescript" or "done", "code": "command to execute", "summary": "what you did (only when action is done)" }')

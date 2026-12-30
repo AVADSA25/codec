@@ -173,3 +173,18 @@ def test_file_ops_source_blocks_codec_tree():
     src = (REPO / "skills" / "file_ops.py").read_text()
     assert ".codec" in src, "file_ops must block the ~/.codec tree (D-20)"
     assert "realpath" in src, "file_ops must realpath-resolve paths"
+
+
+# ── A name with spaces (docs/known-issues.md, fixed 29 Dec 2026) ──
+
+@pytest.mark.skipif(sys.platform == "win32", reason="codec_write_policy.path_in finds the name there")
+def test_a_name_with_spaces(tmp_path):
+    here = tmp_path / "my notes"
+    here.mkdir()
+    (here / "plan b.md").write_text("hello")
+    p = str(here / "plan b.md")
+    assert file_ops._extract_path(f"read file {p}") == p
+    assert file_ops._extract_path(f"read file {p} please") == p
+    assert file_ops._extract_path(f"write file {here}/new one.md content: see v1.txt") == f"{here}/new one.md"
+    assert file_ops._extract_path("write file ~/Documents/note content: see v1.txt") == str(Path("~/Documents/note").expanduser())
+    assert file_ops._extract_path("read file /etc/hosts and tell me about x.md") == "/etc/hosts"

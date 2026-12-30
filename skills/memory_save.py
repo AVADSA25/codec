@@ -55,7 +55,7 @@ def run(task, app="", ctx=""):
         try:
             from codec_memory_upgrade import store_fact
             # Heuristic: if content looks like "X = Y" or "X is Y", store as fact
-            m = re.match(r'^(.+?)\s*(?:=|is|are|equals)\s*(.+)$', content, re.IGNORECASE)
+            m = re.match(r'^(.+?)(?:\s*=\s*|\s+(?:is|are|equals)\b:?\s+)(.+)$', content, re.IGNORECASE)
             if m:
                 store_fact(m.group(1).strip(), m.group(2).strip(), source=origin)
         except Exception as e:

@@ -324,11 +324,19 @@ def test_a_pressed_button_ends_the_run(mouse, monkeypatch):
     ("right click the report", [(["report", "report"], "right")], [(200, 150, "right")]),
     ("double click the report", [], [(200, 150, "double")]),
     ("hover over the report", [], []),
-    ("where is the save button", [], [(200, 150, "left")]),  # as before; docs/known-issues.md
+    ("where is the save button", [], []),
+    ("where's the open button?", [], []),
+    ("find the report", [], []),
+    ("find and click the report", [(["report", "report"], "left")], [(200, 150, "left")]),
 ])
 def test_not_sure_goes_on_with_the_screenshot(mouse, said, asked, clicks):
     mouse.run(said)
     assert (mouse.asked, mouse.clicks) == (asked, clicks)
+
+
+def test_a_question_shows_the_place(mouse):
+    mouse.run("where is the save button")
+    assert mouse.moves == [(200, 150)] and mouse.clicks == []
 
 
 def test_without_pyautogui_the_apps_own_buttons_still_work(mouse, monkeypatch):

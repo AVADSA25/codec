@@ -233,6 +233,16 @@ _BEFORE_A_TARGET = (
 _LONGEST_REQUEST = 20000
 
 
+# A quoted path, or one from its first slash to its extension; it may hold spaces ("~/Documents/My Notes/plan.md").
+_NAMED_FILE = re.compile(r"""(["'])(~?/[^"'\n]+)\1|(?<![^\s:=(])(~?/(?:(?!\s~?/)[^"'`\n])*?\.[A-Za-z]\w{0,7})(?=[\s,;:)]|\.?$|\.\s)""", re.M)
+
+
+def named_file(text):
+    """The Mac: the file a request names, as typed, with its spaces; None when there is no such name."""
+    m = _NAMED_FILE.search(text)
+    return (m[2] or m[3]) if m else None
+
+
 def path_in(task, *, folder=False, writing=True):
     """Windows: the path a request names, expanded, or None. The file skills find it here. `writing`: what comes after
     "content:" and the like is left out, so a page somebody else wrote cannot choose the place. A path typed_problem

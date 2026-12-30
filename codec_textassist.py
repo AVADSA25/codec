@@ -73,25 +73,10 @@ if not text: sys.exit(0)
 
 # ── Read Aloud: speak via Kokoro TTS, no LLM needed ──────────────────────────
 if MODE == "read_aloud":
-    tts_text = text[:2000]
-    cfg = get_config()
-    tts_url   = cfg.get("tts_url",   "http://localhost:8085/v1/audio/speech")
-    tts_model = codec_models.resolve("tts", cfg)
-    tts_voice = cfg.get("tts_voice", "am_adam")
-    tts_speed = float(cfg.get("tts_speed", 1.0))
     overlay("\U0001f50a Reading aloud...", "#E8711A", 6000)
     try:
-        import tempfile
-        import codec_tts
-        spoken = codec_tts.speak(tts_url, tts_text, "speak", {"model": tts_model, "voice": tts_voice, "speed": tts_speed},
-                                 cfg=cfg, timeout=30)
-        if spoken.audio:
-            with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
-                f.write(spoken.audio)
-                mp3_path = f.name
-            subprocess.run(["afplay", mp3_path])
-            os.unlink(mp3_path)
-        else:
+        import codec_read_aloud
+        if codec_read_aloud.read(text, get_config()) == "unavailable":
             overlay("\u26a0 TTS unavailable", "#ff3333", 3000)
     except Exception as e:
         overlay("\u26a0 TTS error", "#ff3333", 3000)

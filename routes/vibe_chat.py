@@ -43,7 +43,8 @@ async def chat(request: Request):
     try:
         prepared = await asyncio.to_thread(vc.prepare, body)
     except vc.ChatError as e:
-        return JSONResponse({"error": e.message}, status_code=e.status)
+        extra = {"confirm_host": e.confirm_host} if e.confirm_host else {}
+        return JSONResponse({"error": e.message, **extra}, status_code=e.status)
     vc.audit_sent(prepared)
     if prepared.stream:
         return StreamingResponse(vc.sse_stream(prepared), media_type="text/event-stream",

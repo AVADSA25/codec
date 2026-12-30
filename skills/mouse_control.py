@@ -822,6 +822,11 @@ def run(task, app="", ctx=""):
         done.set()
 
 
+_ASKS_WHERE = re.compile(r"\bwhere(?:'s|\u2019s| is| are)\b|\blocate\b|\bspot\b|\bfind\b")
+# Not after an article: "where is the Open button" only asks.
+_CLICK_WORD = re.compile(r"(?<!\bthe )(?<!\ba )(?<!\ban )\b(?:click|press|tap|select|push|hit|open)\b")
+
+
 def _run(task_lower, esc):
     try:
         import pyautogui
@@ -897,6 +902,8 @@ def _run(task_lower, esc):
         kind = "double"
     elif any(w in task_lower for w in ["hover", "move mouse", "move cursor", "point to", "point at"]):
         kind = "move"
+    elif _ASKS_WHERE.search(task_lower) and not _CLICK_WORD.search(task_lower):
+        kind = "move"                       # a question: put the pointer on it, do not click
     else:
         kind = "left"
 

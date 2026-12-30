@@ -291,7 +291,7 @@ def social_media_crew(**kwargs) -> Crew:
             "\n\nIMPORTANT CONTEXT: CODEC is an open-source intelligent command layer for macOS "
             "— a voice-controlled AI workstation with 50+ skills, 10+ multi-agent crews, local LLMs, "
             "and Google Workspace integration. It is NOT a video codec. "
-            "Website: opencodec.org. Built by AVA Digital."
+            "Website: avadigital.ai/codec. Built by AVA Digital."
         )
 
     trend_scout = Agent(

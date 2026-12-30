@@ -99,6 +99,14 @@ def hardware() -> str:
     return _HARDWARE
 
 
+def this_machine() -> str:
+    """"this Mac (Mac Studio, Apple M1 Ultra, 64 GB memory)" for a prompt, from what the machine reports about itself."""
+    import re
+    import codec_words
+    told = re.sub(r"[^\w .,()/+-]", "", hardware())      # it also goes into a script's quoted text
+    return codec_words.here("this Mac") + (f" ({told})" if told else "")
+
+
 def skill_count() -> int:
     """How many skills the registry lists that are switched on (P3.6); 0 when unknown."""
     try:

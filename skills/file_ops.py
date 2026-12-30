@@ -162,6 +162,12 @@ def _extract_path(text):
     m = re.search(r'["\']([^"\']+)["\']', text)
     if m:
         return os.path.expanduser(m.group(1))
+    # A name with spaces: as the target of a write, or when that file is there to read
+    action = _parse_action(text)[0]
+    head = re.split(r"```|(?:content|with|text|body|data):", text, maxsplit=1, flags=re.I)[0]
+    named = codec_write_policy.named_file(head) if action != "list" else None
+    if named and (action != "read" or os.path.isfile(os.path.expanduser(named))):
+        return os.path.expanduser(named)
     # Try ~/... or /... or ./...
     m = re.search(r'(~?/[\w./_-]+)', text)
     if m:

@@ -197,10 +197,18 @@ _PATH_HINTS = [
 _MODE_RE = re.compile(r'(?:^|\s)mode\s*[:=]\s*(write|append|overwrite)\b', re.I)
 
 
+# Where the instruction ends and the text to save begins (the same marks _extract_content reads).
+_HEAD_END = re.compile(r"```|(?:content|body|data|text):|\n---\n", re.I)
+_APPEND_WORDS = re.compile(r"\bappend\b|\badd\s+(?:(?:this|it|that|these)\s+)?to\b", re.I)
+
+
 def _extract_path(task: str):
     """Best-effort path extraction from a natural-language instruction."""
     if codec_portable.WINDOWS:
         return codec_write_policy.path_in(task)
+    named = codec_write_policy.named_file(_HEAD_END.split(task, maxsplit=1)[0])
+    if named:
+        return os.path.expanduser(named)
     for pat in _PATH_HINTS:
         m = re.search(pat, task, re.IGNORECASE | re.MULTILINE)
         if m:
@@ -243,7 +251,11 @@ def _extract_content(task: str):
 
 
 def _extract_mode(task: str) -> str:
-    m = _MODE_RE.search(task)
+    head = _HEAD_END.split(task, maxsplit=1)[0]
+    m = _MODE_RE.search(head)
+    if not m and _APPEND_WORDS.search(re.sub(r"[\"'][^\"'\n]*[\"']|\S*[/\\]\S*", " ", head)):   # not a word of the path
+        return "append"
+    m = m or _MODE_RE.search(task)
     if not m:
         return "write"
     val = m.group(1).lower()
