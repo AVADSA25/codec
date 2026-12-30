@@ -349,7 +349,7 @@ def test_leaving_the_call_stops_the_player_and_closes_its_own_context():
 
 def test_the_state_follows_the_player():
     fn = PAGE[PAGE.index("function onPlayState("):PAGE.index("/* ── WebSocket with auto-reconnect")]
-    assert "isPlaying = on;" in fn and "setState('speaking')" in fn and "setState('listening')" in fn and "levelLoop" in fn
+    assert "isPlaying = on;" in fn and "setState('speaking')" in fn and "setState(busySince ? 'processing' : 'listening')" in fn and "levelLoop" in fn
 
 
 def test_the_player_script_never_builds_html_or_evaluates_text():

@@ -24,6 +24,7 @@ the server started) and the dashboard's unload loop drops it after `tts_clone.id
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -326,6 +327,44 @@ def live_settings(cfg: Optional[dict]) -> Optional[dict]:
     s["breaker_failures"] = int(_bounded(c.get("breaker_failures"), d["breaker_failures"], 1, 10))
     s["rate"] = CLONE_RATE
     return s
+
+
+# ── The greeting, kept as sound (docs/VOICE-CALL-ANSWERS-DESIGN.md) ─────────────────────────────────────────────────
+
+def _greeting_path(live: dict, text: str) -> str:
+    """One file per voice and sentence: another clip, model or name is another file."""
+    st = os.stat(live["ref_audio"])
+    key = json.dumps([live["model"], live["ref_audio"], st.st_mtime_ns, st.st_size, live["ref_text"], live["rate"], text])
+    return os.path.join(os.path.dirname(used_path()), "voice_greetings", hashlib.sha256(key.encode()).hexdigest()[:24] + ".pcm")
+
+
+def stored_greeting(live: dict, text: str) -> Optional[bytes]:
+    """The PCM of `text` in the call's voice from an earlier call, or None."""
+    try:
+        with open(_greeting_path(live, text), "rb") as f:
+            pcm = f.read()
+    except OSError:
+        return None
+    return pcm if len(pcm) >= live["rate"] and len(pcm) % 2 == 0 else None
+
+
+async def store_greeting(http, url: str, text: str, live: dict) -> bool:
+    """Speak `text` once with the clone (which also loads its model) and keep the sound. False when the clone could not."""
+    patient = dict(live, first_byte_timeout=60.0, idle_timeout=30.0)
+    try:
+        pcm = b"".join([part async for part in astream_clone(http, url, text, patient)])
+        if len(pcm) < live["rate"]:
+            return False
+        path = _greeting_path(live, text)
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+            f.write(pcm)
+        os.replace(tmp, path)
+        return True
+    except (CloneUnavailable, CloneBroke, OSError) as e:
+        log.info("[tts] the greeting was not kept (%s)", type(e).__name__)
+        return False
 
 
 def models_url(speech_url: str) -> str:

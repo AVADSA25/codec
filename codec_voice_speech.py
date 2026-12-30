@@ -71,6 +71,10 @@ class LiveSpeech:
     # ── what the call uses ──────────────────────────────────────────────────
 
     @property
+    def settings(self) -> dict:
+        return self._live
+
+    @property
     def clone_off(self) -> bool:
         return self._clone_off
 
