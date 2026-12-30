@@ -336,6 +336,7 @@ TTS_BROWSER_DECODE_LAG = _vad_cfg.get("tts_browser_decode_lag", 0.3)  # seconds 
 SAMPLE_RATE            = 16000
 BYTES_PER_SAMPLE       = 2
 MIN_SPEECH_BYTES       = int(SAMPLE_RATE * BYTES_PER_SAMPLE * VAD_MIN_SPEECH_SECONDS)
+HOLD_LEAD_BYTES        = SAMPLE_RATE * BYTES_PER_SAMPLE // 2   # quiet sound kept before the first loud one while the talk button is held
 # L2 / SR-62: hard upper bound on a single utterance. Continuous mic noise above
 # the VAD threshold keeps last_speech_time fresh, so the silence gate would never
 # fire and audio_buffer would grow unbounded (~32 KB/s). Force-flush at this cap.
@@ -595,6 +596,7 @@ class VoicePipeline:
         self.audio_buffer     = bytearray()
         self.last_speech_time = 0.0
         self.is_speaking      = False
+        self.holding          = False   # the talk button is down (hold_start until your_turn)
         self.last_tts_end     = 0.0
         self._barge_len       = 0.0   # sustained-speech interrupt (a sentence, not a noise):
         self._barge_gap       = 0.0   # seconds of loud audio so far, and of quiet since
@@ -782,7 +784,8 @@ class VoicePipeline:
         # capturing so a barge-in's leading words aren't silently dropped
         # (L2 / SR-62: was an unconditional return → truncated transcripts like
         # "...end my email" instead of "send my email").
-        if (now - self.last_tts_end < VAD_ECHO_COOLDOWN) and not self.is_speaking:
+        # The talk button says it is the owner talking, so a hold is never ignored.
+        if (now - self.last_tts_end < VAD_ECHO_COOLDOWN) and not self.is_speaking and not self.holding:
             return None
 
         if rms > VAD_SILENCE_THRESHOLD:
@@ -800,7 +803,8 @@ class VoicePipeline:
 
         if self.is_speaking:
             self.audio_buffer.extend(chunk)
-            if (now - self.last_speech_time > VAD_SILENCE_DURATION
+            # While the button is held a pause sends nothing: letting go does.
+            if ((now - self.last_speech_time > VAD_SILENCE_DURATION and not self.holding)
                     or len(self.audio_buffer) >= MAX_UTTERANCE_BYTES):
                 self.is_speaking = False
                 if len(self.audio_buffer) >= MIN_SPEECH_BYTES:
@@ -808,6 +812,9 @@ class VoicePipeline:
                     self.audio_buffer = bytearray()
                     return utterance
                 self.audio_buffer = bytearray()
+        elif self.holding:   # a soft first sound ("h", "f") stays in front of the word
+            self.audio_buffer.extend(chunk)
+            del self.audio_buffer[:-HOLD_LEAD_BYTES]
         return None
 
     # ── STT ───────────────────────────────────────────────────────────────
@@ -1273,7 +1280,9 @@ class VoicePipeline:
         live = self._speech
         if live is not None:
             await live.cancel()
-        elif page_asked:
+        # The sound is cut here, so the echo guard no longer runs to where it would have ended.
+        self.last_tts_end = min(self.last_tts_end, time.monotonic())
+        if live is None and page_asked:
             await self._safe_send_json({"type": "audio_reset"})
 
     # ── Skill dispatch ────────────────────────────────────────────────────
@@ -1756,6 +1765,9 @@ class VoicePipeline:
 
                         elif ctrl_type == "your_turn":
                             # Force-flush audio buffer as an utterance (user says "your turn")
+                            if self.holding and not self.is_speaking:
+                                self.audio_buffer = bytearray()   # held, but nothing said
+                            self.holding = False
                             if self.audio_buffer and len(self.audio_buffer) >= MIN_SPEECH_BYTES:
                                 utterance = bytes(self.audio_buffer)
                                 self.audio_buffer = bytearray()
@@ -1794,7 +1806,7 @@ class VoicePipeline:
                             return
 
                         elif ctrl_type == "hold_start":
-                            # User started hold-to-talk — ensure we're in listening mode
+                            self.holding = True
                             log.info("Hold-to-talk started")
 
                         elif ctrl_type == "text":
@@ -1826,8 +1838,9 @@ class VoicePipeline:
                 if self.processing:
                     rms = self._rms(raw_bytes)
                     seconds = len(raw_bytes) / float(SAMPLE_RATE * BYTES_PER_SAMPLE)
-                    if (self._sustained_barge(rms > INTERRUPT_THRESHOLD, seconds) and
-                            time.monotonic() - self.last_tts_end > VAD_ECHO_COOLDOWN):
+                    loud = rms > (VAD_SILENCE_THRESHOLD if self.holding else INTERRUPT_THRESHOLD)
+                    if (self._sustained_barge(loud, seconds) and
+                            (self.holding or time.monotonic() - self.last_tts_end > VAD_ECHO_COOLDOWN)):
                         self._barge_len = self._barge_gap = 0.0
                         log.info(f"Interrupt by audio energy (RMS {rms:.0f})")
                         first = not self.interrupted.is_set()

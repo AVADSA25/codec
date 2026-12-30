@@ -23,6 +23,16 @@ The missing memory is not CODEC's to fix. That the call was silent about it is.
 5. **The page shows what the call is doing.** "Listening" is no longer shown while an answer is being made: not after a spoken notice, and not after an empty press of the button.
 6. **The model knows it can read projects** (only when `projects.roots` is set): it was asked exactly that, and would have denied it.
 
+## Hold to talk (30 Dec 2026)
+
+In two test calls the first words of the question were missing. The server ignores the microphone until 2.5 s after CODEC's last word (it would hear itself), and it did so with the talk button held too. The page made it worse: the hold began 200 ms after the press, and the release was sent before the last 256 ms of sound.
+
+7. **A hold counts from the press to the release.** `hold_start` goes out at the press and sets `VoicePipeline.holding`: no echo guard, half a second of soft sound kept in front of the first loud one, and a pause does not send. `your_turn` goes out 300 ms after the release, when the last sound has left.
+8. **Holding while CODEC speaks stops it**, like the Stop button; otherwise the microphone would record CODEC. Holding while an answer is still being made drops that answer only after 0.9 s of speech, so a tap does not throw it away.
+9. **An interrupt ends the echo guard where the sound was cut** (`_speech_interrupted`), not where it would have ended. This also helps hands free: after an interrupted long answer the microphone stayed closed for the rest of its length.
+
+Hands free is otherwise unchanged: the 2.5 s guard stays. The 30 s limit for one utterance also applies to a hold. Tests: `tests/test_voice_hold_to_talk.py`.
+
 ## Not changed
 
 Skills, the wire format, the fallback ladder inside a reply, and a call without `live` in `tts_clone.enabled_for`, except for points 2 to 6.

@@ -1124,36 +1124,39 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
        While muted, the hold is push to talk. ── */
     (function() {
         var avatar = document.getElementById('avatarWrap');
-        var holdTimer = null;
+        var tail = 0;   /* timer: the last held sound is still on its way */
 
+        /* From the moment it is pressed, not 200 ms later: that was the first word. */
         function startHold(e) {
-            if (!isInCall || isHolding || holdTimer) return;
+            if (!isInCall || isHolding) return;
             e.preventDefault();
-            holdTimer = setTimeout(function() {
-                holdTimer = null;
-                isHolding = true;
-                avatar.classList.add('holding');
-                applyMute();
-                // Unmute / signal "user speaking" to server
-                if (ws && ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify({ type: 'hold_start' }));
-                }
-                if (navigator.vibrate) navigator.vibrate(15);
-            }, 200); // 200ms threshold to distinguish tap from hold
+            if (tail) release();
+            isHolding = true;
+            avatar.classList.add('holding');
+            if (isPlaying) stopSpeaking();   /* or the microphone hears CODEC too */
+            applyMute();
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: 'hold_start' }));
+            }
+            if (navigator.vibrate) navigator.vibrate(15);
         }
 
-        function endHold(e) {
-            if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        function endHold() {
             if (!isHolding) return;
             isHolding = false;
             avatar.classList.remove('holding');
-            // Signal "done talking" — force send
+            setState('processing');
+            /* The microphone sends pieces of 256 ms: send (and mute again) only after the last held one has gone out. */
+            tail = setTimeout(release, 300);
+        }
+
+        function release() {
+            clearTimeout(tail);
+            tail = 0;
             if (ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify({ type: 'your_turn' }));
             }
-            setState('processing');
-            /* Muted again only after the last of the held speech has gone out. */
-            setTimeout(applyMute, 300);
+            applyMute();
         }
 
         avatar.addEventListener('touchstart', startHold, { passive: false });
@@ -1163,7 +1166,8 @@ window.fetch=function(u,o){o=o||{};var _origBody=o.body;if(!_e2eKey)return _f2.c
         avatar.addEventListener('mouseup', endHold);
         avatar.addEventListener('mouseleave', endHold);
         avatar.addEventListener('keydown', function(e) { if (e.key === ' ' || e.key === 'Enter') startHold(e); });
-        avatar.addEventListener('keyup', function(e) { if (e.key === ' ' || e.key === 'Enter') endHold(e); });
+        avatar.addEventListener('keyup', function(e) { if (e.key === ' ' || e.key === 'Enter') endHold(); });
+        window.addEventListener('blur', endHold);   /* the key or button let go in another window is never seen here */
     })();
 
     /* ── Copy transcript button ── */
