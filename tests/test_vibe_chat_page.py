@@ -166,6 +166,21 @@ def test_a_refusal_from_the_new_route_is_returned_not_retried_on_the_old_one():
     assert out == [409, ["/api/vibe/chat/status", "/api/vibe/chat"]], "a cap or a provider refusal must not fall back to a route that follows chat's model"
 
 
+@node
+@pytest.mark.parametrize("answer, status, posts", [("true", 200, 2), ("false", 409, 1), ("null", 409, 1)])
+def test_an_online_provider_gets_a_message_only_after_the_owners_yes(answer, status, posts):
+    setup = ("const POSTS = [409, 200]; globalThis.asked = []; globalThis.window = globalThis;\n"
+             f"globalThis.CodecShell = {{ask: o => {{ asked.push(o); return Promise.resolve({answer}); }}}};\n"
+             "globalThis.fetch = (url, opts) => { if (url.endsWith('/status')) return Promise.resolve({status: 200, ok: true, json: () => Promise.resolve({route: 'own'})});\n"
+             "  calls.push(JSON.parse(opts.body)); return Promise.resolve(new Response(JSON.stringify({error: 'no', confirm_host: 'api.other.example'}), {status: POSTS.shift()})); };\n")
+    code, sent, asked = run(f"C.send({OPTS}).then(r => [r.status, calls, asked])", setup)
+    assert code == status and len(sent) == posts and len(asked) == 1
+    assert "api.other.example" in asked[0]["title"] and "with your key" in asked[0]["message"]
+    assert "confirm_host" not in sent[0]
+    if posts == 2:
+        assert sent[1] == {**sent[0], "confirm_host": "api.other.example"}
+
+
 def test_the_request_built_by_the_page_script_is_accepted_by_the_route(env):
     body = json.loads(subprocess.run(
         ["node", "-e", f"const C = require({json.dumps(str(JS))}); console.log(JSON.stringify(C.request('own', {OPTS}).body))"],

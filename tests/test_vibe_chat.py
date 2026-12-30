@@ -155,12 +155,33 @@ def test_an_unregistered_public_provider_is_refused_and_a_lan_one_is_not(env, mo
     env.cfg["llm_base_url"] = "https://api.other-provider.example/v1"
     r = send(env)
     assert r.status_code == 409 and "api.other-provider.example" in r.json()["error"] and env.model.calls == []
+    assert r.json()["confirm_host"] == "api.other-provider.example"
     for lan in ("http://192.168.1.20:8083/v1", "http://mac-studio.local:8083/v1", "http://100.101.5.9:8083/v1",
                 "http://[::1]:8083/v1"):
         env.cfg["llm_base_url"] = lan
         assert send(env).status_code == 200
         assert env.model.calls[-1]["kw"]["base_url"] == lan
     assert env.model.calls[-1]["kw"]["api_key"] == "key-of-the-configured-provider"
+
+
+def test_the_owners_yes_sends_one_message_to_the_provider_he_was_asked_about(env, monkeypatch):
+    monkeypatch.setattr(vc, "_api_key", lambda: "key-of-the-configured-provider")
+    env.cfg.update(llm_base_url="https://api.other-provider.example/v1", llm_model="their-model")
+    for no in (True, "true", "", None, "other.example", "API.other-provider.example", ["api.other-provider.example"]):
+        assert send(env, confirm_host=no).status_code == 409
+    assert send(env, confirm_cloud=True).status_code == 409 and env.model.calls == []
+    assert send(env, confirm_host="api.other-provider.example").status_code == 200
+    kw = env.model.calls[0]["kw"]
+    assert (kw["base_url"], kw["model"], kw["api_key"]) == (
+        "https://api.other-provider.example/v1", "their-model", "key-of-the-configured-provider")
+    assert env.audits[-1][1]["model"] == "cloud" and "example" not in json.dumps(env.audits)
+    assert send(env).status_code == 409                       # the next message asks again
+
+
+def test_a_registered_cloud_model_is_not_reached_with_confirm_host(env):
+    on_cloud(env)
+    assert send(env, confirm_host="cloud.example").status_code == 200
+    assert env.model.calls[0]["kw"]["base_url"] == LOCAL
 
 
 def test_the_key_of_the_configured_provider_never_goes_with_a_substituted_local_url(env, monkeypatch):

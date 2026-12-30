@@ -22,7 +22,7 @@ def run(task: str, app: str = "", ctx: str = "") -> str:
     low = task.lower().strip()
 
     # set fact <key> = <value>
-    m = re.match(r'(?:set|record|remember)\s+fact\s+(.+?)\s*(?:=|is|:)\s*(.+)', task, re.I)
+    m = re.match(r'(?:set|record|remember)\s+fact\s+(.+?)(?:\s+is\b:?\s+|\s*[=:]\s*)(.+)', task, re.I)
     if m:
         key, value = m.group(1).strip(), m.group(2).strip()
         import codec_fence  # P-021: origin of the write (owner / agent / untrusted)

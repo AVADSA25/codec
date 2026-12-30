@@ -426,8 +426,10 @@ def _build_system_prompt() -> str:
     # Memory upgrade: boot identity + active temporal facts, from the runtime function Deep Chat
     # reads them from (P-026); owner, derived and system facts only (P-037).
     _boot = ""
+    _machine = codec_words.here("this Mac")
     try:
         import codec_runtime_context
+        _machine = codec_runtime_context.this_machine()
         _who = codec_runtime_context.gather(machine=False)
         ident = _who["about_me"]
         if ident:
@@ -440,7 +442,7 @@ def _build_system_prompt() -> str:
     except Exception:
         log.debug("voice: facts injection into system prompt skipped", exc_info=True)
 
-    return f"""You are {_aname} — CODEC Voice, a JARVIS-class local AI running on {codec_words.here("a Mac Studio M1 Ultra")}.{_boot}
+    return f"""You are {_aname} — CODEC Voice, a JARVIS-class local AI running on {_machine}.{_boot}
 {f'The user is {_uname}. ' if _uname else ''}Fully local. No cloud. No external logs.
 
 CURRENT DATE AND TIME: {date_str}, {time_str} ({zone}, UTC{now.astimezone():%z})

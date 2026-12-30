@@ -14,7 +14,7 @@ def test_tts_speed_defaults_to_server_default():
 
 def test_speech_callers_send_configured_speed_and_voice():
     for rel in ("codec_watcher.py", "codec_core.py", "codec_session.py",
-                "codec_textassist.py", "skills/timer.py", "skills/tts_say.py"):
+                "codec_read_aloud.py", "skills/timer.py", "skills/tts_say.py"):
         src = (REPO / rel).read_text()
         assert re.search(r"[\"']speed[\"']", src), f"{rel} does not send speed"
     # No caller may hardcode the old voice in a request body any more.

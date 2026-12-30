@@ -135,6 +135,37 @@ def test_safe_commands_not_flagged(cmd):
     )
 
 
+# ── Git commands that throw work away (29 Dec 2026) ──────────────────────────
+
+@pytest.mark.parametrize("cmd", [
+    "git reset --hard", "git reset --hard origin/main", "git -C ~/work reset HEAD~2 --hard",
+    "git -c core.pager=cat reset --hard", "/usr/bin/git reset --hard", "cd app && git reset --hard",
+    "git re\\set --hard", "git reset \\\n --hard", 'git reset "--hard"',
+    "git clean -fd", "git clean -xdf", "git clean --force",
+    "git checkout -- .", "git checkout .", "git checkout -f main", "git checkout HEAD -- app.py",
+    "git switch --discard-changes main", "git switch -f main",
+    "git restore .", "git restore app.py", "git restore --staged --worktree app.py", "git restore -SW app.py",
+    "git rm -rf src", "git stash drop", "git stash clear", "git branch -D old", "git branch -d -f old",
+    "git worktree remove --force ../x",
+    "git push --force", "git push -f origin main", "git push origin main --force-with-lease",
+    "git push origin +main", "git push origin :old", "git push origin --delete old", "git push -d origin old",
+])
+def test_git_commands_that_lose_work_are_caught(cmd):
+    assert is_dangerous(cmd) is True
+
+
+@pytest.mark.parametrize("cmd", [
+    "git checkout main", "git checkout -b fix/force", "git switch main", "git restore --staged a.py", "git restore -S a.py",
+    "git reset HEAD~1", "git reset --soft HEAD~1", "git clean -n", "git clean -nfd", "git clean -fd --dry-run",
+    "git stash", "git stash push -m x", "git stash list", "git stash pop", "git branch -d merged", "git branch -a",
+    "git worktree remove ../x", "git worktree list", "git push", "git push -u origin feat/x", "git push origin main:main",
+    'git commit -m "explain git reset --hard"', "git fetch --prune", "git pull --ff-only",
+    "git", "git --version",
+])
+def test_everyday_git_is_not_flagged(cmd):
+    assert is_dangerous(cmd) is False
+
+
 # ── Category-specific tests (document the detection layers) ───────────────────
 
 

@@ -137,7 +137,7 @@ def test_vibe_chat_uses_the_cloud_entry_it_names(clouds, monkeypatch):
             vc.resolve_llm("cloud", True, clouds, bad)
         assert e.value.status == 400
     seen = []
-    monkeypatch.setattr(vc, "resolve_llm", lambda kind, ok, c, cid=None: seen.append((kind, ok, cid)) or llm)
+    monkeypatch.setattr(vc, "resolve_llm", lambda kind, ok, c, cid=None, host=None: seen.append((kind, ok, cid)) or llm)
     vc.prepare({"messages": [{"role": "user", "content": "hi"}], "model": "cloud", "confirm_cloud": True,
                 "cloud_id": "other"}, clouds)
     assert seen == [("cloud", True, "other")]

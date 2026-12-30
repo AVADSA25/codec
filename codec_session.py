@@ -26,6 +26,7 @@ except ImportError:  # Windows has no process limits of this kind
 
 # Audit emits route through the unified envelope (schema:1) per
 # docs/PHASE1-STEP1-DESIGN.md. log_event is now a real adapter, not a no-op.
+import codec_runtime_context
 from codec_audit import log_event, _cmd_hash, _truncate, _PREVIEW_MAX, _correlation_id_var, _new_correlation_id
 from codec_config_path import config_path  # where config.json is (CODEC_CONFIG_PATH in tests)
 
@@ -308,7 +309,7 @@ class Session:
         self.key_text = key_text
         self.h = []  # conversation history
 
-        self.AGENT_SYS = f"""You are {agent_name}, an AI agent with FULL access to a Mac Studio M1 Ultra.
+        self.AGENT_SYS = f"""You are {agent_name}, an AI agent with FULL access to {codec_runtime_context.this_machine()}.
 You can execute bash commands and AppleScript to accomplish any task.
 You can also SEE the screen (via screencapture + vision) and CONTROL the mouse cursor (via pyautogui).
 To click something on screen, run bash: python3.13 -c "import sys; sys.path.insert(0,'{os.path.dirname(os.path.abspath(__file__))}/skills'); from mouse_control import run; print(run('click the <element>'))"

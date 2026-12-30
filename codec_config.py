@@ -777,6 +777,42 @@ def _lead_binary(normalized: str) -> str:
     return ""
 
 
+def _git_loses_work(cmd: str) -> bool:
+    """A git command that throws work away: edits not committed, files git does not know, stashes, a branch that is not
+    merged, or commits on the server. Reads the words after `git`, so a commit message that only names one passes."""
+    import re
+    text = cmd.replace("\\\n", " ")
+    if not codec_portable.WINDOWS:
+        text = text.replace("\\", "")
+    for part in re.split(r"[;&|\n()`]", text):
+        words = [w.strip("'\"") for w in part.split()]
+        at = next((i for i, w in enumerate(words) if re.fullmatch(r"(?:.*[/\\])?git(?:\.exe)?", w, re.I)), None)
+        if at is None:
+            continue
+        rest = words[at + 1:]
+        while rest and rest[0].startswith("-"):                         # git -C folder -c name=value ...
+            rest = rest[2 if rest[0] in ("-C", "-c") else 1:]
+        if not rest:
+            continue
+        sub, args = rest[0].lower(), rest[1:]
+        short = "".join(a[1:] for a in args if re.fullmatch(r"-[A-Za-z]+", a))
+        force = "f" in short or "--force" in args
+        if (sub == "reset" and "--hard" in args
+                or sub == "clean" and force and "n" not in short and "--dry-run" not in args
+                or sub == "checkout" and (force or "--" in args[:-1] or any(a in (".", "./", ":/") for a in args))
+                or sub == "switch" and (force or "--discard-changes" in args)
+                or sub == "restore" and args and ("--staged" not in args and "S" not in short
+                                                  or "--worktree" in args or "W" in short)
+                or sub == "rm" and force and "--cached" not in args
+                or sub == "stash" and args[:1] in (["drop"], ["clear"])
+                or sub == "branch" and ("D" in short or force and ("d" in short or "--delete" in args))
+                or sub == "worktree" and args[:1] == ["remove"] and force
+                or sub == "push" and (force or "d" in short or any(
+                    a.startswith(("--force", "--delete", "--mirror", "--prune", "+", ":")) for a in args))):
+            return True
+    return False
+
+
 def is_dangerous(cmd):
     """Heuristic check: should this command require user confirmation (or be
     blocked, in terminal.py)? Returns True for anything that destroys data,
@@ -885,6 +921,10 @@ def is_dangerous(cmd):
             for verb in _OSASCRIPT_DESTRUCTIVE_VERBS:
                 if verb in norm:
                     return True
+
+        # ── Layer L: git commands that throw work away ──
+        if _git_loses_work(cmd):
+            return True
 
         # ── Windows: what cmd.exe and PowerShell call these things ──
         if win:
