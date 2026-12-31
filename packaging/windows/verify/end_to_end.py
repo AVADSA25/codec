@@ -247,6 +247,28 @@ def finished(agent, folder):
     return f"{detail['manifest']['status']}, {said}"
 
 
+def faults(lines):
+    """Each error in a service's log, as the lines that belong to it. Left out: the web server is closing, a page still
+    waits for its answer, and h11 says that this connection is closed."""
+    found, closing, end = [], False, 0
+    for i, line in enumerate(lines):
+        if i < end:
+            continue
+        if line.startswith("INFO:     Shutting down"):
+            closing = True
+        elif line.startswith("INFO:     Started server process"):
+            closing = False
+        elif line.startswith("Traceback (most recent call last)"):
+            end = 1 + next((j for j in range(i + 1, len(lines)) if lines[j] and not lines[j].startswith((" ", "\t"))),
+                           len(lines) - 1)
+            if not (closing and lines[end - 1].startswith("h11._util.LocalProtocolError")
+                    and lines[end - 1].endswith("state=CLOSED")):
+                found.append(lines[i:end])
+        elif re.search(r"UnicodeEncodeError|WinError|No module named|not recognized as", line):
+            found.append([line])
+    return found
+
+
 # -- the steps ---------------------------------------------------------------------------------------------------------
 
 class Check:
@@ -522,12 +544,7 @@ class Check:
                     lines = f.read().splitlines()
             except FileNotFoundError:
                 continue
-            for i, line in enumerate(lines):
-                if line.startswith("Traceback (most recent call last)"):
-                    end = next((x for x in lines[i + 1:] if x and not x.startswith((" ", "\t"))), "")
-                    bad.append(f"{name}: {end[:300]}")
-                elif re.search(r"UnicodeEncodeError|WinError|No module named|not recognized as", line):
-                    bad.append(f"{name}: {line[:300]}")
+            bad += ["\n      ".join([f"{name}: {error[-1][:300]}", *error[-40:-1]]) for error in faults(lines)]
         bad = sorted(set(bad))
         assert not bad, "\n      ".join(["", *bad])
         return "no error in any service log"
