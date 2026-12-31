@@ -266,16 +266,19 @@ def _plain(m: dict) -> str:
     return f"{who}: {text.strip()}"
 
 
-def _complete(messages: list, llm: dict, max_tokens: int, whole: bool = False) -> str:
+def _complete(messages: list, llm: dict, max_tokens: int, whole: bool = False,
+              extra: Optional[Dict[str, Any]] = None) -> str:
     """One notes call on the local model. "" when it failed or a voice session opened, and with
-    `whole` also when the token cap cut the reply (a cut merge would lose the newest notes)."""
+    `whole` also when the token cap cut the reply (a cut merge would lose the newest notes).
+    `extra`: thinking mode on, with these request fields (codec_chat_compact: a budget of 0)."""
     import codec_llm
     if voice_session_open():
         return ""           # the voice rule: no notes call starts while a voice session is open
     out: List[str] = []
     gen = codec_llm.stream(messages, base_url=llm["base_url"], model=llm["model"],
                            api_key=llm.get("api_key") or "", max_tokens=max_tokens, temperature=0.2,
-                           timeout=CALL_TIMEOUT, enable_thinking=False, error_sentinel=True)
+                           timeout=CALL_TIMEOUT, enable_thinking=extra is not None, extra_kwargs=extra,
+                           error_sentinel=True)
     checked, cut = 0.0, False
     try:
         for item in gen:

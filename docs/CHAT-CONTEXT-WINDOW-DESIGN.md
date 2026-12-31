@@ -148,6 +148,9 @@ read about 97,000 tokens again in the old run and about 30,000 in the new one.
 - "Start a new chat from this handover" saves the handover together with the first message of the new chat, so an
   unused click leaves no empty chat behind.
 - The ring shows after the first reply, also when an old chat is opened: the number comes from the server with a reply.
+- The handover is asked in the chat's own thinking mode, with a thinking budget of 0. Qwen4's template writes the mode in
+  the first line of the prompt, so another mode made the engine read the whole chat again (20,290 tokens: 14.5 s before
+  the first word; now 0.3 s). Splash only; any other engine and the cloud get thinking off as before.
 - Only the newest handover can be edited (`PUT /api/qchat/session/{id}/handover`): the older ones are no longer sent.
 
 ## Tests
@@ -156,7 +159,8 @@ Window: entry, old key, Auto, unknown model, smaller model after a switch, cloud
 voice call, private chat writes nothing, failed or empty answer changes nothing, second compact, a message
 sent meanwhile, reload on a second device, regenerate and edit above the line, export, delete. Page tests in Node at
 360 px and on a computer, console clean. Existing `test_chat_prompt_budget.py` and `test_chat_summary.py` stay green.
-Live: the 8-question handover check through `/api/chat`, and the first read after the model has slept.
+Live on 31 Dec 2026, through `/api/chat` with a window of 24,000 and made-up facts: two compactions in one chat, 17 s and
+13 s, and 8 of 8 questions right afterwards. Not measured: the first read after the model has slept.
 
 ## Way back
 

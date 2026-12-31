@@ -2032,6 +2032,7 @@ async def chat_completion(request: Request):
                        timeout=float(_chat_cfg.get("llm_timeout_s", 300)))
         if _plan is not None:
             _common["thinking"] = _plan
+            _turn.thinking = _plan.enable_thinking and _plan.budget_key == codec_thinking.SPLASH_BUDGET_KEY
 
         if stream_mode:
             # SSE streaming — keeps Cloudflare tunnel alive, sends tokens as they arrive

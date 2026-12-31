@@ -22,6 +22,7 @@ import threading
 from typing import Any, Callable, Dict, List, Optional
 
 import codec_chat_summary
+import codec_thinking
 from codec_chat_stream import SKILL_TAG_RE
 
 log = logging.getLogger("codec_dashboard")
@@ -52,7 +53,7 @@ WORTH_SHARE = 0.2               # a handover must replace at least this much of 
 REMEMBERED = 4
 
 _LOCK = threading.Lock()
-_SENT: "collections.OrderedDict[str, list]" = collections.OrderedDict()   # key of the page's messages -> prompt
+_SENT: "collections.OrderedDict[str, tuple]" = collections.OrderedDict()  # key of the page's messages -> prompt, thinking
 
 
 def settings(config: Optional[dict]) -> tuple:
@@ -121,12 +122,13 @@ class Turn:
         self.sent: list = []
         self.left_out = False                         # older turns were left out of what was sent
         self.prompt_tokens: Optional[int] = None      # the server's own count, when it sent one
+        self.thinking = False                         # Splash answered this turn with thinking on
         self.frame: Optional[Dict[str, Any]] = None
 
     def finish(self, reply: str) -> None:
         with _LOCK:
             key = _key(self.chat)
-            _SENT[key] = self.sent
+            _SENT[key] = (self.sent, self.thinking)
             _SENT.move_to_end(key)
             while len(_SENT) > REMEMBERED:
                 _SENT.popitem(last=False)
@@ -153,12 +155,16 @@ def write(messages: list, window: int, llm: dict, *, fit: Callable, estimate: Ca
     words = min(MAX_WORDS, int(room / TOKENS_PER_WORD))
     ask = {"role": "user", "content": _RULES.format(words=words)}
     with _LOCK:
-        sent = _SENT.get(_key(chat[:-1]))
+        sent, thinking = _SENT.get(_key(chat[:-1])) or (None, False)
     if sent is not None:
         prompt = sent + [chat[-1], ask]       # what the engine has just read, so it starts at once
     else:
         prompt, _ = fit(chat + [ask], window)
-    text = codec_chat_summary._complete(prompt, llm, math.ceil(words * TOKENS_PER_WORD) + 400, whole=True)
+    # Qwen4's template writes the thinking mode in the prompt's first line, so the handover keeps the
+    # chat's mode, with a budget of 0: with thinking off the engine would read the whole chat again.
+    extra = {codec_thinking.SPLASH_BUDGET_KEY: 0} if thinking else None
+    text = codec_chat_summary._complete(prompt, llm, math.ceil(words * TOKENS_PER_WORD) + 400, whole=True,
+                                        extra=extra)
     if "### FINAL ANSWER:" in text:
         text = text.split("### FINAL ANSWER:", 1)[1]
     text = re.sub(r"\n{3,}", "\n\n", SKILL_TAG_RE.sub("", text)).strip()

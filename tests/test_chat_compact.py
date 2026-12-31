@@ -43,13 +43,30 @@ def finish(history: list, reply: str = "Fine.", config=None, **kw) -> cc.Turn:
 def write(history: list, monkeypatch, answer="1. What the user wants: tiles.", window=WINDOW):
     seen = []
 
-    def complete(messages, llm, max_tokens, whole=False):
+    def complete(messages, llm, max_tokens, whole=False, extra=None):
         seen.append((copy.deepcopy(messages), max_tokens, whole))
         return answer
 
     monkeypatch.setattr(codec_chat_summary, "_complete", complete)
     out = cc.write(history, window, LLM, fit=chat._fit_prompt_budget, estimate=chat.estimate_prompt_tokens)
     return out, seen
+
+
+
+@pytest.mark.parametrize("thinking", [True, False])
+def test_the_handover_keeps_the_chats_thinking_mode_with_no_thinking(thinking, monkeypatch):
+    """Another mode changes the prompt's first line on Qwen4, and the engine reads the whole chat again."""
+    import codec_llm
+    asked, history = {}, talk(3) + [{"role": "user", "content": "Go on"}]
+    monkeypatch.setattr(codec_chat_summary, "voice_session_open", lambda: False)
+    monkeypatch.setattr(codec_llm, "stream", lambda messages, **kw: asked.update(kw) or iter(["1. Tiles."]))
+    turn = cc.Turn(history, WINDOW, {}, estimate=chat.estimate_prompt_tokens)
+    turn.sent, turn.thinking = history, thinking
+    turn.finish("Fine.")
+    out = cc.write(history + [{"role": "assistant", "content": "Fine."}], WINDOW, LLM,
+                   fit=chat._fit_prompt_budget, estimate=chat.estimate_prompt_tokens)
+    assert out["ok"] is True and asked["enable_thinking"] is thinking
+    assert asked["extra_kwargs"] == ({"thinking_token_budget": 0} if thinking else None)
 
 
 # ── When it is time ──────────────────────────────────────────────────────────
