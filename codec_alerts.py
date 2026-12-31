@@ -349,10 +349,11 @@ _PM2_NAMES = {
 
 
 def _model_paused() -> bool:
-    """A live image-job pause of the local model server (codec_models.pause_live)."""
+    """The local model server is off on purpose: an image job paused it, or its launcher waits
+    for memory (codec_models.pause_live, model_waiting)."""
     try:
         import codec_models
-        return codec_models.pause_live()
+        return codec_models.pause_live() or codec_models.model_waiting() is not None
     except Exception:
         return False
 
@@ -459,7 +460,7 @@ def check_services_and_alert(procs=None, now_ts: Optional[float] = None):
 
     for name, url in all_services.items():
         if model_paused and name in _LOCAL_MODEL_SERVICES:
-            log.info("%s paused for an image job: not checked", name)
+            log.info("%s is off on purpose (image job, or no memory for it): not checked", name)
             continue
         if url not in _probe_cache:
             _probe_cache[url] = _check_service(url)

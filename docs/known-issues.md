@@ -802,3 +802,9 @@ approval, which shows the sentence). Not changed there: the new button way skips
 **FIXED 2026-12-29:** a sentence with "where is", "locate", "spot" or "find" and no click word moves the pointer to the place and does not
 click (`_ASKS_WHERE`, `_CLICK_WORD`). "Find and click the report" still clicks; a click word after an article ("where is the Open
 button") is part of the name.
+
+## The audit speed test counts another test's late line (2026-12-31, stuck memory)
+
+`tests/test_audit_perf.py::test_audit_concurrent_no_corruption` sometimes reports 10001 lines instead of 10000 when it runs right after
+`tests/test_agents_reliability_l1.py` on a Mac with the `self_improve` plugin installed: the `slow` tool of that file ends late and its
+`hook_fired` line lands in the temporary log. No line is lost, and the test passes alone and on CI (no plugins there). Not changed.

@@ -130,6 +130,9 @@ os.environ.setdefault("CODEC_SERVICE_WATCHDOG_DIR", tempfile.mkdtemp(prefix="cod
 os.environ["IMAGE_PAUSE_ENABLED"] = "false"
 os.environ["CODEC_MODEL_PAUSE_PATH"] = os.path.join(
     tempfile.mkdtemp(prefix="codec-test-model-pause-"), "model_paused.json")
+# The launcher's waiting file (docs/MEMORY-STUCK-DESIGN.md) likewise: never the owner's live one.
+os.environ["CODEC_MODEL_WAIT_PATH"] = os.path.join(
+    tempfile.mkdtemp(prefix="codec-test-model-wait-"), "model_waiting.json")
 # Mouse control never presses a button of the app the owner has in front (docs/MOUSE-APP-BUTTONS-DESIGN.md);
 # tests/test_ax_press.py turns it on with fakes only.
 os.environ["APP_BUTTONS_ENABLED"] = "false"

@@ -38,13 +38,17 @@ def _launch(tmp_path, model, dry=True, **env):
     # Only the config read (`python -`) is real: a server start prints its arguments instead.
     py.write_text(f'#!/bin/sh\n[ "$1" = "-" ] && exec "{sys.executable}" -\necho "mlx $@"\n')
     py.chmod(0o755)
+    for tool, says in (("sysctl", 68719476736), ("vm_stat", "nothing")):   # not this Mac's memory
+        (tmp_path / tool).write_text(f"#!/bin/sh\necho {says}\n")
+        (tmp_path / tool).chmod(0o755)
     fake = tmp_path / "splash-m1"
     if not fake.exists():
         fake.write_text('#!/bin/sh\necho "splash $@"\n')
         fake.chmod(0o755)
     return subprocess.run(
         ["/bin/bash", str(SCRIPT)], capture_output=True, text=True, timeout=30,
-        env={"HOME": os.environ.get("HOME", "/tmp"), "PATH": "/usr/bin:/bin", "CODEC_CONFIG": str(cfg),
+        env={"HOME": os.environ.get("HOME", "/tmp"), "PATH": f"{tmp_path}:/usr/bin:/bin", "CODEC_CONFIG": str(cfg),
+             "CODEC_MODEL_WAIT_PATH": str(tmp_path / "model_waiting.json"),
              "CODEC_MODEL_VENV": str(tmp_path / "venv"), "CODEC_SPLASH_BIN": str(fake),
              **({"CODEC_LAUNCHER_DRY_RUN": "1"} if dry else {}), **env})
 

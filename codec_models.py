@@ -1131,6 +1131,8 @@ def _server_loading(cfg: Dict[str, Any]) -> bool:
     ago: it binds its port only after the model has loaded."""
     if codec_portable.WINDOWS and _supervisor_kind(cfg) == "windows":
         return False  # no model server of CODEC's own there
+    if model_waiting() is not None:
+        return False  # it loads nothing until there is room
     pm2 = shutil.which("pm2")
     if not pm2:
         return False
@@ -1292,11 +1294,40 @@ def pause_live(marker: Optional[Dict[str, Any]] = None, now: Optional[float] = N
     return now < until and _pid_alive(marker.get("pid"))
 
 
+WAIT_FRESH_S = 120   # the launcher writes its file every 30 s; an older one is a leftover
+
+
+def wait_path() -> str:
+    return os.environ.get("CODEC_MODEL_WAIT_PATH") or os.path.expanduser("~/.codec/model_waiting.json")
+
+
+def model_waiting() -> Optional[Dict[str, Any]]:
+    """{"room_gb", "need_gb"} while scripts/start_model_server.sh waits for memory instead of
+    loading the model (docs/MEMORY-STUCK-DESIGN.md), else None."""
+    try:
+        if time.time() - os.path.getmtime(wait_path()) > WAIT_FRESH_S:
+            return None
+        with open(wait_path()) as f:
+            data = json.load(f)
+        return {"room_gb": float(data["room_gb"]), "need_gb": float(data["need_gb"])}
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
+def waiting_message() -> Optional[str]:
+    waiting = model_waiting()
+    if waiting is None:
+        return None
+    return (f"The local model is not running: it needs {waiting['need_gb']:.0f} GB of memory and this Mac can "
+            f"give {waiting['room_gb']:.0f} GB. It starts by itself when there is room. If closing apps does not "
+            "help, restart the Mac.")
+
+
 def pause_message() -> Optional[str]:
-    """What a caller of the local model is told while it is paused, or None."""
+    """What a caller of the local model is told while it is paused or waits for memory, or None."""
     marker = read_pause()
     if not pause_live(marker):
-        return None
+        return waiting_message()
     try:
         minutes = max(1, int(marker.get("minutes") or 0))
         about = f" for about {minutes} minute{'s' if minutes != 1 else ''}"
