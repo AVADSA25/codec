@@ -112,6 +112,8 @@ def _hold(service: str, cfg: dict) -> str:
     app = SERVICES[service][1]
     if codec_models._supervisor_kind(cfg) != "pm2":
         return "not_pm2"
+    if service == "llm" and codec_models.model_waiting() is not None:
+        return "waiting_for_memory"
     if service == "llm" and codec_alerts._model_paused():
         return "paused_for_image_job"
     procs = _pm2_list()
@@ -208,6 +210,9 @@ def ensure_up(service: str) -> Optional[str]:
         if url is None or codec_alerts._is_listening(url):
             return None
         result = restart(service, url, "down", cfg)
+        if result == "waiting_for_memory":
+            import codec_models
+            return codec_models.waiting_message()
         time.sleep(SKILL_RETRY_S)
         if codec_alerts._is_listening(url):
             return None

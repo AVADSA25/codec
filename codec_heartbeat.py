@@ -120,9 +120,9 @@ def check_system_health(procs=None, now_ts=None):
     # while its marker is live, its silence is not a service_down event.
     try:
         import codec_models
-        if codec_models.pause_live():
+        if codec_models.pause_live() or codec_models.model_waiting() is not None:
             services.pop("LLM/Vision", None)
-            log.info("  LLM/Vision: paused for an image job")
+            log.info("  LLM/Vision: off on purpose (image job, or no memory for it)")
     except Exception:
         pass
     starting = _apps_starting(procs, now_ts)
@@ -866,6 +866,10 @@ MEM_HIGH_TICKS = 2           # high ticks in a row before mem_pressure alerts
 _MEM_CMD_TIMEOUT_S = 10
 _SYSCTL, _MEMORY_PRESSURE, _FOOTPRINT = "/usr/sbin/sysctl", "/usr/bin/memory_pressure", "/usr/bin/footprint"
 _PGREP = "/usr/bin/pgrep"
+_PS, _VM_STAT, _IOREG = "/bin/ps", "/usr/bin/vm_stat", "/usr/sbin/ioreg"
+MEM_SYSTEM_GB = 6.0          # what macOS itself keeps locked on a healthy Mac
+MEM_STUCK_GB = 8.0           # locked memory nothing accounts for, with a dead program: stuck
+MEM_MODEL_AWAKE_GB = 5.0     # above this the model is loaded and its share cannot be told apart
 _UNIT = {"": 1, "B": 1, "K": 1024, "KB": 1024, "M": 1024 ** 2, "MB": 1024 ** 2,
          "G": 1024 ** 3, "GB": 1024 ** 3, "T": 1024 ** 4, "TB": 1024 ** 4}
 
@@ -918,6 +922,22 @@ def footprint_bytes(pid) -> "int | None":
     return None if None in sizes else sum(sizes)
 
 
+def parse_dead_programs(text) -> "int | None":
+    """How many programs in `ps -axo stat=` are stuck while closing (state E), or None."""
+    return sum("E" in line for line in text.split("\n")) if text else None
+
+
+def parse_unexplained_gb(vm_stat, ioreg) -> "float | None":
+    """Locked memory minus the graphics memory in use and macOS's own share, in GB, or None."""
+    page = re.search(r"page size of (\d+) bytes", vm_stat or "")
+    wired = re.search(r"^Pages wired down:\s+(\d+)", vm_stat or "", re.M)
+    graphics = re.findall(r'"In use system memory"=(\d+)', ioreg or "")
+    if not (page and wired and graphics):
+        return None
+    locked = int(wired.group(1)) * int(page.group(1)) - sum(map(int, graphics))
+    return round(max(0.0, locked / 1e9 - MEM_SYSTEM_GB), 1)
+
+
 def _model_server_pid(procs, cfg) -> "int | None":
     """pid of the online PM2 model server app (config model_pm2_process, default qwen3.6)."""
     try:
@@ -965,6 +985,8 @@ def _memory_advice(reading, app) -> str:
     gap between footprint and model, so quitting other apps helps more."""
     free = reading.get("free_pct")
     free_txt = f" {free}% of memory is free." if isinstance(free, int) else ""
+    if reading.get("stuck") == "high":
+        return f"Dead programs hold it: only a restart of the Mac gives it back.{free_txt}"
     if reading.get("model_footprint") == "high":
         return f"Restarting the model server (pm2 restart {app}) gives its memory back.{free_txt}"
     if reading.get("model_footprint") == "ok":
@@ -978,7 +1000,8 @@ def memory_check(procs=None, now_ts=None) -> dict:
     """Read swap, memory pressure and the model server's footprint; alert `mem_pressure` once after
     MEM_HIGH_TICKS ticks in a row with swap above 80% or the footprint above 1.5x the model, and one
     recovery message when a tick is fine again. A figure that cannot be read is 'unknown' and never
-    alerts. The reading goes to MEMORY_STATE_PATH, which GET /api/status shows."""
+    alerts. The same two ticks for `memory_stuck`: dead programs that still hold memory
+    (docs/MEMORY-STUCK-DESIGN.md). The reading goes to MEMORY_STATE_PATH, which GET /api/status shows."""
     import codec_jsonstore
     from codec_alerts import alert_once, alert_resolved
     now_ts = time.time() if now_ts is None else now_ts
@@ -995,7 +1018,8 @@ def memory_check(procs=None, now_ts=None) -> dict:
                "swap": "unknown", "swap_pct": None, "swap_used_mb": None, "swap_total_mb": None,
                "free_pct": parse_memory_pressure(_mem_cmd([_MEMORY_PRESSURE, "-Q"])),
                "model_footprint": "unknown", "model_footprint_gb": None, "model_gb": None,
-               "footprint_ratio": None}
+               "footprint_ratio": None, "stuck": "unknown", "stuck_gb": None,
+               "dead_programs": parse_dead_programs(_mem_cmd([_PS, "-axo", "stat="]))}
     swap = parse_swapusage(_mem_cmd([_SYSCTL, "vm.swapusage"]))
     if swap is not None:
         used, total = swap
@@ -1011,6 +1035,12 @@ def memory_check(procs=None, now_ts=None) -> dict:
         ratio = round(used_bytes / size, 2)
         reading.update(model_footprint="high" if ratio > ratio_limit else "ok", footprint_ratio=ratio,
                        model_gb=round(size / 1e9, 1))
+    if reading["dead_programs"] is not None and (
+            not pid or (used_bytes and used_bytes / 1e9 < MEM_MODEL_AWAKE_GB)):
+        reading["stuck_gb"] = parse_unexplained_gb(
+            _mem_cmd([_VM_STAT]), _mem_cmd([_IOREG, "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"]))
+        if reading["stuck_gb"] is not None:
+            reading["stuck"] = "high" if reading["dead_programs"] and reading["stuck_gb"] >= MEM_STUCK_GB else "ok"
     figures = (reading["swap"], reading["model_footprint"])
     reading["level"] = "high" if "high" in figures else "ok" if "ok" in figures else "unknown"
 
@@ -1022,7 +1052,10 @@ def memory_check(procs=None, now_ts=None) -> dict:
             ticks += 1
         elif reading["level"] == "ok":
             ticks = 0
-        return dict(reading, high_ticks=ticks)
+        stuck = state.get("stuck_ticks")
+        stuck = stuck if isinstance(stuck, int) and not isinstance(stuck, bool) and stuck > 0 else 0
+        stuck = stuck + 1 if reading["stuck"] == "high" else 0 if reading["stuck"] == "ok" else stuck
+        return dict(reading, high_ticks=ticks, stuck_ticks=stuck)
 
     try:
         reading = codec_jsonstore.read_modify_write(MEMORY_STATE_PATH, _mutate)
@@ -1037,7 +1070,25 @@ def memory_check(procs=None, now_ts=None) -> dict:
         parts.append(f"the model server holds {reading['model_footprint_gb']:.1f} GB, "
                      f"{reading['footprint_ratio']:.1f}x its {reading['model_gb']:.1f} GB model")
     log.info(f"Memory: level {reading['level']}, swap {reading['swap_pct']}%, "
-             f"model footprint {reading['model_footprint_gb']} GB, free {reading['free_pct']}%")
+             f"model footprint {reading['model_footprint_gb']} GB, free {reading['free_pct']}%, "
+             f"dead programs {reading['dead_programs']}, stuck {reading['stuck_gb']} GB")
+    if reading["stuck"] == "high" and reading["stuck_ticks"] >= MEM_HIGH_TICKS:
+        n = reading["dead_programs"]
+        alert_once("memory_stuck", "warning",
+                   f"CODEC ALERT: {n} program{'s' if n != 1 else ''} on this Mac closed badly and still "
+                   f"hold{'s' if n == 1 else ''} about {reading['stuck_gb']:.0f} GB of memory. Quitting apps does "
+                   "not free it. Restart the Mac (Apple menu, Restart).")
+    elif reading["stuck"] == "ok":
+        alert_resolved("memory_stuck", "CODEC RECOVERED: the memory held by dead programs is free again.")
+    try:
+        import codec_models
+        waiting = codec_models.waiting_message()
+    except Exception:
+        waiting = None
+    if waiting:
+        alert_once("model_waiting", "warning", f"CODEC ALERT: {waiting}")
+    else:
+        alert_resolved("model_waiting", "CODEC RECOVERED: the local model has room again and starts.")
     if reading["level"] == "high" and reading["high_ticks"] >= MEM_HIGH_TICKS:
         try:
             import codec_models

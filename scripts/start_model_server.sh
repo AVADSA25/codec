@@ -65,7 +65,7 @@ fi
 # a buyer's Mac does not have.
 # Any failure here (missing file, bad JSON, no key) falls through to the
 # defaults rather than refusing to start — a mute CODEC is the worse outcome.
-read -r MODEL PORT PIN ENGINE <<<"$(
+read -r MODEL PORT PIN ENGINE NEED_MB <<<"$(
   CONFIG="$CONFIG" DEFAULT_MODEL="$DEFAULT_MODEL" DEFAULT_PORT="$DEFAULT_PORT" \
   "$PY" - <<'PY' 2>/dev/null || echo "$DEFAULT_MODEL $DEFAULT_PORT on mlx"
 import json, os
@@ -93,16 +93,51 @@ except Exception:
     port = int(os.environ["DEFAULT_PORT"])
 pin = "off" if cfg.get("model_pin") is False else "on"
 engine = "mlx"
+need_mb = 0   # 0: start without looking at the memory
 entries = cfg.get("extra_models")
 for em in entries if isinstance(entries, list) else []:
     if isinstance(em, dict) and em.get("id") == model and em.get("engine") == "splash":
         engine = "splash"
-print(model, port, pin, engine)
+        size = em.get("size_gb")
+        if isinstance(size, (int, float)) and size > 0 and cfg.get("model_wait_for_room") is not False:
+            need_mb = int((size + 12) * 1000)   # 12 GB: its working memory, macOS and the other apps
+print(model, port, pin, engine, need_mb)
 PY
 )"
 
 [ -n "${MODEL:-}" ] || MODEL="$DEFAULT_MODEL"
 [ -n "${PORT:-}" ] || PORT="$DEFAULT_PORT"
+
+# The Mac's memory minus everything locked, in MB: no app can give more than that
+# back. Empty when it cannot be read.
+room_mb() {
+  { PATH="$PATH:/usr/sbin:/usr/bin"; sysctl -n hw.memsize; vm_stat; } 2>/dev/null | awk '
+    NR == 1 { total = $1 }
+    /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") page = $(i + 1) }
+    /^Pages wired down:/ { wired = $4 + 0 }
+    END { if (total > 0 && page > 0 && wired > 0) printf "%d", (total - wired * page) / 1000000 }' || true
+}
+
+# Loading 24 GB into a Mac without room locks it up: the graphics commands time out,
+# the server exits, PM2 starts it again and it loads again (219 times on 30 and 31 Dec
+# 2026, docs/MEMORY-STUCK-DESIGN.md). So wait here until there is room. The first ten
+# looks are quick and silent: after a restart the old copy is still giving its memory
+# back. After that WAIT_FILE, written at every look, tells CODEC why the port is closed.
+wait_for_room() {
+  local need="$1" file="${CODEC_MODEL_WAIT_PATH:-$HOME/.codec/model_waiting.json}" looks=0 room
+  while room="$(room_mb)"; [ -n "$room" ] && [ "$room" -lt "$need" ]; do
+    looks=$((looks + 1))
+    if [ "$looks" -le 10 ]; then
+      sleep "${CODEC_MODEL_WAIT_S:-3}"
+      continue
+    fi
+    [ "$looks" -ne 11 ] || echo "start_model_server: not enough memory, waiting: $room MB is not locked, $need MB needed" >&2
+    (umask 077; printf '{"room_gb": %d.%d, "need_gb": %d.%d}\n' $((room / 1000)) $((room % 1000 / 100)) \
+      $((need / 1000)) $((need % 1000 / 100)) > "$file.new" && mv -f "$file.new" "$file") || true
+    sleep "${CODEC_MODEL_WAIT_S:-30}"
+  done
+  rm -f "$file"
+}
 
 # Splash (docs/SPLASH-ENGINE-DESIGN.md): only for an extra_models entry with
 # "engine": "splash". It serves one model and answers 404 for any other, so it
@@ -120,6 +155,7 @@ if [ "${ENGINE:-mlx}" = "splash" ]; then
     exit 1
   fi
   [ -z "${CODEC_LAUNCHER_DRY_RUN:-}" ] || exit 0
+  [ "${NEED_MB:-0}" -eq 0 ] || wait_for_room "$NEED_MB"
   exec "$SPLASH" serve --model "$MODEL" --host "$HOST" --port "$PORT" --offline --no-webui \
     --max-cache-disk 0 --max-memory 32G --max-context 128K --strict-thinking --idle-release "$IDLE" \
     --default-reasoning-effort none

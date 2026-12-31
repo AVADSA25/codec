@@ -356,7 +356,7 @@ def mem(monkeypatch, tmp_path):
     def cmd(args):
         m.calls.append(list(args))
         return {"sysctl": m.swap, "memory_pressure": m.pressure, "pgrep": None,
-                "footprint": m.footprint}[os.path.basename(args[0])]
+                "footprint": m.footprint}.get(os.path.basename(args[0]))
     monkeypatch.setattr(codec_heartbeat, "_mem_cmd", cmd)
     return m
 
