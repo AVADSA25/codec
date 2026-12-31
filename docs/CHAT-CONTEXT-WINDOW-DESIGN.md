@@ -1,6 +1,7 @@
 # Chat context window per model, and automatic compacting with a handover
 
-Status: design, waiting for the owner's go (31 Dec 2026). No code yet.
+Status: built. Owner's word, 31 Dec 2026: "yes build it as written, and fix the vibe limit too". Where the code differs
+from the first text, the section "As built" says so.
 
 ## What
 
@@ -107,15 +108,47 @@ blocked and nothing is deleted. An answer that lands while a new message is bein
 | `codec_chat.html`, `codec_dashboard.html` | menu, ring, compact line, Settings |
 | `AGENTS.md`, `docs/codec-architecture.md` | the prompt budget paragraph, one audit event `chat_compacted` (counts only) |
 
-Every other reader of `qchat_messages` (`routes/chat.py` earlier conversations, `routes/memory_search.py`, voice context
+Every other reader of `qchat_messages` (`routes/chat.py` earlier conversations, `skills/memory_search.py`, voice context
 rows, versions) skips rows with that source. Regenerate or edit above a handover drops it with the rest of the tail.
 
 ## Not in this change
 
 - **Engine above 128K:** `scripts/start_model_server.sh` is a protected zone and needs a model restart. Proposal for
   later: 256K, measured first.
-- **Voice call** keeps its last 20 turns. **Vibe's coding agent** has the same kind of old limit (10,000 tokens,
-  `vibe_agent.max_context_tokens`, up to 60,000 in Settings > Vibe). It deserves its own measurement.
+- **Voice call** keeps its last 20 turns.
+
+## The Vibe agent
+
+The coding agent had the same kind of old limit: `vibe_agent.max_context_tokens`, 10,000. Raising the number alone
+would have changed little, because every result older than the newest six was shortened whatever the limit was. That
+also changed the middle of the prompt at every step, so the engine read thousands of tokens again each time.
+
+- **Default for a run on this Mac:** 50,000, when the local engine states how much it takes (the sign the chat's Auto
+  goes by, too). Another engine (mlx-vlm) and every cloud run keep 10,000: a cloud run pays for the whole prompt at
+  every step. The owner's own number always wins, up to 80,000 in Settings > Vibe, and it is lowered to what the engine
+  can take. A project's `agent` block can still only lower it.
+- **From 20,000 up, every result stays in full until the limit is reached.** Then the oldest are shortened in one go,
+  down to 60 % of the limit, and stay shortened. So the prompt only grows at its end between two such moments, and the
+  engine reads only what is new. Below 20,000 nothing changed.
+- `local_context`, `run_settings(pid, llm)` and `_messages` in `codec_vibe_agent.py`.
+
+Measured on the Studio with Qwen4 on Splash (31 Dec 2026), a made-up project: read 14 notes one by one, then write a
+table with 42 facts from them. Both limits: right at the first try, 17 steps. Old limit 134 s, new limit 47 s. The
+12 standard tasks of `tools/vibe_agent_eval.py --bar` with the new limit: BAR_RESULT.
+
+## As built
+
+- "Auto" can be chosen by name: `chat_context: {"<model id>": "auto"}` wins over an old `chat_prompt_token_budget`.
+- The switch and the percentage are `chat_compact.enabled` and `chat_compact.at_percent`.
+- The estimate counts digits and Chinese, Japanese and Korean signs one by one: they cost about one token each, and
+  four characters per token was far too low for them.
+- The page part is its own file, `static/chat-compact.js`. The stream sends `{"context": {used, window, due}}` after each
+  reply, and the page then asks for the handover with `POST /api/chat/compact`. Several devices or an older page
+  therefore never compact a chat behind the owner's back.
+- "Start a new chat from this handover" saves the handover together with the first message of the new chat, so an
+  unused click leaves no empty chat behind.
+- The ring shows after the first reply, also when an old chat is opened: the number comes from the server with a reply.
+- Only the newest handover can be edited (`PUT /api/qchat/session/{id}/handover`): the older ones are no longer sent.
 
 ## Tests
 

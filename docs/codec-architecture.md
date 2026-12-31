@@ -230,6 +230,12 @@ Emitted by `codec_vibe_agent` (docs/VIBE-AGENT-DESIGN.md), source `codec-vibe`, 
 | `vibe_agent_command` | `project`, `run`, `n`, `decision` (`once`\|`always`\|`stored`\|`rule`\|`declined`\|`refused`\|`check`; `rule`: one of the owner's rules let it run, P-048; `check`: the project's marked check ran at a finish, P-045 part 2), `program` (the first word if it is plain ASCII, else empty; never the command), `network` (the web was allowed), `exit_code` (null when stopped, timed out or not run), `ms` |
 | `vibe_agent_allow` | `project`, `action` (`allow`\|`forget`\|`allow_rule`\|`forget_rule`\|`check`\|`uncheck`: `check`/`uncheck` the owner marked or cleared the project's check, P-045 part 2; never the command or rule text), `network` (always false for a rule) |
 
+### Chat compacting (2026-12, docs/CHAT-CONTEXT-WINDOW-DESIGN.md)
+
+| Event | extra fields |
+|---|---|
+| `chat_compacted` | `auto` (bool), `reason` (empty, or `voice`, `short`, `failed`, `long`), `messages` (turns read), `window`, `tokens` (the handover's length), `seconds`; outcome `warning` when nothing was written (source `codec-dashboard`; never any text of the chat) |
+
 ### Vibe chat events (2026-10, P-042)
 
 Emitted by `codec_vibe_chat` (docs/VIBE-CHAT-ROUTE-DESIGN.md), source `codec-vibe`, level info, once per accepted `POST /api/vibe/chat`, before the model is called. Counts and booleans only: never a message, a file name, a path, the working folder or any code.

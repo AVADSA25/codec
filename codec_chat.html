@@ -53,9 +53,9 @@ html,body{font-family:var(--font-sans);background:var(--bg);color:var(--text);he
 .cl-btn:hover{background:var(--surface-2)}
 .cl-btn:disabled{opacity:.5}
 .cl-edit{display:block;width:calc(100% - 24px);min-height:220px;margin:4px 12px 10px;padding:10px;border:1px solid var(--border);border-radius:var(--radius-8);background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:var(--fs-14);line-height:1.5;resize:vertical}
-.ctx-ring{width:auto;min-width:36px;padding:0 8px;border-radius:18px;gap:6px;font-family:var(--font-sans);font-size:var(--fs-12);white-space:nowrap}
+.cb-btn.ctx-ring{width:auto;min-width:36px;padding:0 8px;border-radius:18px;gap:6px;font-family:var(--font-sans);font-size:var(--fs-12);white-space:nowrap}
 .ctx-ring[hidden]{display:none}
-.ctx-ring svg{width:18px;height:18px;transform:rotate(-90deg)}
+.ctx-ring svg{flex:none;width:18px;height:18px;transform:rotate(-90deg)}
 .ctx-ring circle{fill:none;stroke-width:4}
 .ctx-track{stroke:var(--border)}
 .ctx-fill{stroke:var(--text-muted)}
@@ -447,7 +447,8 @@ input[type=file]{display:none}
   .input-area{padding:6px 12px 8px;background:var(--bg)}
   .app.is-empty .messages{flex:1;margin-top:0}
   .app.is-empty .input-area{margin-bottom:0}
-  .ctx-ring{width:36px;padding:0}
+  .cb-btn.ctx-ring{width:36px;padding:0}
+  .cb-right{gap:2px}#cbModelSlot:empty{display:none}
   .ctx-txt{display:none}
   #hdrModelSlot #modelSelect{max-width:136px;height:30px;padding:0 10px}
   #hdrModelSlot .cs-menu-btn.cs-menu-pill{max-width:136px;height:30px;padding:0 8px 0 10px}
