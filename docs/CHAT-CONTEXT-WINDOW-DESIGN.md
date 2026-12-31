@@ -58,7 +58,7 @@ the 32,000 thinking ceiling stay under 131,072. Way back: remove the key.
 - **Choices shown:** Auto, 12K, 32K, 64K, 80K, 128K, 256K, 512K, 1M, only those the model in use can take. A local
   choice shows the first-read time; a cloud choice shows the price of one full message, from the entry's prices. The
   monthly cap keeps working.
-- **Where:** the chat page's model menu, and Settings > Models next to each model. Written through `PUT /api/config`
+- **Where:** the chat page's model menu, and Settings, in the block that holds the chat model. Written through `PUT /api/config`
   with a rule (whole number, 2,000 to 1,048,576).
 - **Meter:** a small ring in the composer, "48K of 80K", from the server's own token count when it sends one, else
   the estimate. On a phone only the ring shows, a tap gives the numbers.
