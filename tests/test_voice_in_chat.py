@@ -196,7 +196,7 @@ def test_chat_marks_voice_rows_with_text_never_html():
     fn = CHAT[CHAT.index("function _markVoiceRow("):CHAT.index("function startNewSession()")]
     assert "data[i].source!=='voice'" in fn and "t.textContent='Voice'" in fn and "d.textContent='Voice call'" in fn
     assert "innerHTML" not in fn
-    assert CHAT.count("_markVoiceRow(data,i,addMessage(") == 2, "both ways a chat is drawn"
+    assert CHAT.count("_markVoiceRow(data,i,addMessage(") == 1 and CHAT.count("_addRow(data,i);") == 2, "both ways a chat is drawn"
 
 
 def test_voice_page_passes_the_chat_on_and_goes_back_to_it_after_hanging_up():

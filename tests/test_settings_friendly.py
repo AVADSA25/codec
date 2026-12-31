@@ -268,6 +268,9 @@ def test_every_field_the_api_returns_has_a_label_and_help(client):
     for sec, vals in d.items():
         if sec == "ui_prefs":
             continue  # Page Customization has its own switches
+        if sec == "chat_context":
+            assert 'id="chatWindowSel"' in DASH and "chat_context: set" in DASH
+            continue  # one entry per model, set by the Chat length list in the Language model card
         assert f"sec: '{sec}'" in schema, f"no Settings section for {sec}"
         for key in vals:
             if key in skip:
