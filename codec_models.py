@@ -387,6 +387,51 @@ def list_models() -> Dict[str, Any]:
     return {"active": active, "models": models}
 
 
+# ── How much of a chat one model can take (docs/CHAT-CONTEXT-WINDOW-DESIGN.md) ──
+# The engine says it in GET /v1/models (Splash: `max_model_len`); asked at most every
+# ten minutes per model, every 30 s while there is no answer. A GET never wakes the model.
+_CONTEXT_FRESH_S = 600.0
+_CONTEXT_RETRY_S = 30.0
+_context_seen: Dict[tuple, tuple] = {}      # (server, model id) -> (asked at, tokens or None)
+
+
+def _whole(value: Any) -> Optional[int]:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def _served_context(base: str, model_id: str) -> Optional[int]:
+    """`max_model_len` of `model_id` as the server at `base` states it, or None."""
+    try:
+        with urllib.request.urlopen(base.rstrip("/") + "/models", timeout=1.5) as resp:
+            rows = json.loads(resp.read(1_000_000)).get("data")
+        for row in rows if isinstance(rows, list) else []:
+            if isinstance(row, dict) and row.get("id") == model_id:
+                return _whole(row.get("max_model_len"))
+    except Exception:
+        return None
+    return None
+
+
+def context_limit(model_id: str, config: Optional[Dict[str, Any]] = None) -> Optional[int]:
+    """The most tokens `model_id` can take, prompt and answer together, or None when nobody
+    says. A cloud model: `context_tokens` on its `extra_models` entry. A local one: what the
+    engine states, else that same field. Blocking (a short local GET): call it off the loop."""
+    cfg = config if config is not None else _load_config()
+    stated = next((_whole(em.get("context_tokens")) for em in (cfg.get("extra_models") or [])
+                   if isinstance(em, dict) and em.get("id") == model_id), None)
+    if codec_cloud_models.entry_for_id(model_id, cfg) is not None:
+        return stated
+    base, _ = local_server_model(cfg)
+    if not codec_cloud_models.is_local_url(base):
+        return stated
+    key, now = (base, model_id), time.monotonic()
+    asked, tokens = _context_seen.get(key, (None, None))
+    if asked is None or now - asked > (_CONTEXT_FRESH_S if tokens else _CONTEXT_RETRY_S):
+        tokens = _served_context(base, model_id) or tokens     # no answer: the last one stands
+        _context_seen[key] = (now, tokens)
+    return tokens or stated
+
+
 def _cloud_role(model_id: str, role: str, cfg: Dict[str, Any]) -> str:
     """Picker text for a cloud model: its role plus this month's spend, so the
     cost is visible where the switch is made."""

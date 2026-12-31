@@ -76,7 +76,7 @@ def test_no_memory_recall_in_a_temporary_chat(monkeypatch):
             return [{"timestamp": "2026-09-28T10:00:00", "role": "user", "content": "the garden needs water"}]
 
     db = sqlite3.connect(":memory:", check_same_thread=False)
-    db.execute("CREATE TABLE qchat_messages (id INTEGER PRIMARY KEY, role TEXT, content TEXT, timestamp TEXT)")
+    db.execute("CREATE TABLE qchat_messages (id INTEGER PRIMARY KEY, role TEXT, content TEXT, timestamp TEXT, source TEXT)")
     monkeypatch.setattr(codec_memory, "CodecMemory", FakeMemory)
     monkeypatch.setattr(qchat, "qchat_db", lambda: db)
     monkeypatch.setattr(chat, "_fetch_url_content", lambda url, max_chars=8000: "page text")

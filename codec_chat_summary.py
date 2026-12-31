@@ -29,6 +29,7 @@ log = logging.getLogger("codec_dashboard")
 
 VOICE_SESSION_PATH = os.path.expanduser("~/.codec/voice_session.json")
 NOTES_START = "(NOTES ON THE EARLIER PART OF THIS CHAT"
+HANDOVER_START = "(HANDOVER OF THE EARLIER PART OF THIS CHAT"   # codec_chat_compact
 # The same markers as routes.chat (a test pins them equal): this turn's context
 # message, and the blocks codec_chat.html writes for an attached file or image.
 INTERNAL_CONTEXT_START = "(INTERNAL CONTEXT"
@@ -120,12 +121,14 @@ def _tokens(text: str) -> int:
 
 def _bounds(messages: list) -> Tuple[int, int]:
     """(start, end) of the chat history in `messages`, as routes.chat._fit_prompt_budget reads it:
-    after the system message, before this turn's (INTERNAL CONTEXT ...) message and the latest
-    user message. (0, 0) when there is no user message."""
+    after the system message and a handover (codec_chat_compact), before this turn's (INTERNAL
+    CONTEXT ...) message and the latest user message. (0, 0) when there is no user message."""
     last = next((i for i in range(len(messages) - 1, -1, -1) if messages[i].get("role") == "user"), None)
     if last is None:
         return 0, 0
     start = 1 if last > 0 and messages[0].get("role") == "system" else 0
+    if start < last and str(messages[start].get("content") or "").startswith(HANDOVER_START):
+        start += 1
     end = last
     before = messages[last - 1] if last - 1 >= start else None
     if (before and before.get("role") == "user" and isinstance(before.get("content"), str)

@@ -75,6 +75,8 @@ def _search_all(query, limit=15, unread=None):
             # skip them once the dashboard has added that column.
             cols = {c[1] for c in conn.execute("PRAGMA table_info(qchat_messages)")}
             live = " AND superseded_at IS NULL" if "superseded_at" in cols else ""
+            if "source" in cols:        # a handover repeats what the chat above it says
+                live += " AND COALESCE(source, '') != 'handover'"
             rows = conn.execute(
                 "SELECT role, content, timestamp FROM qchat_messages "
                 "WHERE content LIKE ? COLLATE NOCASE" + live + " ORDER BY id DESC LIMIT ?",
