@@ -1,6 +1,6 @@
 # Sovereign AI Workstation — Full Product Breakdown
 
-> Engine: **CODEC v4.0** — 370 features · 94 skills · 2000+ tests · 52K+ lines of production code · 7 products
+> Engine: **CODEC v4.0** — 370 features · 95 skills · 2000+ tests · 52K+ lines of production code · 7 products
 
 The product name is **Sovereign AI Workstation**. Throughout this document
 and the codebase, **CODEC** refers to the underlying open-source engine /
@@ -213,7 +213,7 @@ The table groups the main built-in skills; `skills/.manifest.json` lists all of 
 | **Vision & Mouse** (2) | mouse_control (the app's own button by name, else UI-TARS vision click), screenshot_text |
 | **AI & Content** (6) | `AI_News_Digest` (ai_news_digest), create_skill, skill_forge, translate, web_search, memory_search |
 | **Memory Layer** (5) | memory_search (FTS5), memory_history (temporal facts), memory_entities (CCF map), memory_save, auto_memorize, fact_extract |
-| **Utilities** (12) | bitcoin_price, calculator, json_formatter, notes, password_generator, pomodoro, `qr_generator`, reminders, `time` (time_date), timer, weather, web_fetch |
+| **Utilities** (13) | bitcoin_price, calculator, json_formatter, kill_test, notes, password_generator, pomodoro, `qr_generator`, reminders, `time` (time_date), timer, weather, web_fetch |
 | **Communication** (2) | imessage_send, tts_say |
 | **Smart Home** (1) | philips_hue |
 | **Media** (1) | music (Spotify + Apple Music) |

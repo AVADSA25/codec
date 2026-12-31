@@ -53,6 +53,7 @@
     "health_check.py": "c8aabac7149c2ce1b0660a51f93f3ad2312afcf0a07829d3b94b26eeb669bf61",
     "imessage_send.py": "8fe48175f40ab063b3c2c9460ba90af0a6d264fa3bfea75335c301d7b3c685fc",
     "json_formatter.py": "0c06ecbe20b4df0b523ae16278b8c4257463491383a8ca82415e0b16e615628a",
+    "kill_test.py": "7830b7e0ec6f01b668d7156b07041e9c1db4bc6fcb9eb251b5772d5a0759338f",
     "mcp_connect.py": "d3e7a9a172dc0bac1450c2fd8e75d8dd903a8a2b9e23b6386143fe98b0bc5ca9",
     "memory_entities.py": "252ad5861d614b916504b8af6300c4a8c62622c9f6c15238b11d6c6a052bada7",
     "memory_history.py": "a61c7ee32694d945400053be16708e4f8c07ecd67f11f136b4ed0b74915ff8f1",

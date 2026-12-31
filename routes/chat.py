@@ -583,6 +583,9 @@ CHAT_SKILL_ALLOWLIST = {
     # Read-only status skills the Skills page lists for Chat (UI P3.6): service health,
     # backup state, an audit summary and a fact's history. None writes anything.
     "health_check", "backup_status", "audit_report", "memory_history",
+    # Kill test: judges a claim by the numbers in a CSV file the owner names. Writes only
+    # its own ~/.codec/kill_tests, and refuses a model-written tag.
+    "kill_test",
 }
 
 
