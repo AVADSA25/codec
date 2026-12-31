@@ -134,7 +134,8 @@ also changed the middle of the prompt at every step, so the engine read thousand
 
 Measured on the Studio with Qwen4 on Splash (31 Dec 2026), a made-up project: read 14 notes one by one, then write a
 table with 42 facts from them. Both limits: right at the first try, 17 steps. Old limit 134 s, new limit 47 s. The engine
-read about 97,000 tokens again in the old run and about 30,000 in the new one.
+read about 97,000 tokens again in the old run and about 30,000 in the new one. The 12 standard tasks
+(`tools/vibe_agent_eval.py --bar`) with the new limit: 12 of 12 at the first try.
 
 ## As built
 
