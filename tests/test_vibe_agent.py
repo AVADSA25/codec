@@ -509,6 +509,38 @@ def test_older_results_are_shortened_when_the_context_is_full(scripted, cfg):
         assert va.Run._estimate(call) <= 2000
 
 
+def test_a_local_engine_that_states_its_limit_gives_the_agent_more(cfg, monkeypatch):
+    import codec_models
+    seen = {"limit": None}
+    monkeypatch.setattr(codec_models, "context_limit", lambda model, c=None: seen["limit"])
+    local, cloud = va._Llm("local", "http://127.0.0.1:8083/v1", "m", "m", ""), va._Llm("cloud", "https://x", "m", "m", "x")
+    pid = make_project()
+    assert va.run_settings(pid, local)["max_context_tokens"] == 10000                      # nobody says: as before
+    seen["limit"] = 131072
+    assert va.run_settings(pid, local)["max_context_tokens"] == va.LOCAL_CONTEXT == va.local_context()
+    assert va.run_settings(pid, cloud)["max_context_tokens"] == va.run_settings(pid)["max_context_tokens"] == 10000
+    seen["limit"] = 32768
+    assert va.local_context("m") == int((32768 - 3000) / 1.5)                             # never more than it takes
+    seen["limit"] = 131072
+    cfg["vibe_agent"] = {"max_context_tokens": 12000}
+    assert va.run_settings(pid, local)["max_context_tokens"] == 12000                      # the owner's number wins
+
+
+def test_with_room_every_result_stays_until_it_is_full_then_the_oldest_go_in_one_step(monkeypatch, cfg):
+    monkeypatch.setattr(va, "KEEP_ALL_FROM", 5000)
+    view, model, _ = run_long(monkeypatch, cfg, va.KEEP_ALL_FROM, False)
+    assert end_of(view)["status"] == "done"
+    short = [sum("(shortened to save space" in m["content"] for m in call) for call in model.calls]
+    sizes = [va.Run._estimate(call) for call in model.calls]
+    assert max(sizes) <= va.KEEP_ALL_FROM and short[va.FULL_RESULTS + 4] == 0              # the six newest is not the limit
+    jumps = [i for i in range(1, len(short)) if short[i] != short[i - 1]]
+    assert short == sorted(short) and 1 <= len(jumps) <= 6 < short[jumps[0]], (short, sizes)     # rarely, and many at once
+    assert sizes[jumps[0]] < sizes[jumps[0] - 1] * 0.75
+    for i in range(1, len(model.calls)):                                                   # between two such steps the
+        if i not in jumps:                                                                 # prompt only grows at its end
+            assert model.calls[i][:-3] == model.calls[i - 1][:-1]
+
+
 def test_every_model_call_sends_the_meter_the_servers_count_or_the_estimate_times_1_4(scripted, cfg):
     # P-049: display only. A stream closed after its tool block has no usage chunk, so it is the marked estimate.
     # (P-072: a read block is taken at the first line after it that cannot start another block.)

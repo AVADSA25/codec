@@ -395,6 +395,10 @@ async def get_config():
         vals = {k: rule[2] for k, rule in rules.items()}
         vals.update({k: v for k, v in saved.items() if block in ("ui_prefs", "chat_context") or k in rules})
         result[block] = vals
+    agent = config.get("vibe_agent")
+    if not (isinstance(agent, dict) and "max_context_tokens" in agent):     # not set: what the model in use gets
+        import codec_vibe_agent
+        result["vibe_agent"]["max_context_tokens"] = await asyncio.to_thread(codec_vibe_agent.local_context)
     # Mask sensitive fields before sending to the client
     for section in result.values():
         if isinstance(section, dict):

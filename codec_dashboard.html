@@ -3772,7 +3772,7 @@ var SETTINGS_SCHEMA = [
     { k: 'enabled', label: 'Coding agent', help: 'The Agent mode in Vibe. Off: Vibe answers in chat mode only.', c: 'switch' },
     { k: 'max_steps', label: 'Steps per run', help: 'A run stops after this many steps. The files keep the work done so far.', c: 'number', min: 1, max: 100, unit: 'steps' },
     { k: 'max_seconds', label: 'Working time per run', help: 'A run stops after this much work. Time spent waiting for you is not counted.', c: 'number', min: 30, max: 3600, unit: 's' },
-    { k: 'max_context_tokens', label: 'Context limit', help: 'How much the model reads at each step. Older results are shortened to fit.', c: 'number', min: 2000, max: 60000, unit: 'tokens' },
+    { k: 'max_context_tokens', label: 'Context limit', help: 'How much the model reads at each step on this Mac. When it is full, older results are shortened.', c: 'number', min: 2000, max: 80000, unit: 'tokens' },
     { k: 'max_reply_tokens', label: 'Reply limit', help: 'The longest reply the model may write in one step.', c: 'number', min: 300, max: 8000, unit: 'tokens' },
     { k: 'wait_seconds', label: 'Wait for my answer', help: 'How long a run waits for your answer or approval before it stops.', c: 'number', min: 5, max: 3600, unit: 's' },
     { k: 'allow_commands', label: 'Let the agent ask to run commands', help: 'Tests and builds, each approved by you at this Mac. Off: the agent is never offered commands.', c: 'switch', macOnly: true },

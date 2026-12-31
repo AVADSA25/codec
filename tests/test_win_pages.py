@@ -239,7 +239,7 @@ def test_settings_offers_what_the_computer_has(windows):
     got = run("""
 var WINDOWS = %s, box = {}, document = { getElementById: function () { return box; } };
 function same(s) { return s; }
-var escHtml = same, escAttr = same, loadHotkeyPresets = same, loadVibeDoctor = same, loadModelFit = same;
+var escHtml = same, escAttr = same, loadHotkeyPresets = same, loadVibeDoctor = same, loadModelFit = same, loadChatWindow = same;
 %s
 var cfg = {}, all = [];
 SETTINGS_SCHEMA.forEach(function (s) {
@@ -260,7 +260,7 @@ console.log(JSON.stringify({ all: all, html: box.innerHTML }));
         assert {"Best model for this Mac", "Keyboard preset", "Check"} <= set(labels)
         return
     assert titles == ["Identity", "Language model", "Vision", "Text-to-Speech", "Speech-to-Text", "Hotkeys", "Wake Word", "Authentication", "Shift report", "Observer",
-                      "Morning briefing sources", "Questions", "Step budget", "Vibe"]
+                      "Morning briefing sources", "Questions", "Step budget", "Long chats", "Vibe"]
     assert {"Provider", "Server address", "API key", "Require login", "Hour", "Watch what I am working on", "Steps per run"} <= set(labels)
     assert not {"Read text on screen", "Reminders", "Let the agent ask to run commands", "Check"} & set(labels)
     assert "Voice steps per request" in labels
