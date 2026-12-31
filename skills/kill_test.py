@@ -93,6 +93,8 @@ def _read(path):
         raise ValueError("the file needs the columns group and value, and at least one row")
     out = []
     for n, row in enumerate(rows, 2):
+        if None in row:  # "40,5" would be read as 40
+            raise ValueError(f"line {n} has more columns than the first line (write 40.5, not 40,5)")
         try:
             value = float(row["value"])
         except (TypeError, ValueError):
@@ -149,9 +151,10 @@ def _judge(test, rows):
     mark = test["at_least"]
     if noise * SURE > mark:
         need = math.ceil(min(len(old), len(new)) * (noise * SURE / mark) ** 2)
-        return "NOT ENOUGH DATA", [f"These numbers jump around too much: they can only show a gain of {noise * SURE:.0f}% "
-                                   f"or more, and your mark is {mark:g}%.", f"About {need} rows in each group would do. Or lock a new claim with a "
-                                   f"mark of {math.ceil(noise * SURE)}% or more."]
+        least = math.ceil(noise * SURE)
+        return "NOT ENOUGH DATA", [
+            f"These numbers jump around too much: they can only show a gain of {least}% or more, and your mark is {mark:g}%.",
+            f"About {need} rows in each group would do. Or lock a new claim with a mark of {least}% or more."]
     half = len(new) // 2
     parts = [(sum(p) / len(p) - base) * scale for p in (new[:half], new[half:])]
     big, lasting = gain >= mark, min(parts) >= mark / 2
@@ -204,8 +207,9 @@ def _list(tests):
 def run(task, app="", ctx=""):
     if "llm-routed" in (app or "").lower():
         return "I only lock or judge a claim when you ask me directly, in your own message."
-    m = re.search(r"\bkill test\b[ \t:,]*(new|run|list)?\b[ \t:,]*([\w-]*)[^\n]*(.*)", task or "", re.I | re.S)
-    word, name, rest = ((m[1] or "").lower(), m[2].lower(), m[3]) if m else ("", "", "")
+    text = re.sub(r"^.*?\bkill test\b", "", task or "", count=1, flags=re.I | re.S)  # picked with '@', the words are not there
+    word, name, rest = re.match(r"[\s:,]*(?:(new|run|list)\b)?[ \t:,]*([\w-]*)[^\n]*(.*)", text, re.I | re.S).groups()
+    word, name = (word or "").lower(), name.lower()
     if word == "new":
         return _new(name, rest)
     if word == "run":

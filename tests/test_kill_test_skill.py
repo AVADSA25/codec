@@ -131,6 +131,7 @@ def test_it_says_when_the_numbers_were_there_first(folder):
 @pytest.mark.parametrize("text, says", [
     ("group,value\nwithout,40\nwith,\n", "line 3"),
     ("group,value\nwithout,nan\n", "line 2"),
+    ("group,value\nwithout,40\nwith,40,5\n", "line 3"),
     ("group,value\nwithout,40\nmaybe,41\n", '"maybe"'),
     ("day,bookings\n1,40\n", "columns group and value"),
     ("", "columns group and value"),
@@ -215,6 +216,7 @@ def test_a_whole_form_typed_in_the_chat_arrives_line_by_line(folder, monkeypatch
     name, out = chat._try_skill("K" + form[1:])
     assert name == "kill_test" and out.startswith("Locked: my-claim")
     assert chat._try_skill("What is a kill test?")[0] == "kill_test"
+    assert "already locked" in chat._try_explicit_skill("kill_test", form.removeprefix("kill test "))[1]
 
 
 def test_the_example_in_the_help_can_be_locked(folder, monkeypatch):
