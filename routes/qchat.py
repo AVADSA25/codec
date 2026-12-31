@@ -218,8 +218,8 @@ async def qchat_session(sid: str):
         atts = _attachments_out(r[3])
         if atts:
             m["attachments"] = atts
-        if r[4] == "voice":
-            m["source"] = "voice"
+        if r[4] in ("voice", "handover"):
+            m["source"] = r[4]
         out.append(m)
     return out
 
@@ -232,6 +232,7 @@ VOICE_CONTEXT_ROWS = 12
 VOICE_CONTEXT_ROW_CHARS = 800
 VOICE_CONTEXT_TOTAL_CHARS = 4000
 VOICE_ROW_MAX_CHARS = 4000
+HANDOVER_MAX_CHARS = 60_000
 
 
 def valid_chat_id(sid) -> bool:
@@ -240,13 +241,14 @@ def valid_chat_id(sid) -> bool:
 
 def voice_context_rows(sid: str) -> list:
     """The newest lines of a chat, for a voice call started from it: user and assistant
-    rows only, each cut at 800 characters, 4,000 in all, the oldest dropped first.
+    rows only (no handover), each cut at 800 characters, 4,000 in all, the oldest dropped first.
     Returned oldest first as (role, text). Empty for a bad id or an unknown chat."""
     if not valid_chat_id(sid):
         return []
     rows = qchat_db().execute(
         "SELECT role, content FROM qchat_messages WHERE session_id=? AND superseded_at IS NULL "
-        "AND role IN ('user', 'assistant') ORDER BY id DESC LIMIT ?", (sid, VOICE_CONTEXT_ROWS)).fetchall()
+        "AND role IN ('user', 'assistant') AND COALESCE(source, '') != 'handover' "
+        "ORDER BY id DESC LIMIT ?", (sid, VOICE_CONTEXT_ROWS)).fetchall()
     out, total = [], 0
     for role, content in rows:
         text = str(content or "").strip()
@@ -325,6 +327,7 @@ def _chat_for_export(sid: str):
         return None
     return {"id": sid, "title": s[0] or "Chat", "created_at": s[1], "updated_at": s[2],
             "messages": [{"role": r[0], "content": r[1], "timestamp": r[2],
+                          **({"source": "handover"} if r[4] == "handover" else {}),
                           "attachments": [{k: v for k, v in a.items() if k != "thumb"} for a in _attachments_out(r[3])]}
                          for r in _current_messages(conn, sid)]}
 
@@ -339,7 +342,8 @@ def _export_markdown(chat: dict) -> str:
     if chat.get("created_at"):
         out += [f"_Started {when(chat['created_at'])}, exported from CODEC {datetime.now().strftime('%Y-%m-%d %H:%M')}._", ""]
     for m in chat["messages"]:
-        who = "You" if m["role"] == "user" else "CODEC"
+        who = ("Handover written by CODEC" if m.get("source") == "handover"
+               else "You" if m["role"] == "user" else "CODEC")
         stamp = when(m.get("timestamp"))
         out += [f"**{who}**" + (f" · {stamp}" if stamp else ""), "", (m.get("content") or "").rstrip(), ""]
         names = [a.get("name") for a in (m.get("attachments") or []) if a.get("name")]
@@ -432,14 +436,33 @@ async def qchat_save(request: Request):
         conn.executemany("UPDATE qchat_messages SET superseded_at=? WHERE id=?", [(now, i) for i in ids])
     for m in messages:
         atts = _clean_attachments(m.get("attachments"))
-        conn.execute("INSERT INTO qchat_messages (session_id, role, content, timestamp, user_id, attachments) "
-                     "VALUES (?, ?, ?, ?, ?, ?)",
+        # The one source the page may name: the row a long chat goes on from (codec_chat_compact).
+        source = "handover" if m.get("source") == "handover" and m.get("role") == "user" else None
+        conn.execute("INSERT INTO qchat_messages (session_id, role, content, timestamp, user_id, attachments, source) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?)",
                      (sid, m.get("role", "user"), m.get("content", ""), now, user_id,
-                      json.dumps(atts, ensure_ascii=False) if atts else None))
+                      json.dumps(atts, ensure_ascii=False) if atts else None, source))
     conn.commit()
     rows = conn.execute("SELECT COUNT(*) FROM qchat_messages WHERE session_id=? AND superseded_at IS NULL",
                         (sid,)).fetchone()[0]
     return {"ok": True, "rows": rows}
+
+
+@router.put("/api/qchat/session/{sid}/handover")
+async def qchat_edit_handover(sid: str, request: Request):
+    """The owner corrected the newest handover of a chat (docs/CHAT-CONTEXT-WINDOW-DESIGN.md)."""
+    try:
+        content = (await request.json()).get("content")
+    except Exception:
+        content = None
+    if not isinstance(content, str) or not content.strip() or len(content) > HANDOVER_MAX_CHARS:
+        return JSONResponse({"error": "content is required"}, status_code=400)
+    conn = qchat_db()
+    done = conn.execute(
+        "UPDATE qchat_messages SET content=? WHERE id = (SELECT MAX(id) FROM qchat_messages "
+        "WHERE session_id=? AND source='handover' AND superseded_at IS NULL)", (content, sid)).rowcount
+    conn.commit()
+    return {"ok": True} if done else JSONResponse({"error": "This chat has no handover"}, status_code=404)
 
 
 # P2.7: thumbs up / down on a reply. The reasons are the three the page offers.
@@ -516,7 +539,7 @@ async def qchat_search(q: str = "", limit: int = 20):
         """SELECT m.session_id, s.title, m.content, m.role, m.timestamp
            FROM qchat_messages m
            LEFT JOIN qchat_sessions s ON m.session_id = s.id
-           WHERE m.content LIKE ? AND m.superseded_at IS NULL
+           WHERE m.content LIKE ? AND m.superseded_at IS NULL AND COALESCE(m.source, '') != 'handover'
            ORDER BY m.timestamp DESC LIMIT ?""",
         (keyword, min(limit, 50))
     ).fetchall()

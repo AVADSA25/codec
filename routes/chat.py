@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import collections
+import functools
 import json
 import logging
 import math
@@ -45,7 +46,9 @@ from fastapi.responses import JSONResponse
 from codec_audit import log_event
 import codec_llm  # A-12 canonical LLM caller
 import codec_thinking  # thinking budgets per use (docs/QWEN4-LIMITS-DESIGN.md)
+import codec_chat_compact  # a long chat goes on from a handover
 import codec_chat_summary  # P-038 notes on the earlier part of a long chat
+import codec_chat_window  # how much of a chat the model in use gets
 from codec_chat_stream import SkillTagBuffer, SKILL_TAG_RE  # A-6 token machine
 from codec_chat_pipeline import _StepBudget, _is_conversational  # B6-P2
 from codec_chat_pipeline import (  # Step 10 Q11 wiring (2026-07)
@@ -361,7 +364,8 @@ def _recall_memory(messages: list, meta: dict | None = None, temporary: bool = F
                 keyword = f"%{last_text[:80]}%"
                 qrows = _qc.execute(
                     "SELECT role, content, timestamp FROM qchat_messages "
-                    "WHERE content LIKE ? COLLATE NOCASE ORDER BY id DESC LIMIT 6",
+                    "WHERE content LIKE ? COLLATE NOCASE AND COALESCE(source, '') != 'handover' "
+                    "ORDER BY id DESC LIMIT 6",
                     (keyword,)
                 ).fetchall()
                 if qrows:
@@ -379,7 +383,8 @@ def _recall_memory(messages: list, meta: dict | None = None, temporary: bool = F
                         log.info(f"Memory recall injected (chat targeted): {len(lines) - 2} msgs")
             # Recent chat messages for continuity
             qrecent = _qc.execute(
-                "SELECT role, content, timestamp FROM qchat_messages ORDER BY id DESC LIMIT 5"
+                "SELECT role, content, timestamp FROM qchat_messages "
+                "WHERE COALESCE(source, '') != 'handover' ORDER BY id DESC LIMIT 5"
             ).fetchall()
             if qrecent:
                 lines = ["[RECENT MEMORY — CHAT]"]
@@ -1172,15 +1177,16 @@ def _build_chat_system_prompt(config: dict, budget, has_attachment: bool,
 # ── Prompt budget (P-034, docs/CHAT-PROMPT-BUDGET-DESIGN.md) ───────────────────
 # Deep Chat resends its whole history, and every attached file up to 80,000
 # characters, on every turn, and the local server reads all of it again each
-# time. _fit_prompt_budget keeps one turn's prompt under
-# config.json:chat_prompt_token_budget: the system prompt, this turn's context and
+# time. _fit_prompt_budget keeps one turn's prompt under the window of the model in
+# use (codec_chat_window, docs/CHAT-CONTEXT-WINDOW-DESIGN.md): the system prompt, this turn's context and
 # the latest message stay as they are, an older attachment becomes an excerpt
 # chosen by relevance to the latest message, and the oldest turns go first.
 # Per turn only: nothing is stored.
-CHAT_PROMPT_TOKEN_BUDGET = 12000
-_MIN_PROMPT_TOKEN_BUDGET = 2000
+CHAT_PROMPT_TOKEN_BUDGET = codec_chat_window.DEFAULT_WINDOW
 CHARS_PER_TOKEN = 3.5            # 80,000 characters = about 23k tokens
 _TOKENS_PER_MESSAGE = 4
+_DIGIT_RE = re.compile(r"[0-9]")
+_WIDE_RE = re.compile("[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]")
 _EXCERPT_WINDOW = 1500           # characters in one scored window of a file
 _EXCERPT_STEP = 1200             # windows overlap: a sentence on a boundary is whole in one
 _EXCERPT_GAP = "\n[...]\n"
@@ -1205,35 +1211,25 @@ _EXCERPT_NOTE = (
 
 def estimate_prompt_tokens(messages: list) -> int:
     """The one token estimate of the chat prompt budget (P-034), used for the cap and by its
-    tests: 3.5 characters a token, rounded up per message, plus 4 a message."""
+    tests: 3.5 characters a token, rounded up per message, plus 4 a message. A digit is a
+    token of its own and Chinese, Japanese or Korean takes about 1.7 characters a token
+    (measured on Qwen4), so a sheet of numbers does not go over the model's limit."""
     total = 0
     for m in messages or []:
         content = m.get("content") if isinstance(m, dict) else ""
         if isinstance(content, list):  # multimodal parts: count their text
             content = " ".join(str(p.get("text", "")) for p in content if isinstance(p, dict))
-        size = len(content) if isinstance(content, str) else 0
-        total += math.ceil(size / CHARS_PER_TOKEN) + _TOKENS_PER_MESSAGE
+        text = content if isinstance(content, str) else ""
+        digits, wide = len(_DIGIT_RE.findall(text)), 0 if text.isascii() else len(_WIDE_RE.findall(text))
+        total += math.ceil((len(text) - digits - wide) / CHARS_PER_TOKEN + digits + wide / 1.7) + _TOKENS_PER_MESSAGE
     return total
 
 
-def _prompt_token_budget(config: dict) -> int:
-    """config.json:chat_prompt_token_budget (P-034). 0 or below turns the cap off, a value
-    under 2,000 counts as 2,000, anything that is not a number means the default."""
-    raw = (config or {}).get("chat_prompt_token_budget", CHAT_PROMPT_TOKEN_BUDGET)
-    if codec_portable.WINDOWS and "chat_prompt_token_budget" not in (config or {}):
-        import codec_models
-        import codec_win_llm
-        if codec_models.same_server((config or {}).get("llm_base_url"), codec_models.DEFAULT_BASE_URL):
-            raw = codec_win_llm.PROMPT_TOKENS        # a PC's processor reads them, not a graphics card
-    if isinstance(raw, bool):
-        return CHAT_PROMPT_TOKEN_BUDGET
-    try:
-        value = int(raw)
-    except (TypeError, ValueError, OverflowError):
-        return CHAT_PROMPT_TOKEN_BUDGET
-    if value <= 0:
-        return 0
-    return max(value, _MIN_PROMPT_TOKEN_BUDGET)
+def _prompt_token_budget(config: dict, model: str | None = None) -> int:
+    """The window for `model` in estimated tokens (codec_chat_window.window), 0 = no cap.
+    It may ask the local engine what the model can take, so async callers use a thread."""
+    import codec_models
+    return codec_chat_window.window(config, model or codec_models.resolve("chat", config or {}))
 
 
 def _excerpt_terms(text: str) -> list:
@@ -1324,13 +1320,23 @@ def _attachment_excerpt(docs: list, question: str, cap_tokens: int) -> tuple:
     return "\n\n".join(parts), shown_names, left_out
 
 
-def _fit_prompt_budget(messages: list, budget: int):
+def _window_and_fit(config: dict, model: str) -> tuple:
+    """(window, fit) for one turn on `model`: _fit_prompt_budget with the most this model can
+    take, so a big new file never pushes a prompt over it. Blocking (codec_models.context_limit)."""
+    import codec_models
+    limit = codec_models.context_limit(model, config)
+    most = limit - min(codec_thinking.CEILING, limit // 4) if limit else 0
+    return _prompt_token_budget(config, model), functools.partial(_fit_prompt_budget, most=most)
+
+
+def _fit_prompt_budget(messages: list, budget: int, most: int = 0):
     """P-034: one turn's prompt under `budget` tokens by estimate_prompt_tokens. Returns
     (messages to send, what was done) or (messages, None) when nothing changed.
 
     Kept as they are: the system message, this turn's (INTERNAL CONTEXT ...) message and
     the latest user message. The latest message's own attachment blocks are not counted,
-    so the turn that brings a file may go over once, by that file. An attachment in an
+    so the turn that brings a file may go over once, by that file, but not over `most` (what
+    the model can take, 0 = not known). An attachment in an
     older message is cut out of it and comes back as one excerpt message just before the
     latest message, chosen by relevance to it, at most a third of the budget. Older turns
     (a user message and what follows it) come back newest first while they fit, so the
@@ -1345,13 +1351,16 @@ def _fit_prompt_budget(messages: list, budget: int):
     allowance = sum(math.ceil(len(m.group(2) if m.group(1) is not None else m.group(4)) / CHARS_PER_TOKEN)
                     for m in _ATTACHMENT_RE.finditer(latest))
     limit = budget + allowance
+    if most:
+        limit = max(budget, min(limit, most))
     if estimate_prompt_tokens(messages) <= limit:
         return messages, None
 
     head = [messages[0]] if last > 0 and messages[0].get("role") == "system" else []
-    # P-038: notes on the earlier part of the chat stay with the system message.
-    if len(head) < last and codec_chat_summary.is_notes_message(messages[len(head)]):
-        head = messages[:len(head) + 1]
+    # A handover and the P-038 notes on the earlier part of the chat stay with the system message.
+    for is_kept in (codec_chat_compact.is_handover_message, codec_chat_summary.is_notes_message):
+        if len(head) < last and is_kept(messages[len(head)]):
+            head = messages[:len(head) + 1]
     ctx_at = last
     before = messages[last - 1] if last - 1 >= len(head) else None
     if (before and before.get("role") == "user" and isinstance(before.get("content"), str)
@@ -1448,7 +1457,7 @@ def _maybe_escalate_suggestion(user_text: str, session_id: str):
 
 
 def _post_reply_checks(reply: str, actions: list, last_user_text: str, messages: list,
-                       session_id: str, stream: bool, notes_job=None) -> tuple:
+                       session_id: str, stream: bool, notes_job=None, turn=None) -> tuple:
     """The checks every finished chat reply goes through, stream:true and stream:false
     alike (P-099, docs/CHAT-REPLY-PARITY-DESIGN.md): the Project suggestion (Step 10
     Q11), the claim-to-artifact check and the premise check. A new rule for finished
@@ -1504,8 +1513,16 @@ def _post_reply_checks(reply: str, actions: list, last_user_text: str, messages:
             )
     except Exception as e:
         log.warning(f"[Chat] premise check skipped{where}: {e}")
-    # P-038: notes on a long chat are written after the reply, in the background.
-    if notes_job is not None:
+    # How full the chat is, and whether the page should ask for a handover (codec_chat_compact).
+    if turn is not None:
+        try:
+            turn.finish(reply)
+        except Exception as e:
+            log.warning(f"[Chat] context check skipped{where}: {e}")
+    # P-038: notes on a long chat are written after the reply, in the background. Not while a
+    # handover is due and nothing was left out yet: it covers the same turns.
+    due = bool(turn is not None and turn.frame and turn.frame["due"])
+    if notes_job is not None and not (due and not turn.left_out):
         try:
             notes_job.start()
         except Exception as e:
@@ -1520,6 +1537,63 @@ async def warm_model():
     daemon thread. Nothing is sent to a cloud model."""
     import codec_models
     return {"status": await asyncio.to_thread(codec_models.warm_local_model)}
+
+
+def _read_config() -> dict:
+    try:
+        with open(config_path()) as f:
+            config = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        log.warning(f"Config read failed; proceeding without overrides: {e}")
+        return {}
+    return config if isinstance(config, dict) else {}
+
+
+def _chat_base_url(config: dict) -> str:
+    return config.get("llm_base_url", "http://localhost:8083/v1" if not codec_portable.WINDOWS
+                      else "http://localhost:11434/v1")
+
+
+@router.get("/api/chat/context")
+async def chat_context():
+    """The window of the model in use, the choices it can take and the compact settings, for
+    the model menu, the ring and Settings (codec_chat_window.describe)."""
+    import codec_models
+    config = _read_config()
+    out = await asyncio.to_thread(codec_chat_window.describe, config, codec_models.resolve("chat", config))
+    on, percent = codec_chat_compact.settings(config)
+    return {**out, "compact": {"enabled": on, "at_percent": percent}}
+
+
+@router.post("/api/chat/compact")
+async def compact_chat(request: Request):
+    """Write the handover of a long chat (docs/CHAT-CONTEXT-WINDOW-DESIGN.md). Body: `messages`,
+    the chat as the page sends it, ending with the last reply, and `auto` (the page asked by
+    itself after a `context` frame said it was due). The model in use writes it; the page
+    keeps the returned row. Nothing is stored or deleted here."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    messages = body.get("messages") if isinstance(body, dict) else None
+    if not isinstance(messages, list):
+        return JSONResponse({"error": "messages is required"}, status_code=400)
+    import codec_models
+    from codec_config import get_llm_api_key
+    config, auto = _read_config(), bool(body.get("auto"))
+    if auto and not codec_chat_compact.settings(config)[0]:
+        return {"ok": False, "reason": "off"}
+    model = codec_models.resolve("chat", config)
+    llm = {"base_url": _chat_base_url(config), "model": model, "api_key": get_llm_api_key()}
+    started = time.time()
+    window, fit = await asyncio.to_thread(_window_and_fit, config, model)
+    out = await asyncio.to_thread(codec_chat_compact.write, messages, window, llm, fit=fit,
+                                  estimate=estimate_prompt_tokens)
+    log_event("chat_compacted", "codec-dashboard", "Chat handover written" if out["ok"] else "Chat handover not written",
+              outcome="ok" if out["ok"] else "warning", level="info" if out["ok"] else "warning",
+              extra={"auto": auto, "reason": out.get("reason", ""), "messages": len(messages), "window": window,
+                     "tokens": out.get("tokens", 0), "seconds": round(time.time() - started, 1)})
+    return {**out, "window": window}
 
 
 @router.post("/api/chat/escalate_silence")
@@ -1610,6 +1684,7 @@ async def chat_completion(request: Request):
     body = await request.json()
     _session_id = request.query_params.get("s") or ""
     messages = body.get("messages", [])
+    _page_messages = [dict(m) for m in messages if isinstance(m, dict)]   # as sent, before anything is added
     if not messages:
         return JSONResponse({"error": "No messages"}, status_code=400)
 
@@ -1781,8 +1856,7 @@ async def chat_completion(request: Request):
             with open(config_path()) as f: config = json.load(f)
         except (OSError, json.JSONDecodeError) as e:
             log.warning(f"Config read failed; proceeding without overrides: {e}")
-        base_url = config.get("llm_base_url", "http://localhost:8083/v1" if not codec_portable.WINDOWS
-                              else "http://localhost:11434/v1")
+        base_url = _chat_base_url(config)
         # A registered cloud model (codec_cloud_models) gets its own wording
         # when a reply is interrupted: the local-server advice would be wrong.
         try:
@@ -1885,16 +1959,20 @@ async def chat_completion(request: Request):
             if _native_think is None:
                 messages[0]["content"] += _REASON_SCAFFOLD
 
-        # P-034: what goes to the model this turn stays under
-        # config.json:chat_prompt_token_budget (docs/CHAT-PROMPT-BUDGET-DESIGN.md).
+        # P-034: what goes to the model this turn stays under the window of that model
+        # (docs/CHAT-PROMPT-BUDGET-DESIGN.md, docs/CHAT-CONTEXT-WINDOW-DESIGN.md).
         # The checks after the reply still read the untrimmed `messages`.
         # P-038 (docs/CHAT-SUMMARY-DESIGN.md): turns left out come back as notes when
         # there are some, and a notes job may be planned; it starts after the reply.
         # Up to four fits run here, so off the loop thread (P-016).
+        _window, _fit = await asyncio.to_thread(_window_and_fit, config, model)
         _llm_messages, _trim, _notes_job = await asyncio.to_thread(
             codec_chat_summary.fit_with_notes,
-            messages, _prompt_token_budget(config), config, fit=_fit_prompt_budget,
+            messages, _window, config, fit=_fit,
             llm={"base_url": base_url, "model": model, "api_key": api_key}, persona=_persona_active)
+        _turn = codec_chat_compact.Turn(_page_messages, _window, config, estimate=estimate_prompt_tokens,
+                                        persona=_persona_active)
+        _turn.sent, _turn.left_out = _llm_messages, bool(_trim and _trim["dropped"])
         if _trim:
             log.info("[Chat] prompt budget: %d of %d estimated tokens, %d earlier messages left out, "
                      "%d summarised, %d file(s) as an excerpt%s", _trim["tokens"], _trim["budget"],
@@ -1954,6 +2032,7 @@ async def chat_completion(request: Request):
                        timeout=float(_chat_cfg.get("llm_timeout_s", 300)))
         if _plan is not None:
             _common["thinking"] = _plan
+            _turn.thinking = _plan.enable_thinking and _plan.budget_key == codec_thinking.SPLASH_BUDGET_KEY
 
         if stream_mode:
             # SSE streaming — keeps Cloudflare tunnel alive, sends tokens as they arrive
@@ -2129,6 +2208,7 @@ async def chat_completion(request: Request):
                     # UI P3.11: one metadata line per reply (model, local or cloud, speed) for Settings > Usage.
                     import codec_usage
                     codec_usage.record_reply(model, base_url, _stats)
+                    _turn.prompt_tokens = _stats.get("prompt_tokens")
                     yield f"data: {json.dumps({'stats': _stats})}\n\n"
                     if show_thoughts and not _native_think:
                         for t in buf.drain_think():
@@ -2181,11 +2261,13 @@ async def chat_completion(request: Request):
                     # check, premise check), shared with stream:false.
                     _sugg, _notes = _post_reply_checks(
                         "".join(_visible), _stream_actions, last_user_text, messages,
-                        _session_id, stream=True, notes_job=_notes_job)
+                        _session_id, stream=True, notes_job=_notes_job, turn=_turn)
                     if _sugg:
                         yield f"data: {json.dumps({'escalate_project': _sugg})}\n\n"
                     for _note in _notes:
                         yield f"data: {json.dumps({'token': _note})}\n\n"
+                    if _turn.frame:   # how full the chat is, and whether it is time for a handover
+                        yield f"data: {json.dumps({'context': _turn.frame})}\n\n"
                     yield "data: [DONE]\n\n"
                 except Exception as e:
                     yield f"data: {json.dumps({'error': str(e)})}\n\n"
@@ -2256,7 +2338,7 @@ async def chat_completion(request: Request):
         # thread because the Project suggestion may ask the local model.
         _sugg, _notes = await asyncio.to_thread(
             _post_reply_checks, answer, _turn_actions, last_user_text, messages,
-            _session_id, False, notes_job=_notes_job)
+            _session_id, False, notes_job=_notes_job, turn=_turn)
         answer += "".join(_notes)
 
         out = {"response": answer, "model": model}
@@ -2268,6 +2350,8 @@ async def chat_completion(request: Request):
             out["trim"] = _trim
         if _sugg:
             out["escalate_project"] = _sugg
+        if _turn.frame:
+            out["context"] = _turn.frame
         return out
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-STAMPED = ("codec.css", "codec-md.js", "codec-shell.js", "vibe-files.js", "vibe-projects.js", "vibe-agent.js", "vibe-chat.js", "vibe-panes.js", "notes.js", "voice-audio.js", "auto.js", "outside-settings.js", "outside-live.js")
+STAMPED = ("codec.css", "codec-md.js", "codec-shell.js", "vibe-files.js", "vibe-projects.js", "vibe-agent.js", "vibe-chat.js", "vibe-panes.js", "notes.js", "voice-audio.js", "auto.js", "outside-settings.js", "outside-live.js", "chat-compact.js")
 
 
 def versions() -> dict:

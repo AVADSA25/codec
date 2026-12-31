@@ -113,6 +113,7 @@ def _chat_fn(head: str) -> str:
 _JS = r"""
 var calls = [], news = 0;
 var window = globalThis;
+var ChatCompact = {reset: function () {}};
 var location = {hash: '', pathname: '/chat', search: ''};
 var history = {replaceState: function () {}};
 var el = {innerHTML: '', remove: function () {}};

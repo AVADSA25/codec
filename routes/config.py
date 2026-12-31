@@ -154,6 +154,11 @@ NESTED_BLOCKS = {
         "min_free_gb": (_NUM, _between(8, 128), 22),
     },
     "ui_prefs": {},  # the Page Customization switches: any id -> bool
+    "chat_context": {},  # how much of a chat each model gets: model id -> tokens or "auto"
+    "chat_compact": {
+        "enabled": (bool, None, True),
+        "at_percent": (int, _between(60, 90), 80),
+    },
 }
 
 
@@ -219,6 +224,11 @@ def _validate_block(block: str, values) -> list:
         if block == "ui_prefs":
             if not isinstance(value, bool):
                 errors.append(f"ui_prefs.{key}: expected true or false")
+            continue
+        if block == "chat_context":
+            whole = isinstance(value, int) and not isinstance(value, bool)
+            if value != "auto" and not (whole and 2000 <= value <= 1_048_576):
+                errors.append(f'chat_context.{key}: expected "auto" or a whole number from 2000 to 1048576')
             continue
         rule = rules.get(key)
         if not rule:
@@ -383,8 +393,12 @@ async def get_config():
     for block, rules in NESTED_BLOCKS.items():
         saved = config.get(block) if isinstance(config.get(block), dict) else {}
         vals = {k: rule[2] for k, rule in rules.items()}
-        vals.update({k: v for k, v in saved.items() if block == "ui_prefs" or k in rules})
+        vals.update({k: v for k, v in saved.items() if block in ("ui_prefs", "chat_context") or k in rules})
         result[block] = vals
+    agent = config.get("vibe_agent")
+    if not (isinstance(agent, dict) and "max_context_tokens" in agent):     # not set: what the model in use gets
+        import codec_vibe_agent
+        result["vibe_agent"]["max_context_tokens"] = await asyncio.to_thread(codec_vibe_agent.local_context)
     # Mask sensitive fields before sending to the client
     for section in result.values():
         if isinstance(section, dict):

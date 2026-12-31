@@ -42,6 +42,25 @@ html,body{font-family:var(--font-sans);background:var(--bg);color:var(--text);he
 .messages{flex:1;min-height:0;overflow-y:auto;padding:14px max(16px,calc((100% - 760px) / 2));-webkit-overflow-scrolling:touch}
 .msg{margin-bottom:14px;max-width:85%;animation:fadeIn .2s ease;position:relative}
 .voice-divider{display:flex;align-items:center;gap:10px;margin:18px 0 12px;color:var(--text-muted,#888);font-size:12px;font-weight:600}
+.compact-line{margin:18px 0}
+.compact-line .voice-divider{margin:0 0 8px}
+.compact-line details{border:1px solid var(--border);border-radius:var(--radius-8);font-size:var(--fs-14)}
+.compact-line summary{padding:8px 12px;cursor:pointer;color:var(--text-muted)}
+.cl-text{padding:4px 12px 10px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.cl-acts{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 12px}
+.cl-text[hidden],.cl-acts[hidden],.cl-btn[hidden]{display:none}
+.cl-btn{min-height:32px;padding:4px 12px;border:1px solid var(--border);border-radius:var(--radius-8);background:transparent;color:var(--text);font-family:var(--font-sans);font-size:var(--fs-13);cursor:pointer}
+.cl-btn:hover{background:var(--surface-2)}
+.cl-btn:disabled{opacity:.5}
+.cl-edit{display:block;width:calc(100% - 24px);min-height:220px;margin:4px 12px 10px;padding:10px;border:1px solid var(--border);border-radius:var(--radius-8);background:var(--bg);color:var(--text);font-family:var(--font-sans);font-size:var(--fs-14);line-height:1.5;resize:vertical}
+.cb-btn.ctx-ring{width:auto;min-width:36px;padding:0 8px;border-radius:18px;gap:6px;font-family:var(--font-sans);font-size:var(--fs-12);white-space:nowrap}
+.ctx-ring[hidden]{display:none}
+.ctx-ring svg{flex:none;width:18px;height:18px;transform:rotate(-90deg)}
+.ctx-ring circle{fill:none;stroke-width:4}
+.ctx-track{stroke:var(--border)}
+.ctx-fill{stroke:var(--text-muted)}
+.ctx-ring.full .ctx-fill{stroke:var(--accent)}
+.ctx-ring.busy svg{animation:pulse 1s infinite}
 .voice-divider::before,.voice-divider::after{content:'';flex:1;height:1px;background:var(--border,#333)}
 .voice-tag{font-size:11px;font-weight:600;letter-spacing:.02em;color:var(--text-muted,#888);margin-bottom:3px}
 @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -428,6 +447,9 @@ input[type=file]{display:none}
   .input-area{padding:6px 12px 8px;background:var(--bg)}
   .app.is-empty .messages{flex:1;margin-top:0}
   .app.is-empty .input-area{margin-bottom:0}
+  .cb-btn.ctx-ring{width:36px;padding:0}
+  .cb-right{gap:2px}#cbModelSlot:empty{display:none}
+  .ctx-txt{display:none}
   #hdrModelSlot #modelSelect{max-width:136px;height:30px;padding:0 10px}
   #hdrModelSlot .cs-menu-btn.cs-menu-pill{max-width:136px;height:30px;padding:0 8px 0 10px}
   .starters{grid-template-columns:1fr}
@@ -457,6 +479,7 @@ input[type=file]{display:none}
   <div class="pop-sep" role="separator"></div>
   <button type="button" class="pop-item" id="webSearchItem" role="menuitemcheckbox" aria-checked="false" onclick="toggleWebSearch()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg><span class="pi-text">Search the web</span><svg class="ico pi-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></button>
   <button type="button" class="pop-item" id="tempChatItem" role="menuitemcheckbox" aria-checked="false" onclick="toggleTemporary()"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg><span class="pi-text">Temporary chat<span class="pi-desc">Not saved to history or memory</span></span><svg class="ico pi-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></button>
+  <button type="button" class="pop-item" id="compactItem" role="menuitem" onclick="closeMenus();ChatCompact.compact(false)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg><span class="pi-text">Compact now<span class="pi-desc">Write a handover and go on from it</span></span></button>
 </div>
 <div class="pop-menu" id="modeMenu" role="menu" aria-label="Mode">
   <button type="button" class="pop-item" role="menuitemradio" aria-checked="false" data-mode="chat" id="modeChatBtn" onclick="chooseMode('chat')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg><span class="pi-text">Chat<span class="pi-desc">Fast answers</span></span><svg class="ico pi-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></button>
@@ -486,6 +509,7 @@ input[type=file]{display:none}
 <span id="imageOpts"><select id="imageSize" title="Image size — the first image takes about 2 min at 512 px"><option value="512">512 px (~2 min)</option><option value="768">768 px</option><option value="1024">1024 px</option></select><label class="img-switch" title="Transparent background"><input type="checkbox" role="switch" id="imageTransparent"><span class="img-switch-track" aria-hidden="true"></span>Transparent</label></span>
 </div>
 <div class="cb-right">
+<button type="button" class="cb-btn ctx-ring" id="ctxRing" title="How much of this chat the model gets" aria-label="How much of this chat the model gets" onclick="ChatCompact.tap(this)" hidden><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ctx-track" cx="18" cy="18" r="15.9"/><circle class="ctx-fill" cx="18" cy="18" r="15.9" pathLength="100" stroke-dasharray="0 100"/></svg><span class="ctx-txt"></span></button>
 <span id="cbModelSlot"><select id="modelSelect" onchange="switchModel()" title="Local model — switching unloads the current one and loads the new one" style="display:inline-block">
 <option value="">model…</option>
 </select></span>
@@ -577,6 +601,7 @@ input[type=file]{display:none}
 <script src="/static/vendor/purify.min.js"></script>
 <script src="/static/vendor/highlight.min.js"></script>
 <script src="/static/codec-md.js?v=44d1a451"></script>
+<script src="/static/chat-compact.js?v=938851c4"></script>
 <script>
 /* Safe storage accessors — use these, never localStorage/sessionStorage directly.
 
@@ -639,7 +664,7 @@ var CONCISE_MODE="### RESPONSE STYLE\nAnswer directly and concisely. Do not use 
 // the concise directive when Think is off. The reasoning scaffold is appended
 // server-side (reason_scaffold flag) so it lands as the LAST instruction.
 function buildSystem(){return thinkingEnabled?'':CONCISE_MODE;}
-function _withSystem(hist){var s=buildSystem();return s?[{role:'system',content:s}].concat(hist):hist.slice();}
+function _withSystem(hist){var s=buildSystem();return s?[{role:'system',content:s}].concat(ChatCompact.send(hist)):ChatCompact.send(hist);}
 
 // Working folder allocated to this chat (like a working directory). Sent with
 // every message so file operations can be scoped to it. Persists per-browser.
@@ -770,7 +795,7 @@ function renderTrimUsed(msgEl, t){
     if(!bits.length) return;
     var s = document.createElement('span');
     s.className = 'msg-trim'; s.textContent = 'Shortened to fit: ' + bits.join(', ');
-    s.title = 'Kept under the prompt budget (' + t.budget + ' tokens) so the reply stays fast. ' +
+    s.title = 'Kept under the prompt budget (' + t.budget + ' tokens), what this model gets of a chat. ' +
               'A file sent as an excerpt was read in full when it was attached; attach it again to have all of it read.';
     meta.appendChild(s);
   }catch(e){}
@@ -796,6 +821,7 @@ function loadModels(){
     });
     sel.dataset.current=d.active||'';
     _markPicker(sel,d);
+    ChatCompact.loadWindow();
   }).catch(function(){});
 }
 // The picker shows accent when CODEC is running something other than the
@@ -811,6 +837,7 @@ function switchModel(){
   var sel=document.getElementById('modelSelect');
   if(!sel||_modelBusy)return;
   var target=sel.value, prev=sel.dataset.current||'';
+  if(ChatCompact.pick(target)){sel.value=prev;_retryAfterSwitch=null;return}
   if(!target||target===prev)return;
   _modelBusy=true; sel.disabled=true;
   var label=sel.options[sel.selectedIndex].textContent;
@@ -1071,10 +1098,10 @@ function regenerateResponse(btn){
   if(isProcessing)return;
   // P2.7: the trailing answer(s) are kept as an earlier version of this turn, not thrown away.
   var n=chatHist.length;
-  while(n&&chatHist[n-1].role==='assistant')n--;
+  while(n&&(chatHist[n-1].role==='assistant'||ChatCompact.isHandover(chatHist[n-1])))n--;
   if(!n)return;
   var box=document.getElementById('messages'),tail=[],el=box.lastElementChild;
-  while(el&&el.classList.contains('msg')&&el.classList.contains('assistant')){tail.unshift(el);el=el.previousElementSibling}
+  while(el&&(el.classList.contains('assistant')||el.classList.contains('compact-line'))){tail.unshift(el);el=el.previousElementSibling}
   if(!tail.length&&btn&&btn.closest){var md=btn.closest('.msg');if(md)tail=[md]}
   _verKeep(n,tail,'assistant');
   tail.forEach(function(t){t.remove()});
@@ -1103,7 +1130,7 @@ function regenerateResponse(btn){
       for(var li=0;li<lines.length;li++){
         var line=lines[li].trim();if(!line.startsWith('data: '))continue;var payload=line.substring(6);
         if(payload==='[DONE]')break;
-        try{var j=JSON.parse(payload);if(j.stats){_lastStats=j.stats}if(j.memory){_lastMemory=j.memory}if(j.web){_lastWeb=j.web}if(j.trim){_lastTrim=j.trim}if(j.skill){showToast('Skill: '+j.skill);_lastSkill=j.skill}if(j.token){raw+=j.token;var ps=parseScaffold(raw);if(thinkingEnabled&&ps.think){var tp=makeToT(div,'Reveal train of thought',true);totSet(tp,ps.think)}if(ps.answer){(answerStream||(answerStream=mdStream(bubble,{onRender:scrollBottom}))).update(ps.answer)}scrollBottom()}if(j.error){raw+='\nError: '+j.error}}catch(pe){}
+        try{var j=JSON.parse(payload);if(j.stats){_lastStats=j.stats}if(j.memory){_lastMemory=j.memory}if(j.web){_lastWeb=j.web}if(j.trim){_lastTrim=j.trim}if(j.context){ChatCompact.context(j.context)}if(j.skill){showToast('Skill: '+j.skill);_lastSkill=j.skill}if(j.token){raw+=j.token;var ps=parseScaffold(raw);if(thinkingEnabled&&ps.think){var tp=makeToT(div,'Reveal train of thought',true);totSet(tp,ps.think)}if(ps.answer){(answerStream||(answerStream=mdStream(bubble,{onRender:scrollBottom}))).update(ps.answer)}scrollBottom()}if(j.error){raw+='\nError: '+j.error}}catch(pe){}
       }
     }
     var pf=parseScaffold(raw);
@@ -1153,6 +1180,7 @@ function _savedTail(prefix){return(_savedRows.length===chatHist.length?_savedRow
 // A saved row: role, content and (P2.12) attachment tiles without the in-page full image.
 function _rowCopy(m){
   var r={role:m.role,content:m.content};
+  if(ChatCompact.isHandover(m))r.source=m.source;
   if(m.attachments&&m.attachments.length)r.attachments=m.attachments.map(function(a){var c={};for(var k in a)if(k!=='full')c[k]=a[k];return c});
   return r;
 }
@@ -1682,6 +1710,13 @@ function startVoiceCall(){
   if(temporaryChat||!_CHAT_ID_RE.test(String(sessionId||''))){location.href='/voice?auto=1';return}
   location.href='/voice?auto=1&chat='+encodeURIComponent(sessionId);
 }
+// One saved row on the page: a message, or the line of a handover.
+function _addRow(data,i){
+  var m=data[i];
+  if(ChatCompact.isHandover(m)){ChatCompact.restore(m,m.timestamp,i);return}
+  _markVoiceRow(data,i,addMessage(m.role==='user'?'user':'assistant',m.content||'',false,m.timestamp,false,m.attachments));
+  chatHist.push({role:m.role,content:m.content||''});
+}
 // Rows a voice call added (source 'voice'): a phone mark, and one divider where a call starts.
 function _markVoiceRow(data,i,div){
   if(!div||!data[i]||data[i].source!=='voice')return;
@@ -1692,7 +1727,7 @@ function _markVoiceRow(data,i,div){
   d.textContent='Voice call';
   div.parentNode.insertBefore(d,div);
 }
-function startNewSession(){if(typeof setPick==='function')setPick(null);_pickAgent=null;_discardFrom=null;_verPending=null;_savedRows=[];sessionId=genId();_lsSet('codec-chat-session',sessionId);chatHist=[];pendingFiles=[];document.getElementById('fileChips').innerHTML='';_clearQueue();_follow=true;_renderEmptyState();_syncSendState();if(window.CodecShell)CodecShell.setActiveChat(sessionId)}
+function startNewSession(){if(typeof setPick==='function')setPick(null);_pickAgent=null;ChatCompact.reset();_discardFrom=null;_verPending=null;_savedRows=[];sessionId=genId();_lsSet('codec-chat-session',sessionId);chatHist=[];pendingFiles=[];document.getElementById('fileChips').innerHTML='';_clearQueue();_follow=true;_renderEmptyState();_syncSendState();if(window.CodecShell)CodecShell.setActiveChat(sessionId)}
 
 // PR #39: persist sessionId across page reloads. If a previous session
 // exists, load it on boot so the user lands back on the same chat (with
@@ -1783,9 +1818,7 @@ window.addEventListener('hashchange',_chatFromHash);
       document.getElementById('messages').innerHTML='';
       chatHist=[];
       for(var i=0;i<data.length;i++){
-        var m=data[i];
-        _markVoiceRow(data,i,addMessage(m.role==='user'?'user':'assistant',m.content||'',false,m.timestamp));
-        chatHist.push({role:m.role,content:m.content||''});
+        _addRow(data,i);
       }
       rehydrateAgentPlanCards().then(jumpToLatest);
     }else{
@@ -1804,8 +1837,8 @@ var _savedRows=[];
 function _markDiscard(n){_discardFrom=(_discardFrom===null)?n:Math.min(_discardFrom,n)}
 async function saveMessages(msgs){
   if(temporaryChat)return;  // P2.11: a temporary chat is never saved
-  var title=(chatHist.find(function(m){return m.role==='user'})||{}).content||'New Chat';
-  msgs=(msgs||[]).map(_rowCopy);  // P2.12: tiles go without the in-page full image
+  var title=(chatHist.find(function(m){return m.role==='user'&&!ChatCompact.isHandover(m)})||{}).content||'New Chat';
+  msgs=ChatCompact.takeCarry(msgs||[]).map(_rowCopy);  // P2.12: tiles go without the in-page full image
   var payload={session_id:sessionId,title:title.substring(0,60),messages:msgs};
   if(_discardFrom!==null){payload.discard_from=_discardFrom;_savedRows=_savedRows.slice(0,_discardFrom);_discardFrom=null}
   _savedRows=_savedRows.concat(msgs);
@@ -1817,13 +1850,13 @@ async function saveMessages(msgs){
 async function loadSession(sid){
   if(!_CHAT_ID_RE.test(String(sid||'')))return;
   if(temporaryChat)_setTemporary(false);  // opening a saved chat leaves temporary mode
-  if(window.CodecShell){CodecShell.closeDrawer();CodecShell.setActiveChat(sid)}_discardFrom=null;_verPending=null;_savedRows=[];sessionId=sid;_lsSet('codec-chat-session',sid);chatHist=[];pendingFiles=[];_clearQueue();
+  if(window.CodecShell){CodecShell.closeDrawer();CodecShell.setActiveChat(sid)}ChatCompact.reset();_discardFrom=null;_verPending=null;_savedRows=[];sessionId=sid;_lsSet('codec-chat-session',sid);chatHist=[];pendingFiles=[];_clearQueue();
   document.getElementById('fileChips').innerHTML='';
   var es=document.getElementById('emptyState');if(es)es.remove();
   document.getElementById('messages').innerHTML='';
   try{
     var r=await fetch('/api/qchat/session/'+encodeURIComponent(sid));var data=await r.json();
-    for(var i=0;i<data.length;i++){var m=data[i];_markVoiceRow(data,i,addMessage(m.role==='user'?'user':'assistant',m.content||'',false,m.timestamp,false,m.attachments));chatHist.push({role:m.role,content:m.content||''});_savedRows.push(_rowCopy(m))}
+    for(var i=0;i<data.length;i++){_addRow(data,i);_savedRows.push(_rowCopy(data[i]))}
     // PR #39: any assistant message with [CODEC_AGENT_PLAN:<id>] marker
     // gets replaced by the live plan card (fetched from /api/agents/<id>).
     await rehydrateAgentPlanCards();
@@ -2572,7 +2605,7 @@ async function sendMessage(queued){
           if(!line.startsWith('data: '))continue;
           var payload=line.substring(6);
           if(payload==='[DONE]')break;
-          try{var j=JSON.parse(payload);if(j.stats){_lastStats=j.stats}if(j.memory){_lastMemory=j.memory}if(j.web){_lastWeb=j.web}if(j.trim){_lastTrim=j.trim}if(j.skill){_lastSkill=j.skill}if(j.token){raw+=j.token;var ps=parseScaffold(raw);if(thinkingEnabled&&ps.think){var tp2=makeToT(div,'Reveal train of thought',true);totSet(tp2,ps.think)}if(ps.answer){(answerStream||(answerStream=mdStream(bubble,{onRender:scrollBottom}))).update(ps.answer)}scrollBottom()}if(j.escalate_project){renderEscalateChip(j.escalate_project,text)}if(j.skill_confirm){renderSkillConfirmChip(j.skill_confirm,text)}if(j.error){raw+='\n\nError: '+j.error}}catch(pe){}
+          try{var j=JSON.parse(payload);if(j.stats){_lastStats=j.stats}if(j.memory){_lastMemory=j.memory}if(j.web){_lastWeb=j.web}if(j.trim){_lastTrim=j.trim}if(j.context){ChatCompact.context(j.context)}if(j.skill){_lastSkill=j.skill}if(j.token){raw+=j.token;var ps=parseScaffold(raw);if(thinkingEnabled&&ps.think){var tp2=makeToT(div,'Reveal train of thought',true);totSet(tp2,ps.think)}if(ps.answer){(answerStream||(answerStream=mdStream(bubble,{onRender:scrollBottom}))).update(ps.answer)}scrollBottom()}if(j.escalate_project){renderEscalateChip(j.escalate_project,text)}if(j.skill_confirm){renderSkillConfirmChip(j.skill_confirm,text)}if(j.error){raw+='\n\nError: '+j.error}}catch(pe){}
         }
       }
       var pf2=parseScaffold(raw);
@@ -2603,6 +2636,7 @@ var _slashList=null,_mentionData=null,_pick=null,_pickAgent=null;
 var _menu={open:false,items:[],active:0,start:0,end:0};
 var _PAGE_ACTIONS=[
   {name:'new',summary:'Start a new chat',run:function(){startNewSession()}},
+  {name:'compact',summary:'Write a handover of this chat and go on from it',run:function(){ChatCompact.compact(false)}},
   {name:'brief',summary:'Run the Morning briefing now',run:function(){_runBriefing()}},
   {name:'image',summary:'Switch to Image mode',ok:function(){var b=document.getElementById('modeImageBtn');return !!b&&b.style.display!=='none'},run:function(){chooseMode('image')}},
   {name:'think',summary:'Switch to Think mode',run:function(){chooseMode('think')}},

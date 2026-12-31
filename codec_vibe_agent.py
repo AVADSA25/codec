@@ -52,7 +52,7 @@ DEFAULTS = {"enabled": True, "max_steps": 30, "max_seconds": 900, "max_context_t
             # P-065 (docs/VIBE-RUNCARD-DESIGN.md): Settings > Vibe
             "allow_commands": True, "append_prompt": "",
             "compact": False}       # P-049 (docs/VIBE-AGENT-COMPACT-DESIGN.md): fold old steps into a summary, off by default
-BOUNDS = {"max_steps": (1, 100), "max_seconds": (30, 3600), "max_context_tokens": (2000, 60000),
+BOUNDS = {"max_steps": (1, 100), "max_seconds": (30, 3600), "max_context_tokens": (2000, 80000),
           "max_reply_tokens": (300, 8000), "wait_seconds": (5, 3600),
           "notes_chars": (200, 8000), "notes_chars_cloud": (200, 16000)}
 SWITCHES = ("enabled", "notes", "import_claude_md", "budget_line", "todo", "allow_commands", "compact")
@@ -82,6 +82,12 @@ MAX_HISTORY_CHARS = 1500
 KEEP_RUNS = 20
 RUNS_DIR = "runs"
 FULL_RESULTS = 6            # newest results the model sees in full
+# docs/CHAT-CONTEXT-WINDOW-DESIGN.md, "The Vibe agent": the limit when the owner set none, on a local engine that keeps
+# what it has read. From KEEP_ALL_FROM on every result stays in full until the limit is reached; then the oldest are
+# shortened in one go down to SHORTEN_TO of it, because each change of an old result makes the engine read on from there.
+LOCAL_CONTEXT = 50000
+KEEP_ALL_FROM = 20000
+SHORTEN_TO = 0.6
 COMPACT_KEEP = 6            # newest steps never folded into the summary (P-049)
 COMPACT_MIN = 3             # fold only when at least this many older steps go
 SUMMARY_CHARS = 600         # the longest summary the model sees
@@ -194,10 +200,27 @@ def _project_block(pid: str) -> dict:
     return block if isinstance(block, dict) else {}
 
 
-def run_settings(pid: str) -> dict:
+def local_context(model: "str | None" = None) -> int:
+    """max_context_tokens for a run on this Mac, by default with the local model in use (Settings > Vibe shows that):
+    the owner's number, else LOCAL_CONTEXT when the engine says how much it takes (codec_chat_window goes by the same
+    sign), else the default. Never more than the engine takes. Blocking."""
+    import codec_models
+    cfg, out = _cfg(), settings()
+    limit = codec_models.context_limit(model or codec_models.local_server_model(cfg)[1], cfg)
+    own = isinstance(cfg.get("vibe_agent"), dict) and "max_context_tokens" in cfg["vibe_agent"]
+    value = out["max_context_tokens"] if own or not limit else LOCAL_CONTEXT
+    if limit:                                           # the engine counts real tokens, the limit estimated ones
+        value = min(value, int((limit - out["max_reply_tokens"]) / 1.5))
+    return max(BOUNDS["max_context_tokens"][0], value)
+
+
+def run_settings(pid: str, llm: "_Llm | None" = None) -> dict:
     """settings(), lowered by the project's own agent block (P-065): a number counts only when it is lower than the
-    global one, a switch only when it turns something off. Anything else in the block is ignored."""
+    global one, a switch only when it turns something off. Anything else in the block is ignored. With `llm`, the
+    context limit is the one for that model; a cloud run keeps the plain number, because every step pays for it."""
     out = settings()
+    if llm is not None and llm.kind == "local":
+        out["max_context_tokens"] = local_context(llm.model)
     block = _project_block(pid)
     for key, (lo, hi) in BOUNDS.items():
         v = block.get(key)
@@ -1233,6 +1256,7 @@ class Run:
         self._thread: threading.Thread | None = None
         self._hooks = hooks_on()                # P-067: plugin hooks around the tools, and one operation per run
         self._op_started = False
+        self._short_to = 0                      # steps up to this number stay shortened (KEEP_ALL_FROM)
         self._fold_to = 0                       # P-049: steps up to this number are folded into self._summary
         self._summary: dict | None = None       # {"text", "first", "last", "after"}: the model's note on the folded steps
         self._no_fold_until = 0                 # after a summary call that gave nothing, no new one before this step
@@ -2581,7 +2605,8 @@ class Run:
         if self.limits.get("append_prompt"):                    # the owner's own text from Settings > Vibe (P-065)
             system["content"] += "\n\n" + APPEND_HEAD + "\n" + self.limits["append_prompt"]
         turns = [t for t in self.turns if t.n > self._fold_to]          # folded steps are in the note (P-049)
-        modes = ["full" if i >= len(turns) - FULL_RESULTS else "short" for i in range(len(turns))]
+        keep_all, old, room = cap >= KEEP_ALL_FROM, len(turns) - FULL_RESULTS, cap
+        modes = ["full" if i >= old or (keep_all and t.n > self._short_to) else "short" for i, t in enumerate(turns)]
         site = self._map()
         for extra in (self._todo_text(self.step),                       # the list survives shortening (P-046)
                       self._budget_text(self.step) if self.limits.get("budget_line", True) else ""):
@@ -2608,11 +2633,13 @@ class Run:
                     body += "\n\n" + t.after
                 users.append(body)
             msgs.append({"role": "user", "content": users[-1] + "\n\n" + site})
-            if self._estimate(msgs) <= cap:
-                return msgs
             idx = next((i for i, m in enumerate(modes[:-1]) if m == "full"), None)
+            if self._estimate(msgs) <= (room if idx is not None and idx < old else cap):
+                return msgs
             if idx is not None:
                 modes[idx] = "short"
+                if keep_all:
+                    self._short_to, room = turns[idx].n, int(cap * SHORTEN_TO)
                 continue
             if compact and shrink is None and len(turns) - COMPACT_KEEP >= COMPACT_MIN:
                 raise _NeedsCompact(self._estimate(msgs))           # fold the oldest steps before the newest is cut
@@ -2719,7 +2746,7 @@ def start_run(pid: str, goal, *, model: str = "local", confirm_cloud: bool = Fal
     mode, tools = _check_mode(mode), _check_tools(tools)
     vp.record_dir(pid)
     llm = _resolve_llm(model if isinstance(model, str) else "local", bool(confirm_cloud), cloud_id)
-    return _launch(Run(pid, goal, _clean_history(history), llm, run_settings(pid), bool(can_run), mode=mode, tools=tools,
+    return _launch(Run(pid, goal, _clean_history(history), llm, run_settings(pid, llm), bool(can_run), mode=mode, tools=tools,
                           private=temporary is True))
 
 
@@ -2997,7 +3024,7 @@ def continue_run(pid: str, run_id: str, *, confirm_cloud: bool = False, can_run:
     base = cps[-1] if cps else start.get("start_checkpoint")
     todo = next((e.get("items") for e in reversed(events) if e.get("type") == "todo"), None)     # P-046
     plan = _plan_fields(start)                          # a plan run stays one, a build run keeps its plan (P-047)
-    run = Run(pid, goal.strip()[:MAX_GOAL_CHARS], [], llm, run_settings(pid), bool(can_run), continues=run_id, turns=turns,
+    run = Run(pid, goal.strip()[:MAX_GOAL_CHARS], [], llm, run_settings(pid, llm), bool(can_run), continues=run_id, turns=turns,
               step0=last, resume=resume, left_out=total - len(turns), base_cp=base if isinstance(base, str) else "",
               todo=todo, **plan, **_continue_playbook(events, start, turns))
     out = _launch(run)
@@ -3069,7 +3096,7 @@ def plan_decision(pid: str, run_id: str, decision, *, plan=None, note=None, mode
         kw = {"mode": "plan", "tools": fields["tools"], "plan": written,
               "plan_note": _plan_text(note, proto.MAX_PLAN_NOTE_CHARS, "change you want")}
     llm = _resolve_llm(model if isinstance(model, str) else "local", bool(confirm_cloud))
-    run = Run(pid, goal.strip()[:MAX_GOAL_CHARS], [], llm, run_settings(pid), bool(can_run), plan_from=run_id, **kw)
+    run = Run(pid, goal.strip()[:MAX_GOAL_CHARS], [], llm, run_settings(pid, llm), bool(can_run), plan_from=run_id, **kw)
     out = _launch(run)
     out.update(plan_from=run_id, mode=run.mode)
     return out
@@ -3321,7 +3348,8 @@ def review_run(pid: str, checkpoint, *, playbook="review", focus=None, model: st
             + (f"\nThe owner's focus: {focus}" if focus else ""))
     llm = _resolve_llm(model if isinstance(model, str) else "local", bool(confirm_cloud), cloud_id)
     tools = [t for t in REVIEW_TOOLS if t in part["tools"]]
-    run = Run(pid, goal, [], llm, limits, False, tools=tools, private=temporary is True, playbook=part, review=review)
+    run = Run(pid, goal, [], llm, run_settings(pid, llm), False, tools=tools, private=temporary is True, playbook=part,
+              review=review)
     out = _launch(run)
     out.update(goal=goal, review=review)
     return out

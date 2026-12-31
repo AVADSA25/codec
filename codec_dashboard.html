@@ -1306,6 +1306,7 @@ html, body { font-family: var(--font-sans); background: var(--bg); color: var(--
 <script src="/static/vendor/purify.min.js"></script>
 <script src="/static/vendor/highlight.min.js"></script>
 <script src="/static/codec-md.js?v=44d1a451"></script>
+<script src="/static/chat-compact.js?v=938851c4"></script>
 <script src="/static/outside-settings.js?v=6399fc15"></script>
 <script>
 /* Safe storage accessors — use these, never localStorage/sessionStorage directly.
@@ -3763,12 +3764,15 @@ var SETTINGS_SCHEMA = [
     { k: 'steps', label: 'Quality steps', help: 'More steps: finer images, slower. 20 takes about 46 seconds at 512 px.', c: 'range', min: 4, max: 50, step: 1 },
     { k: 'max_count', label: 'Images per request', help: 'The most images one request can make.', c: 'select', num: true, opts: [[1, '1'], [2, '2'], [3, '3'], [4, '4']] },
     { k: 'min_free_gb', label: 'Free memory needed', help: 'Image jobs start only with this much memory free (a run holds about 19 GB; short of it, the local model is paused for the job).', c: 'number', min: 8, max: 128, unit: 'GB' } ] },
+  { title: 'Long chats', sec: 'chat_compact', put: 'chat_compact', fields: [
+    { k: 'enabled', label: 'Compact long chats', help: 'When a chat is nearly full, CODEC writes a handover of it and goes on from that. Every message stays on the page.', c: 'switch' },
+    { k: 'at_percent', label: 'Compact when this full', help: 'How full a chat may get before the handover is written.', c: 'range', min: 60, max: 90, step: 5, unit: '%' } ] },
   // P-065 (docs/VIBE-RUNCARD-DESIGN.md): the coding agent in Vibe. min and max are codec_vibe_agent.BOUNDS (a test pins them).
   { title: 'Vibe', sec: 'vibe_agent', put: 'vibe_agent', doctor: true, fields: [
     { k: 'enabled', label: 'Coding agent', help: 'The Agent mode in Vibe. Off: Vibe answers in chat mode only.', c: 'switch' },
     { k: 'max_steps', label: 'Steps per run', help: 'A run stops after this many steps. The files keep the work done so far.', c: 'number', min: 1, max: 100, unit: 'steps' },
     { k: 'max_seconds', label: 'Working time per run', help: 'A run stops after this much work. Time spent waiting for you is not counted.', c: 'number', min: 30, max: 3600, unit: 's' },
-    { k: 'max_context_tokens', label: 'Context limit', help: 'How much the model reads at each step. Older results are shortened to fit.', c: 'number', min: 2000, max: 60000, unit: 'tokens' },
+    { k: 'max_context_tokens', label: 'Context limit', help: 'How much the model reads at each step on this Mac. When it is full, older results are shortened.', c: 'number', min: 2000, max: 80000, unit: 'tokens' },
     { k: 'max_reply_tokens', label: 'Reply limit', help: 'The longest reply the model may write in one step.', c: 'number', min: 300, max: 8000, unit: 'tokens' },
     { k: 'wait_seconds', label: 'Wait for my answer', help: 'How long a run waits for your answer or approval before it stops.', c: 'number', min: 5, max: 3600, unit: 's' },
     { k: 'allow_commands', label: 'Let the agent ask to run commands', help: 'Tests and builds, each approved by you at this Mac. Off: the agent is never offered commands.', c: 'switch', macOnly: true },
@@ -3835,6 +3839,12 @@ function renderSettings(cfg) {
         '<div class="set-help">What the agent needs on this Mac.</div>' +
         '<div class="set-help" id="vibeDoctor" role="status" aria-live="polite">Checking...</div></div></div>';
     }
+    if (sec.modelFit) {
+      html += '<div class="setting-row set-row"><div class="set-main"><label class="setting-label" for="chatWindowSel">Chat length</label>' +
+        '<div class="set-help" id="chatWindowHelp">How much of a chat the model in use gets with each message.</div>' +
+        '<div class="set-status" id="chatWindowStatus" role="status" aria-live="polite"></div></div>' +
+        '<select class="set-select" id="chatWindowSel" aria-describedby="chatWindowHelp" onchange="saveChatWindow(this)" disabled><option>Checking...</option></select></div>';
+    }
     if (sec.modelFit && !WINDOWS) {
       html += '<div class="setting-row set-row set-fit"><div class="set-main"><span class="setting-label">Best model for this Mac</span>' +
         '<div class="set-help" id="modelFitHelp">Checking this Mac\'s memory...</div>' +
@@ -3846,6 +3856,7 @@ function renderSettings(cfg) {
   loadHotkeyPresets();
   loadVibeDoctor();
   loadModelFit();
+  loadChatWindow();
 }
 // P-029: the keyboard presets (GET /api/hotkeys/presets). Labels from the server
 // go in with textContent, never as HTML.
@@ -4023,6 +4034,37 @@ function _fitItem(m, best) {
   }
   row.appendChild(act); row.appendChild(st);
   return row;
+}
+// docs/CHAT-CONTEXT-WINDOW-DESIGN.md: the choices of the model in use (GET /api/chat/context), one entry per
+// model in config.json:chat_context. The chat page's model menu shows the same list.
+var _chatWindow = null;
+async function loadChatWindow() {
+  var sel = document.getElementById('chatWindowSel'), help = document.getElementById('chatWindowHelp');
+  if (!sel || !help) return;
+  try {
+    var r = await fetch('/api/chat/context');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    var d = _chatWindow = await r.json(), own = typeof d.choice === 'number';
+    sel.textContent = '';
+    function add(value, text, on) { var o = _fitEl('option', '', text); o.value = value; o.selected = on; sel.appendChild(o); }
+    add('auto', 'Auto, ' + ChatCompact.k(d.auto) + ' tokens', !own);
+    d.choices.forEach(function (c) { add(c.tokens, ChatCompact.choiceLabel(c, d.cloud), own && c.tokens === d.window); });
+    if (own && sel.value === 'auto') add(d.choice, ChatCompact.k(d.window) + ' tokens', true);
+    help.textContent = 'How much of a chat ' + d.model + ' gets with each message, in tokens (1,000 tokens are about 750 words). ' +
+      (d.cloud ? 'You pay for every token of every message.' : 'More means it remembers more; the first answer in a long chat takes longer.');
+    sel.disabled = false;
+  } catch (e) { help.textContent = 'Could not read the choices for this model: ' + e.message; }
+}
+async function saveChatWindow(sel) {
+  var st = document.getElementById('chatWindowStatus'), set = {};
+  set[_chatWindow.model] = sel.value === 'auto' ? 'auto' : Number(sel.value);
+  st.className = 'set-status';
+  try {
+    var r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_context: set }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    st.textContent = 'Saved';
+  } catch (e) { st.className = 'set-status err'; st.textContent = 'Not saved: ' + e.message; }
+  loadChatWindow();
 }
 async function loadModelFit() {
   var body = document.getElementById('modelFitBody'), help = document.getElementById('modelFitHelp');
