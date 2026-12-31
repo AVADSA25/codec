@@ -129,6 +129,8 @@ def launcher(tmp_path):
             return subprocess.Popen(
                 ["/bin/bash", str(SCRIPT)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                 start_new_session=True,
+                # a suite started with `&` ignores SIGINT and would pass that on; PM2 does not
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
                 env={"HOME": str(tmp_path / "none"), "PATH": f"{bin_}:/usr/bin:/bin",
                      "CODEC_CONFIG": str(tmp_path / "config.json"), "CODEC_MODEL_VENV": str(tmp_path / "venv"),
                      "CODEC_SPLASH_BIN": str(tmp_path / "splash"), "CODEC_MODEL_WAIT_PATH": str(wait),
@@ -220,6 +222,7 @@ def test_nobody_restarts_a_waiting_model_and_a_call_gets_a_sentence(waiting, mon
 
 
 def test_a_waiting_model_is_not_loading_so_the_cloud_fallback_takes_over(waiting, monkeypatch):
+    monkeypatch.setattr(codec_models, "_supervisor_kind", lambda cfg: "pm2")
     monkeypatch.setattr(codec_models, "pm2_app_loading", lambda procs, name: True)
     monkeypatch.setattr(codec_models.shutil, "which", lambda name: "/usr/bin/true")
     monkeypatch.setattr(codec_models.subprocess, "run",
